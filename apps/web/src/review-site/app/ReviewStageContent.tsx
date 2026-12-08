@@ -93,7 +93,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
             <button
               type="button"
               onClick={() => void reloadReviewData()}
-              className="rounded-lg border border-[#cbd3da] bg-white px-4 py-2 text-xs font-semibold text-[#202d3d] hover:bg-[#f8fafc]"
+              className="rounded-lg border border-[#cbd3da] bg-white px-4 py-2 text-xs font-semibold text-[#202d3d] hover:bg-slate-50"
             >
               重试加载
             </button>

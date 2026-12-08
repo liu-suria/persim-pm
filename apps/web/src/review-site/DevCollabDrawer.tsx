@@ -303,14 +303,14 @@ export function DevCollabDrawer({
       <aside
         role="dialog"
         aria-label="研发协同"
-        className="relative z-10 flex h-full w-full max-w-[520px] flex-col border-l border-[#d6dee6] bg-[#f8fafc] shadow-2xl"
+        className="relative z-10 flex h-full w-full max-w-[520px] flex-col border-l border-[#d6dee6] bg-slate-50 shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#e2e8f0] bg-white px-5 py-4">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
           <div className="flex items-center gap-2">
             <MessageSquareCode className="h-5 w-5 text-review-700" />
-            <h2 className="text-base font-bold text-[#0f172a]">联调问题清单</h2>
-            <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-xs font-semibold text-[#475569]">
+            <h2 className="text-base font-bold text-slate-900">联调问题清单</h2>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
               {visibleIssues.length}
             </span>
           </div>
@@ -327,7 +327,7 @@ export function DevCollabDrawer({
               type="button"
               onClick={onClose}
               aria-label="关闭研发协同抽屉"
-              className="rounded-lg p-1.5 text-[#64748b] transition hover:bg-[#f1f5f9] hover:text-[#0f172a]"
+              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
             >
               <X className="h-4 w-4" />
             </button>
@@ -335,12 +335,12 @@ export function DevCollabDrawer({
         </div>
 
         {/* Filters */}
-        <div className="grid grid-cols-2 gap-2 border-b border-[#e2e8f0] bg-white px-5 py-2.5">
+        <div className="grid grid-cols-2 gap-2 border-b border-slate-200 bg-white px-5 py-2.5">
           <select
             aria-label="按需求筛选联调问题"
             value={reqFilter}
             onChange={e => setReqFilter(e.target.value)}
-            className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-2.5 py-1.5 text-xs text-[#334155] focus:border-[var(--review-brand)] focus:outline-none"
+            className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 focus:border-[var(--review-brand)] focus:outline-none"
           >
             <option value="all">全部需求</option>
             {requirements.map(r => (
@@ -354,7 +354,7 @@ export function DevCollabDrawer({
             aria-label="按状态筛选联调问题"
             value={statusFilter}
             onChange={e => setStatusFilter(e.target.value)}
-            className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-2.5 py-1.5 text-xs text-[#334155] focus:border-[var(--review-brand)] focus:outline-none"
+            className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 focus:border-[var(--review-brand)] focus:outline-none"
           >
             <option value="all">全部状态</option>
             {(issueStatusDict.length > 0
@@ -376,7 +376,7 @@ export function DevCollabDrawer({
         {showCreateForm && (
           <form
             onSubmit={handleCreate}
-            className="space-y-2.5 border-b border-[#e2e8f0] bg-[#fffaf5] px-5 py-4"
+            className="space-y-2.5 border-b border-slate-200 bg-[#fffaf5] px-5 py-4"
           >
             <input
               type="text"
@@ -384,13 +384,13 @@ export function DevCollabDrawer({
               value={newTitle}
               onChange={e => setNewTitle(e.target.value)}
               placeholder="简述开发阻塞、接口疑问或缺陷标题..."
-              className="w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-xs text-[#0f172a] focus:border-[var(--review-brand)] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[var(--review-brand)] focus:outline-none"
             />
             <div className="grid grid-cols-3 gap-2">
               <select
                 value={newReqId}
                 onChange={e => setNewReqId(e.target.value)}
-                className="col-span-2 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-xs text-[#334155] focus:border-[var(--review-brand)] focus:outline-none"
+                className="col-span-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[var(--review-brand)] focus:outline-none"
               >
                 <option value="">不限定具体需求</option>
                 {requirements.map(r => (
@@ -402,7 +402,7 @@ export function DevCollabDrawer({
               <select
                 value={newPriority}
                 onChange={e => setNewPriority(e.target.value as 'p0' | 'p1' | 'p2')}
-                className="rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-xs text-[#334155] focus:border-[var(--review-brand)] focus:outline-none"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[var(--review-brand)] focus:outline-none"
               >
                 <option value="p0">P0 紧急</option>
                 <option value="p1">P1 重要</option>
@@ -414,13 +414,13 @@ export function DevCollabDrawer({
               value={newDesc}
               onChange={e => setNewDesc(e.target.value)}
               placeholder="补充详细复现步骤、字段约定或联调说明..."
-              className="w-full resize-none rounded-lg border border-[#cbd5e1] bg-white p-2.5 text-xs text-[#0f172a] focus:border-[var(--review-brand)] focus:outline-none"
+              className="w-full resize-none rounded-lg border border-slate-300 bg-white p-2.5 text-xs text-slate-900 focus:border-[var(--review-brand)] focus:outline-none"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowCreateForm(false)}
-                className="rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-xs font-medium text-[#475569]"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600"
               >
                 取消
               </button>
@@ -445,17 +445,17 @@ export function DevCollabDrawer({
           )}
 
           {loading ? (
-            <div className="flex items-center justify-center py-12 text-xs text-[#64748b]">
+            <div className="flex items-center justify-center py-12 text-xs text-slate-500">
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               正在加载研发协同记录...
             </div>
           ) : readFailed ? null : visibleIssues.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#cbd5e1] bg-white p-8 text-center">
-              <Wrench className="mx-auto h-8 w-8 text-[#cbd5e1]" />
-              <p className="mt-2.5 text-sm font-semibold text-[#334155]">
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+              <Wrench className="mx-auto h-8 w-8 text-slate-300" />
+              <p className="mt-2.5 text-sm font-semibold text-slate-700">
                 暂无联调问题
               </p>
-              <p className="mt-1 text-xs text-[#64748b]">
+              <p className="mt-1 text-xs text-slate-500">
                 {reqFilter !== 'all' || statusFilter !== 'all'
                   ? <button className="underline" onClick={() => { setReqFilter('all'); setStatusFilter('all'); }}>清空筛选</button>
                   : '可在这里记录接口疑问、需求边界或联调缺陷。'}
@@ -474,7 +474,7 @@ export function DevCollabDrawer({
                 return (
                   <article
                     key={issue.id}
-                    className="rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-2xs"
+                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -491,12 +491,12 @@ export function DevCollabDrawer({
                             {stMeta.label}
                           </span>
                           {linkedReq && (
-                            <span className="rounded bg-[#f1f5f9] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#475569]">
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-slate-600">
                               {linkedReq.code}
                             </span>
                           )}
                         </div>
-                        <h3 className="mt-1.5 text-sm font-bold text-[#0f172a]">
+                        <h3 className="mt-1.5 text-sm font-bold text-slate-900">
                           {issue.title}
                         </h3>
                       </div>
@@ -507,38 +507,38 @@ export function DevCollabDrawer({
                         onClick={() =>
                           void handlePatchIssue(issue, { status: stMeta.next })
                         }
-                        className="shrink-0 rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-2.5 py-1 text-[11px] font-medium text-[#334155] transition hover:border-[var(--review-brand)] hover:text-review-700 disabled:opacity-50"
+                        className="shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-[var(--review-brand)] hover:text-review-700 disabled:opacity-50"
                       >
                         {stMeta.nextLabel}
                       </button>
                     </div>
 
                     {issue.description && (
-                      <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[#475569]">
+                      <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-slate-600">
                         {issue.description}
                       </p>
                     )}
 
-                    <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#94a3b8]">
+                    <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-400">
                       <span>发起人：{issue.authorName}</span>
                       <span>{formatTimestamp(issue.createdAt)}</span>
                     </div>
 
                     {/* Replies */}
                     {issue.replies && issue.replies.length > 0 && (
-                      <div className="mt-3 space-y-2 border-t border-[#f1f5f9] pt-2.5">
+                      <div className="mt-3 space-y-2 border-t border-slate-100 pt-2.5">
                         {issue.replies.map((rep, idx) => (
                           <div
                             key={rep.id ?? idx}
-                            className="rounded-xl bg-[#f8fafc] px-3 py-2 text-xs"
+                            className="rounded-xl bg-slate-50 px-3 py-2 text-xs"
                           >
-                            <div className="flex items-center justify-between text-[11px] text-[#64748b]">
-                              <span className="font-semibold text-[#334155]">
+                            <div className="flex items-center justify-between text-[11px] text-slate-500">
+                              <span className="font-semibold text-slate-700">
                                 {rep.authorName}
                               </span>
                               <span>{formatTimestamp(rep.createdAt)}</span>
                             </div>
-                            <p className="mt-1 whitespace-pre-wrap text-[#334155]">
+                            <p className="mt-1 whitespace-pre-wrap text-slate-700">
                               {rep.content}
                             </p>
                           </div>
@@ -547,7 +547,7 @@ export function DevCollabDrawer({
                     )}
 
                     {/* Inline Reply Input */}
-                    <div className="mt-3 flex items-center gap-1.5 border-t border-[#f1f5f9] pt-2.5">
+                    <div className="mt-3 flex items-center gap-1.5 border-t border-slate-100 pt-2.5">
                       <input
                         type="text"
                         value={replyText}
@@ -566,7 +566,7 @@ export function DevCollabDrawer({
                           }
                         }}
                         placeholder="添加联调回复..."
-                        className="flex-1 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-xs text-[#0f172a] focus:border-[var(--review-brand)] focus:bg-white focus:outline-none"
+                        className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-[var(--review-brand)] focus:bg-white focus:outline-none"
                       />
                       <button
                         type="button"
@@ -576,7 +576,7 @@ export function DevCollabDrawer({
                             reply: replyText.trim(),
                           })
                         }
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#26313b] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#334155] disabled:opacity-40"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#26313b] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-slate-700 disabled:opacity-40"
                       >
                         <Send className="h-3 w-3" />
                         <span>回复</span>

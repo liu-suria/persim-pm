@@ -18,10 +18,10 @@ export function FlowCanvasShapeNode({ item, isSelected, isHighlighted, onMouseDo
         title={getFlowNodeLabel(node)}
         className={`group relative flex cursor-pointer items-center justify-center rounded-[6px] border px-3 text-center transition ${
           isSelected
-            ? 'border-[#0284c7] bg-[#e2e8f0] ring-2 ring-[#0284c7]/30'
+            ? 'border-[#0284c7] bg-slate-200 ring-2 ring-[#0284c7]/30'
             : isHighlighted
-              ? 'border-violet-500 bg-[#f1f5f9] ring-2 ring-violet-400/40'
-              : 'border-[#cbd5e1] bg-[#f1f5f9] hover:border-slate-400 hover:bg-[#e5e7eb]'
+              ? 'border-violet-500 bg-slate-100 ring-2 ring-violet-400/40'
+              : 'border-slate-300 bg-slate-100 hover:border-slate-400 hover:bg-[#e5e7eb]'
         }`}
         style={{ width: item.width, height: item.height }}
       >

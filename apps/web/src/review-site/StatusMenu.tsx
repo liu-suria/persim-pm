@@ -96,12 +96,12 @@ export function StatusMenu({ menu, allowedStatuses, onClose, onSelectStatus }: S
       onContextMenu={e => e.preventDefault()}
     >
       {/* Header */}
-      <div className="border-b border-[#edf1f5] bg-[#f8fafc] px-3 py-2">
-        <div className="flex items-center justify-between text-[11px] font-semibold text-[#64748b]">
+      <div className="border-b border-[#edf1f5] bg-slate-50 px-3 py-2">
+        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
           <span>{headerLabel}</span>
-          {menu.code && <span className="font-mono text-[#94a3b8]">{menu.code}</span>}
+          {menu.code && <span className="font-mono text-slate-400">{menu.code}</span>}
         </div>
-        <div className="mt-0.5 truncate text-xs font-semibold text-[#1e293b]" title={menu.title}>
+        <div className="mt-0.5 truncate text-xs font-semibold text-slate-800" title={menu.title}>
           {menu.title}
         </div>
       </div>
@@ -130,12 +130,12 @@ export function StatusMenu({ menu, allowedStatuses, onClose, onSelectStatus }: S
                   isCurrent
                     ? 'bg-review-50 font-semibold cursor-default'
                     : canSelect
-                      ? 'text-[#334155] hover:bg-[#f1f5f9]'
-                      : 'text-[#94a3b8] opacity-60 cursor-not-allowed',
+                      ? 'text-slate-700 hover:bg-slate-100'
+                      : 'text-slate-400 opacity-60 cursor-not-allowed',
                 ].join(' ')}
               >
                 <span className="flex items-center gap-2">
-                  <span className="w-5 text-right font-mono text-[11px] text-[#94a3b8]">
+                  <span className="w-5 text-right font-mono text-[11px] text-slate-400">
                     {st.index}.
                   </span>
                   <span
@@ -165,7 +165,7 @@ export function StatusMenu({ menu, allowedStatuses, onClose, onSelectStatus }: S
           );
         })}
         {allowedSet && options.every(st => st.key === currentKey) && (
-          <div className="px-3 py-2 text-[11px] text-[#94a3b8]">
+          <div className="px-3 py-2 text-[11px] text-slate-400">
             当前角色无可流转的目标状态
           </div>
         )}

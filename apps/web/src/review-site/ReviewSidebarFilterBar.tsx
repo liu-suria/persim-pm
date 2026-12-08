@@ -59,20 +59,20 @@ export function ReviewSidebarFilterBar({
   const pillCls = (active: boolean) =>
     `rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
       active
-        ? 'bg-[#1c1917] text-white font-semibold shadow-2xs'
-        : 'bg-[#f5f5f4] text-[#57534e] hover:bg-[#e7e5e4] hover:text-[#1c1917]'
+        ? 'bg-stone-900 text-white font-semibold shadow-2xs'
+        : 'bg-stone-100 text-ink-secondary hover:bg-stone-200 hover:text-ink'
     }`;
 
   return (
-    <div className="shrink-0 space-y-2 border-b border-[#e7e5e0] bg-white p-2.5">
+    <div className="shrink-0 space-y-2 border-b border-line bg-white p-2.5">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78716c]" />
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
         <input
           type="text"
           value={filters.search}
           onChange={e => onFiltersChange({ search: e.target.value })}
           placeholder={viewMode === 'pages' ? '搜索流程、页面编号或名称' : '搜索版本、需求、流程或页面'}
-          className="w-full rounded-lg border border-[#e7e5e4] bg-[#f5f5f4] py-1.5 pl-8 pr-7 text-[12px] text-[#1c1917] outline-none placeholder:text-[#a8a29e] transition focus:border-[#b45309] focus:bg-white focus:ring-2 focus:ring-[#b45309]/10"
+          className="w-full rounded-lg border border-line bg-stone-100 py-1.5 pl-8 pr-7 text-[12px] text-ink outline-none placeholder:text-stone-400 transition focus:border-[#b45309] focus:bg-white focus:ring-2 focus:ring-[#b45309]/10"
         />
         {filters.search && (
           <button
@@ -80,7 +80,7 @@ export function ReviewSidebarFilterBar({
             title="清空搜索"
             type="button"
             onClick={() => onFiltersChange({ search: '' })}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78716c] hover:text-[#1c1917]"
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink"
           >
             <X className="h-3 w-3" />
           </button>
@@ -124,7 +124,7 @@ export function ReviewSidebarFilterBar({
                 className={`inline-flex items-center gap-0.5 rounded-md border px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
                   moreOpen || hasHiddenActiveFilter
                     ? 'border-[#f59e0b]/50 bg-[#fffbeb] text-[#b45309]'
-                    : 'border-[#e7e5e4] bg-white text-[#78716c] hover:bg-[#f5f5f4] hover:text-[#1c1917]'
+                    : 'border-line bg-white text-ink-muted hover:bg-stone-100 hover:text-ink'
                 }`}
               >
                 <span>更多</span>
@@ -147,7 +147,7 @@ export function ReviewSidebarFilterBar({
                   })
                 }
                 title="重置筛选"
-                className="rounded-md border border-[#e7e5e4] bg-white px-1.5 py-1 text-[11px] text-[#78716c] transition hover:bg-[#f5f5f4] hover:text-[#1c1917]"
+                className="rounded-md border border-line bg-white px-1.5 py-1 text-[11px] text-ink-muted transition hover:bg-stone-100 hover:text-ink"
               >
                 重置
               </button>
@@ -155,7 +155,7 @@ export function ReviewSidebarFilterBar({
           </div>
 
           {moreOpen && (
-            <div className="space-y-2 rounded-lg border border-[#e7e5e0] bg-[#faf9f6] p-2">
+            <div className="space-y-2 rounded-lg border border-line bg-wash p-2">
               {!hideStatus && extraStatuses.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {extraStatuses.map(st => (
@@ -172,7 +172,7 @@ export function ReviewSidebarFilterBar({
               )}
 
               {!isGuest && (
-                <div className="flex flex-wrap items-center gap-1 border-t border-[#e7e5e0] pt-1.5">
+                <div className="flex flex-wrap items-center gap-1 border-t border-line pt-1.5">
                   <button
                     type="button"
                     onClick={() => onFiltersChange({ priority: 'all' })}
@@ -205,7 +205,7 @@ export function ReviewSidebarFilterBar({
                           search: '',
                         })
                       }
-                      className="ml-auto rounded-md border border-[#e7e5e4] bg-white px-2 py-1 text-[11px] text-[#57534e] transition hover:bg-[#f5f5f4] hover:text-[#1c1917]"
+                      className="ml-auto rounded-md border border-line bg-white px-2 py-1 text-[11px] text-ink-secondary transition hover:bg-stone-100 hover:text-ink"
                     >
                       重置
                     </button>
@@ -260,7 +260,7 @@ export function ReviewSidebarFilterBar({
                   className={`inline-flex items-center gap-0.5 rounded-md border px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
                     moreOpen || hasHiddenVersionFilter
                       ? 'border-[#f59e0b]/50 bg-[#fffbeb] text-[#b45309]'
-                      : 'border-[#e7e5e4] bg-white text-[#78716c] hover:bg-[#f5f5f4] hover:text-[#1c1917]'
+                      : 'border-line bg-white text-ink-muted hover:bg-stone-100 hover:text-ink'
                   }`}
                 >
                   <span>更多</span>
@@ -283,7 +283,7 @@ export function ReviewSidebarFilterBar({
                     })
                   }
                   title="重置筛选"
-                  className="rounded-md border border-[#e7e5e4] bg-white px-1.5 py-1 text-[11px] text-[#78716c] transition hover:bg-[#f5f5f4] hover:text-[#1c1917]"
+                  className="rounded-md border border-line bg-white px-1.5 py-1 text-[11px] text-ink-muted transition hover:bg-stone-100 hover:text-ink"
                 >
                   重置
                 </button>
@@ -291,7 +291,7 @@ export function ReviewSidebarFilterBar({
             </div>
 
             {moreOpen && extraVersions.length > 0 && (
-              <div className="space-y-1.5 rounded-lg border border-[#e7e5e0] bg-[#faf9f6] p-2">
+              <div className="space-y-1.5 rounded-lg border border-line bg-wash p-2">
                 <div className="flex flex-wrap gap-1">
                   {extraVersions.map(v => (
                     <button
@@ -306,7 +306,7 @@ export function ReviewSidebarFilterBar({
                   ))}
                 </div>
                 {hasActiveFilter && (
-                  <div className="flex justify-end border-t border-[#e7e5e0] pt-1">
+                  <div className="flex justify-end border-t border-line pt-1">
                     <button
                       type="button"
                       onClick={() =>
@@ -318,7 +318,7 @@ export function ReviewSidebarFilterBar({
                           search: '',
                         })
                       }
-                      className="rounded-md border border-[#e7e5e4] bg-white px-2 py-1 text-[11px] text-[#57534e] transition hover:bg-[#f5f5f4] hover:text-[#1c1917]"
+                      className="rounded-md border border-line bg-white px-2 py-1 text-[11px] text-ink-secondary transition hover:bg-stone-100 hover:text-ink"
                     >
                       重置
                     </button>
@@ -366,7 +366,7 @@ export function ReviewSidebarFilterBar({
                 })
               }
               title="重置筛选"
-              className="rounded-md border border-[#e7e5e4] bg-white px-2 py-1 text-[11px] text-[#78716c] hover:bg-[#f5f5f4] hover:text-[#1c1917]"
+              className="rounded-md border border-line bg-white px-2 py-1 text-[11px] text-ink-muted hover:bg-stone-100 hover:text-ink"
             >
               重置
             </button>

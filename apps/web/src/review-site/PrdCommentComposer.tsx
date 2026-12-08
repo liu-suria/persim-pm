@@ -159,7 +159,7 @@ export function PrdCommentComposer({ composer, pendingPin, onClearPin, textareaR
             ? '输入该位置的评论内容… (⌘/Ctrl + Enter 提交)'
             : `针对 ${requirementCode} 发表 PRD 评论… (⌘/Ctrl + Enter 提交)`
         }
-        className="w-full resize-none rounded-lg border border-[#dfd7cd] bg-white px-3 py-2 text-[13px] leading-relaxed text-ink placeholder:text-[#a8a29e] focus:border-[#a89f93] focus:outline-none"
+        className="w-full resize-none rounded-lg border border-[#dfd7cd] bg-white px-3 py-2 text-[13px] leading-relaxed text-ink placeholder:text-stone-400 focus:border-[#a89f93] focus:outline-none"
       />
 
       {composer.error && (

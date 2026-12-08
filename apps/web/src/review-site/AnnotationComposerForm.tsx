@@ -50,10 +50,10 @@ export function AnnotationComposerForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="border-t border-[#e2e8f0] bg-white px-4 py-3.5 space-y-2.5"
+      className="border-t border-slate-200 bg-white px-4 py-3.5 space-y-2.5"
     >
       {/* Context Pill showing where this new annotation will attach */}
-      <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748b]">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
         <div className="flex items-center gap-1.5 min-w-0">
           {selection ? (
             <>
@@ -69,7 +69,7 @@ export function AnnotationComposerForm({
             </>
           ) : (
             <>
-              <Globe className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
+              <Globe className="h-3.5 w-3.5 shrink-0 text-slate-500" />
               <span>提交到：项目全局评论</span>
             </>
           )}
@@ -96,7 +96,7 @@ export function AnnotationComposerForm({
           value={authorName}
           onChange={e => onAuthorNameChange(e.target.value)}
           placeholder="署名"
-          className="w-28 shrink-0 rounded-lg border border-[#d6dee6] bg-[#f8fafc] px-2.5 py-1.5 text-xs text-[#0f172a] focus:border-[#0f172a] focus:bg-white focus:outline-none"
+          className="w-28 shrink-0 rounded-lg border border-[#d6dee6] bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:bg-white focus:outline-none"
         />
       </div>
 
@@ -110,8 +110,8 @@ export function AnnotationComposerForm({
               onClick={() => onCategoryChange(cat.id)}
               className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                 isSelected
-                  ? cat.activeClass || 'shadow-2xs ring-1 ring-[#0f172a]/20'
-                  : 'border-[#d6dee6] bg-[#f8fafc] text-[#475569] hover:border-[#94a3b8] hover:text-[#0f172a]'
+                  ? cat.activeClass || 'shadow-2xs ring-1 ring-slate-900/20'
+                  : 'border-[#d6dee6] bg-slate-50 text-slate-600 hover:border-slate-400 hover:text-slate-900'
               }`}
               style={
                 isSelected && cat.bgColor
@@ -138,7 +138,7 @@ export function AnnotationComposerForm({
             ? '输入针对当前页面/需求的修改建议或评论...'
             : '输入针对本项目的全局评论...'
         }
-        className="w-full resize-none rounded-lg border border-[#d6dee6] bg-[#f8fafc] px-3 py-2 text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0f172a] focus:bg-white focus:outline-none"
+        className="w-full resize-none rounded-lg border border-[#d6dee6] bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
       />
 
       {submitError && (

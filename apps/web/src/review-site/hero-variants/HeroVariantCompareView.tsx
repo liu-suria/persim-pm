@@ -171,7 +171,7 @@ export function HeroVariantCompareView({
           type="button"
           onClick={onClose}
           aria-label="关闭主视觉小样对比"
-          className="inline-flex h-[28px] items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-white px-2.5 text-xs font-medium text-[#34444e] transition hover:border-[#95a8b6] hover:bg-[#f8fafc]"
+          className="inline-flex h-[28px] items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-white px-2.5 text-xs font-medium text-[#34444e] transition hover:border-[#95a8b6] hover:bg-slate-50"
         >
           <X className="h-3.5 w-3.5" />
           <span>关闭</span>
@@ -228,7 +228,7 @@ export function HeroVariantCompareView({
                     type="button"
                     onClick={() => window.open(src, '_blank', 'noopener,noreferrer')}
                     title={`在新标签页打开${variant.label}`}
-                    className="inline-flex h-[26px] shrink-0 items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-white px-2 text-[11px] font-medium text-[#34444e] transition hover:border-[#95a8b6] hover:bg-[#f8fafc]"
+                    className="inline-flex h-[26px] shrink-0 items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-white px-2 text-[11px] font-medium text-[#34444e] transition hover:border-[#95a8b6] hover:bg-slate-50"
                   >
                     <ExternalLink className="h-3 w-3" />
                     <span>原尺寸</span>

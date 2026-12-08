@@ -72,12 +72,12 @@ export function ReviewPagesEndpointGroup({ group, requirementFlows, q, selection
 
     return (
       <div key={group.endpointId} className="mx-2.5 my-2 overflow-hidden rounded-[11px] border border-[#e5e2dc] bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
-        <div className="flex items-center justify-between border-b border-[#e7e5e0] bg-[#faf9f6] px-3 py-2 text-[11.5px] font-bold text-[#1c1917]">
+        <div className="flex items-center justify-between border-b border-line bg-wash px-3 py-2 text-[11.5px] font-bold text-ink">
           <span className="flex items-center gap-1.5 truncate">
             <Layers className="h-3.5 w-3.5 text-[#b45309]" />
             {group.label}
           </span>
-          <span className="font-mono text-[10px] font-semibold text-[#78716c]">
+          <span className="font-mono text-[10px] font-semibold text-ink-muted">
             {uniqueFlows.length > 0
               ? `${uniqueFlows.length} 条主流程${standaloneItems.length > 0 ? ` · ${standaloneItems.length} 独立页` : ''}`
               : `${group.items.length} 页`}
@@ -108,12 +108,12 @@ export function ReviewPagesEndpointGroup({ group, requirementFlows, q, selection
                     className={`group/row flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] transition-colors cursor-pointer ${
                       isSelectedFlow
                         ? 'bg-[#fef3c7] text-[#92400e] shadow-[inset_2.5px_0_0_#b45309]'
-                        : 'text-[#44403c] hover:bg-[#f5f5f4] hover:text-[#1c1917]'
+                        : 'text-ink-body hover:bg-stone-100 hover:text-ink'
                     }`}
                   >
                     <GitBranch
                       className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                        isSelectedFlow ? 'text-[#b45309]' : 'text-[#a8a29e] group-hover/row:text-[#57534e]'
+                        isSelectedFlow ? 'text-[#b45309]' : 'text-stone-400 group-hover/row:text-ink-secondary'
                       }`}
                     />
                     <div className="min-w-0 flex-1">
@@ -130,7 +130,7 @@ export function ReviewPagesEndpointGroup({ group, requirementFlows, q, selection
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 text-[10px] text-[#78716c]">
+                      <div className="mt-0.5 text-[10px] text-ink-muted">
                         {fl.projectFlowCode ? `${fl.projectFlowCode} · ` : ''}{totalScreens} 屏 · {fl.requirementCode}
                       </div>
                     </div>
@@ -138,7 +138,7 @@ export function ReviewPagesEndpointGroup({ group, requirementFlows, q, selection
                 );
               })}
               {standaloneItems.length > 0 && (
-                <div className="mt-1 border-t border-[#f0eeea] pt-1">
+                <div className="mt-1 border-t border-line-soft pt-1">
                   <button
                     type="button"
                     onClick={() =>
@@ -147,7 +147,7 @@ export function ReviewPagesEndpointGroup({ group, requirementFlows, q, selection
                         [standaloneKey]: prev[standaloneKey] === false ? true : false
                       }))
                     }
-                    className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#78716c] hover:bg-[#f5f5f4] hover:text-[#1c1917] cursor-pointer"
+                    className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[11px] font-semibold text-ink-muted hover:bg-stone-100 hover:text-ink cursor-pointer"
                   >
                     <span className="flex items-center gap-1.5">
                       {standaloneExpanded ? (
@@ -157,7 +157,7 @@ export function ReviewPagesEndpointGroup({ group, requirementFlows, q, selection
                       )}
                       其他独立页面
                     </span>
-                    <span className="font-mono text-[10px] text-[#78716c]">{standaloneItems.length}</span>
+                    <span className="font-mono text-[10px] text-ink-muted">{standaloneItems.length}</span>
                   </button>
                   {standaloneExpanded && (
                     <div className="pb-1">

@@ -255,7 +255,7 @@ export function ReviewSidebar({
         return (
           <div
             key={eg.label}
-            className={egIdx > 0 ? 'mt-2 border-t border-[#f0eeea] pt-2' : ''}
+            className={egIdx > 0 ? 'mt-2 border-t border-line-soft pt-2' : ''}
           >
             <SidebarEndpointHeader kind={epMeta?.kind} label={eg.label} flowCount={epFlows.length} pageCount={eg.pages.length} />
             <div className="ml-3 border-l-2 border-[#f3e8d6] pl-1.5 pr-1.5">
@@ -282,9 +282,9 @@ export function ReviewSidebar({
                   >
                     <div
                       title={`后台菜单目录：${dirGroup.segments.join(' / ')}`}
-                      className="flex items-center gap-1.5 px-2 pb-1 text-[11px] font-medium text-[#78716c]"
+                      className="flex items-center gap-1.5 px-2 pb-1 text-[11px] font-medium text-ink-muted"
                     >
-                      <FolderOpen className="h-3 w-3 shrink-0 text-[#a8a29e]" />
+                      <FolderOpen className="h-3 w-3 shrink-0 text-stone-400" />
                       <span className="min-w-0 truncate">
                         {dirGroup.segments.map((seg, sIdx) => (
                           <span key={`${seg}-${sIdx}`}>
@@ -294,7 +294,7 @@ export function ReviewSidebar({
                         ))}
                       </span>
                     </div>
-                    <div className="ml-[13px] border-l border-[#ece9e2] pl-1.5">
+                    <div className="ml-[13px] border-l border-line-soft pl-1.5">
                       {dirGroup.pages.map(pg => renderPageRow(pg))}
                     </div>
                   </div>
@@ -308,7 +308,7 @@ export function ReviewSidebar({
         <SidebarRefPages refs={reqRefs} selection={selection} onSelect={(pageId) => handleSelect({ type: 'page', id: pageId })} />
       )}
       {epGroups.length === 0 && reqRefs.length === 0 && (
-        <div className="px-3 py-2 text-[11px] text-[#a8a29e]">暂无关联页面</div>
+        <div className="px-3 py-2 text-[11px] text-stone-400">暂无关联页面</div>
       )}
     </div>
   );
@@ -373,7 +373,7 @@ export function ReviewSidebar({
         ? 'text-rose-600'
         : priorityKey === 'p1'
           ? 'text-[#b45309]'
-          : 'text-[#78716c]';
+          : 'text-ink-muted';
     const isHighlighted = active || containsSelection || isExpanded;
 
     const headerBody = (
@@ -393,7 +393,7 @@ export function ReviewSidebar({
               className={`inline-flex shrink-0 items-center rounded px-1.5 py-[1px] font-mono text-[10.5px] font-bold leading-[15px] tracking-tight transition-colors ${
                 isHighlighted
                   ? 'bg-[#b45309] text-white'
-                  : 'border border-[#e7e5e4] bg-[#f5f5f4] text-[#44403c]'
+                  : 'border border-line bg-stone-100 text-ink-body'
               }`}
             >
               {r.code}
@@ -409,7 +409,7 @@ export function ReviewSidebar({
             {!isGuest && r.confirmedVersion > 0 && (
               <span
                 title={`当前已定稿版本 v${r.confirmedVersion}`}
-                className="shrink-0 font-mono text-[10.5px] text-[#a8a29e]"
+                className="shrink-0 font-mono text-[10.5px] text-stone-400"
               >
                 v{r.confirmedVersion}
               </span>
@@ -425,14 +425,14 @@ export function ReviewSidebar({
         {/* Row 2: Full-width multi-line requirement title (never truncated) */}
         <div
           className={`whitespace-normal break-words text-[12.5px] leading-[1.4] ${
-            isHighlighted ? 'font-bold text-[#1c1917]' : 'font-semibold text-[#292524]'
+            isHighlighted ? 'font-bold text-ink' : 'font-semibold text-stone-800'
           }`}
         >
           {r.title}
         </div>
 
         {/* Row 3: Subtle footer hint & page/flow count */}
-        <div className="flex items-center justify-between gap-2 text-[10px] leading-none text-[#78716c]">
+        <div className="flex items-center justify-between gap-2 text-[10px] leading-none text-ink-muted">
           <span className="truncate">
             {pageCount === 0
               ? '暂无关联页面'
@@ -443,7 +443,7 @@ export function ReviewSidebar({
           <span
             data-testid="review-req-page-count"
             className={`shrink-0 font-mono tabular-nums transition-colors ${
-              isHighlighted ? 'text-[#92400e]' : 'text-[#78716c]'
+              isHighlighted ? 'text-[#92400e]' : 'text-ink-muted'
             }`}
           >
             {countSummaryLabel}
@@ -454,10 +454,10 @@ export function ReviewSidebar({
 
     if (!collapsible) {
       const flatFrameCls = active
-        ? 'border-b border-[#e7e5e0] bg-[#fffbeb] last:border-b-0'
+        ? 'border-b border-line bg-[#fffbeb] last:border-b-0'
         : containsSelection
-          ? 'border-b border-[#e7e5e0] bg-[#faf9f6] last:border-b-0'
-          : 'border-b border-[#f0eeea] bg-white last:border-b-0 hover:bg-[#faf9f6]';
+          ? 'border-b border-line bg-wash last:border-b-0'
+          : 'border-b border-line-soft bg-white last:border-b-0 hover:bg-wash';
 
       return (
         <div
@@ -485,7 +485,7 @@ export function ReviewSidebar({
                 aria-controls={bodyId}
                 aria-label={folded ? `展开 ${r.code} 的页面` : `收起 ${r.code} 的页面`}
                 title={folded ? '展开页面列表' : '收起页面列表'}
-                className="flex w-6 shrink-0 items-start justify-center pt-[10px] text-[#78716c] transition-colors hover:text-[#1c1917] cursor-pointer"
+                className="flex w-6 shrink-0 items-start justify-center pt-[10px] text-ink-muted transition-colors hover:text-ink cursor-pointer"
               >
                 <ChevronRight
                   className={`h-3.5 w-3.5 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-standard)] motion-reduce:transition-none ${
@@ -500,7 +500,7 @@ export function ReviewSidebar({
               onContextMenu={e => openStatus(e, 'requirement', r)}
               title={headerTitle}
               className={`flex min-w-0 flex-1 items-start ${hasBody ? 'pl-0 pr-2.5' : 'px-2.5'} py-2 text-left transition cursor-pointer ${
-                active ? 'text-[#1c1917]' : 'text-[#292524]'
+                active ? 'text-ink' : 'text-stone-800'
               }`}
             >
               {headerBody}
@@ -545,7 +545,7 @@ export function ReviewSidebar({
             aria-hidden="true"
             onClick={() => toggleReq(r.id)}
             title={isExpanded ? '收起页面列表' : '展开页面列表'}
-            className="flex w-6 shrink-0 items-start justify-center pt-[10px] text-[#78716c] transition-colors hover:text-[#1c1917] cursor-pointer"
+            className="flex w-6 shrink-0 items-start justify-center pt-[10px] text-ink-muted transition-colors hover:text-ink cursor-pointer"
           >
             <ChevronRight
               className={`h-3.5 w-3.5 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-standard)] motion-reduce:transition-none ${
@@ -570,7 +570,7 @@ export function ReviewSidebar({
             }}
             onContextMenu={e => openStatus(e, 'requirement', r)}
             title={headerTitle}
-            className="flex min-w-0 flex-1 items-start py-2 pr-2.5 text-left text-[#1c1917] outline-none cursor-pointer focus-visible:shadow-[inset_0_0_0_2px_var(--review-brand)]"
+            className="flex min-w-0 flex-1 items-start py-2 pr-2.5 text-left text-ink outline-none cursor-pointer focus-visible:shadow-[inset_0_0_0_2px_var(--review-brand)]"
           >
             {headerBody}
           </button>
@@ -592,7 +592,7 @@ export function ReviewSidebar({
   };
 
   return (
-    <div className="flex h-full w-full flex-col bg-[#f5f4f0] text-[#1c1917] select-none">
+    <div className="flex h-full w-full flex-col bg-canvas text-ink select-none">
       <ReviewSidebarFilterBar viewMode={viewMode} filters={filters} onFiltersChange={onFiltersChange}
         versions={versions} endpoints={endpoints.filter(ep => pages.some(p => p.endpointId === ep.id))} filterStatuses={filterStatuses} priorities={dictionaries?.priorities}
         isGuest={isGuest} hideStatus={hideStatus} canChangeStatus={canChangeStatus} isInternalPreview={isInternalPreview} />
@@ -602,7 +602,7 @@ export function ReviewSidebar({
         {viewMode === 'version' && (
           <div className="pb-6">
             {versionSections.length === 0 ? (
-              <div className="p-6 text-center text-xs text-[#94a3b8]">暂无匹配的上线版本</div>
+              <div className="p-6 text-center text-xs text-slate-400">暂无匹配的上线版本</div>
             ) : (
               <>
                 <ReviewRequirementListToolbar
@@ -628,10 +628,10 @@ export function ReviewSidebar({
                           key={v.id}
                           className={`overflow-hidden rounded-[9px] border transition-[border-color,box-shadow,background-color] ${
                             isExpanded
-                              ? 'border-[#94a3b8]/70 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.07)]'
+                              ? 'border-slate-400/70 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.07)]'
                               : active
-                                ? 'border-[#64748b] bg-[#f8fafc]'
-                                : 'border-[#e2e8f0] bg-white hover:border-[#cbd5e1]'
+                                ? 'border-slate-500 bg-slate-50'
+                                : 'border-slate-200 bg-white hover:border-slate-300'
                           }`}
                         >
                           <button
@@ -655,36 +655,36 @@ export function ReviewSidebar({
                             }
                             className={`flex w-full flex-col gap-1 px-2.5 py-2 text-left transition cursor-pointer ${
                               isExpanded
-                                ? 'border-b border-[#e2e8f0] bg-[#f1f5f9] text-[#0f172a]'
+                                ? 'border-b border-slate-200 bg-slate-100 text-slate-900'
                                 : active
-                                  ? 'bg-[#f1f5f9] text-[#0f172a]'
-                                  : 'bg-transparent text-[#0f172a] hover:bg-[#f8fafc]'
+                                  ? 'bg-slate-100 text-slate-900'
+                                  : 'bg-transparent text-slate-900 hover:bg-slate-50'
                             }`}
                           >
                             <div className="flex w-full items-center justify-between gap-2">
                               <span className="flex min-w-0 items-center gap-1.5">
                                 <ChevronRight
                                   data-open={isExpanded}
-                                  className={`ui-chevron h-3.5 w-3.5 shrink-0 ${isExpanded ? 'text-[#334155]' : 'text-[#64748b]'}`}
+                                  className={`ui-chevron h-3.5 w-3.5 shrink-0 ${isExpanded ? 'text-slate-700' : 'text-slate-500'}`}
                                 />
                                 <span
                                   className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                                     isExpanded
-                                      ? 'bg-[#1e293b] text-white'
-                                      : 'border border-[#cbd5e1] bg-white text-[#334155]'
+                                      ? 'bg-slate-800 text-white'
+                                      : 'border border-slate-300 bg-white text-slate-700'
                                   }`}
                                 >
                                   版本
                                 </span>
-                                <span className="font-mono text-[13px] font-bold tracking-tight text-[#0f172a]">
+                                <span className="font-mono text-[13px] font-bold tracking-tight text-slate-900">
                                   {v.code}
                                 </span>
                               </span>
                             </div>
-                            <div className="whitespace-normal break-words pl-5 text-[12px] font-semibold leading-snug text-[#334155]">
+                            <div className="whitespace-normal break-words pl-5 text-[12px] font-semibold leading-snug text-slate-700">
                               {v.title}
                             </div>
-                            <div className="flex items-center justify-between pl-5 text-[10px] text-[#64748b]">
+                            <div className="flex items-center justify-between pl-5 text-[10px] text-slate-500">
                               <span>{reqs.length} 个需求</span>
                               {v.plannedDate && <span>计划 {v.plannedDate}</span>}
                             </div>
@@ -704,7 +704,7 @@ export function ReviewSidebar({
                                     </span>
                                   )}
                                 </div>
-                                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#e2e8f0]">
+                                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                                   {doneWidthPct > 0 && (
                                     <div style={{ width: `${doneWidthPct}%` }} className="h-full bg-[#4d9a72] ui-meter" />
                                   )}
@@ -720,7 +720,7 @@ export function ReviewSidebar({
                             {() => (
                               <div className="bg-white">
                                 {reqs.length === 0 ? (
-                                  <div className="px-3 py-2.5 text-[11px] text-[#78716c]">暂未绑定需求</div>
+                                  <div className="px-3 py-2.5 text-[11px] text-ink-muted">暂未绑定需求</div>
                                 ) : (
                                   reqs.map(r => renderRequirementBlock(r, false, false))
                                 )}
@@ -741,26 +741,26 @@ export function ReviewSidebar({
                         type="button"
                         aria-expanded={isUnassignedExpanded}
                         onClick={() => toggleVersion('__unassigned__')}
-                        className="flex w-full items-center justify-between gap-2 bg-transparent px-2.5 py-2 text-left text-[#57534e] transition hover:bg-[#fcfbfa] hover:text-[#1c1917] cursor-pointer"
+                        className="flex w-full items-center justify-between gap-2 bg-transparent px-2.5 py-2 text-left text-ink-secondary transition hover:bg-[#fcfbfa] hover:text-ink cursor-pointer"
                       >
                         <span className="flex min-w-0 items-center gap-2">
-                          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[#f5f5f4] text-[#78716c]">
+                          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-stone-100 text-ink-muted">
                             {isUnassignedExpanded ? (
                               <ChevronDown className="h-3 w-3" />
                             ) : (
                               <ChevronRight className="h-3 w-3" />
                             )}
                           </span>
-                          <span className="h-2 w-2 shrink-0 rounded-full bg-[#a8a29e]" />
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-stone-400" />
                           <span className="truncate text-[12px] font-semibold">未分配版本</span>
                         </span>
-                        <span className="shrink-0 rounded-full bg-[#f0eeea] px-2 py-[1.5px] font-mono text-[10.5px] font-bold leading-tight text-[#57534e]">
+                        <span className="shrink-0 rounded-full bg-subtle px-2 py-[1.5px] font-mono text-[10.5px] font-bold leading-tight text-ink-secondary">
                           {reqs.length}
                         </span>
                       </button>
                       <Collapse open={isUnassignedExpanded} lazy>
                         {() => (
-                          <div className="border-t border-[#e7e5e0] bg-white">
+                          <div className="border-t border-line bg-white">
                             {reqs.map(r => renderRequirementBlock(r, false, false))}
                           </div>
                         )}
@@ -776,7 +776,7 @@ export function ReviewSidebar({
         {viewMode === 'requirements' && (
           <div className="pb-6">
             {filteredRequirements.length === 0 ? (
-              <div className="p-6 text-center text-xs text-[#94a3b8]">暂无匹配的需求</div>
+              <div className="p-6 text-center text-xs text-slate-400">暂无匹配的需求</div>
             ) : (
               <>
                 <ReviewRequirementListToolbar total={filteredRequirements.length} query={q} statusFilterAll={filters.status === 'all'}
@@ -795,7 +795,7 @@ export function ReviewSidebar({
         {viewMode === 'pages' && (
           <div className="pb-6">
             {pageDirectory.length === 0 ? (
-              <div className="p-6 text-center text-xs text-[#94a3b8]">暂无匹配的页面</div>
+              <div className="p-6 text-center text-xs text-slate-400">暂无匹配的页面</div>
             ) : (
               pageDirectory.map(group => (
                 <ReviewPagesEndpointGroup key={group.endpointId} group={group} requirementFlows={requirementFlows} q={q}
@@ -808,7 +808,7 @@ export function ReviewSidebar({
       </div>
 
       {isGuest && onSwitchToMemberLogin && (
-        <div className="shrink-0 border-t border-white/10 bg-[#1c252d] px-3 py-2 flex items-center justify-between text-[11px] text-[#94a3b8]">
+        <div className="shrink-0 border-t border-white/10 bg-[#1c252d] px-3 py-2 flex items-center justify-between text-[11px] text-slate-400">
           <span>当前为访客只读视图</span>
           <button
             type="button"

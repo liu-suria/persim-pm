@@ -299,7 +299,7 @@ export function HistoryVersionCompareModal({
           {/* Left: Title + Change Note Pill */}
           <div className="flex min-w-0 items-center gap-2">
             <History className="h-4 w-4 shrink-0 text-amber-600" />
-            <h3 className="truncate text-sm font-bold text-[#1e293b]">
+            <h3 className="truncate text-sm font-bold text-slate-800">
               {compareVersion ? `版本对比 · ${page.title}` : `历史版本 · ${page.title}`}
             </h3>
             {compareVersion && page.changeNote && page.changeNote.trim() && (
@@ -370,7 +370,7 @@ export function HistoryVersionCompareModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[#64748b] transition hover:bg-[#e2e8f0] hover:text-[#0f172a] cursor-pointer"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-200 hover:text-slate-900 cursor-pointer"
               aria-label="关闭"
             >
               <X className="h-4 w-4" />
@@ -380,7 +380,7 @@ export function HistoryVersionCompareModal({
 
         {/* Row 2 (Only when multi-screen): Clean Sub-Screen Pills + On-Demand Diff Filter */}
         {compareVersion && showSyncedDiffBar && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e5eaef] bg-[#f8fafc] px-4 py-1.5 text-xs">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e5eaef] bg-slate-50 px-4 py-1.5 text-xs">
             {/* Flat Screen Pills when <= 6 screens, compact dropdown when > 6 */}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
               <span className="shrink-0 text-[11px] font-semibold text-slate-400">同步子屏</span>
@@ -491,7 +491,7 @@ export function HistoryVersionCompareModal({
 
         {/* Modal Body: Left = Previous/Historical Version (Before), Right = Current Version (After) */}
         {compareVersion ? (
-          <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-[#e2e8f0] overflow-hidden md:grid-cols-2 md:divide-x md:divide-y-0">
+          <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-slate-200 overflow-hidden md:grid-cols-2 md:divide-x md:divide-y-0">
             {/* Left: Selected Historical Comparison Version (Before) */}
             <div className="relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#f5f6f8]">
               <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-2 pb-0.5 text-[11px] text-slate-500">
@@ -533,10 +533,10 @@ export function HistoryVersionCompareModal({
                       <span className="mb-3 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
                         当前版新增
                       </span>
-                      <p className="text-sm font-semibold text-[#1e293b]">
+                      <p className="text-sm font-semibold text-slate-800">
                         历史版本（{compareCodeLabel}）中无此子屏
                       </p>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#64748b]">
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
                         另一栏展示当前版本（{currentCodeLabel}）新增的页面
                       </p>
                     </div>
@@ -603,10 +603,10 @@ export function HistoryVersionCompareModal({
                       <span className="mb-3 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
                         当前版已移除
                       </span>
-                      <p className="text-sm font-semibold text-[#1e293b]">
+                      <p className="text-sm font-semibold text-slate-800">
                         当前版本（{currentCodeLabel}）已移除此子屏
                       </p>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#64748b]">
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
                         另一栏展示历史版本（{compareCodeLabel}）中的原页面
                       </p>
                     </div>
@@ -631,7 +631,7 @@ export function HistoryVersionCompareModal({
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            <p className="mb-3 text-xs text-[#64748b]">
+            <p className="mb-3 text-xs text-slate-500">
               以下为该页面在不同需求迭代中的演进记录（按时间倒序排列），可点击直接查看或与当前页面并排对比预览。
             </p>
             <div className="space-y-2.5">
@@ -644,15 +644,15 @@ export function HistoryVersionCompareModal({
                     className={`flex flex-col justify-between gap-3 rounded-lg border p-3.5 transition sm:flex-row sm:items-center ${
                       isCurrent
                         ? 'border-[var(--review-brand)]/60 bg-amber-50/40'
-                        : 'border-[#e2e8f0] bg-white hover:border-[#cbd5e1]'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded bg-[#f1f5f9] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#334155]">
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700">
                           {ver.requirementCode || ver.code}
                         </span>
-                        <span className="truncate text-[13px] font-semibold text-[#0f172a]">
+                        <span className="truncate text-[13px] font-semibold text-slate-900">
                           {ver.requirementTitle || ver.title}
                         </span>
                         {isLatest && (
@@ -666,7 +666,7 @@ export function HistoryVersionCompareModal({
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#64748b]">
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                         <span className="font-mono">页面编号：{ver.code}</span>
                         <span>页面标题：{ver.title}</span>
                         {ver.updatedAt && (
@@ -684,7 +684,7 @@ export function HistoryVersionCompareModal({
                             setCompareSelectedRowKey('');
                             setCompareTargetPageId(ver.pageId);
                           }}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-xs font-medium text-[#334155] transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800"
                         >
                           <Columns2 className="h-3.5 w-3.5" />
                           <span>对比预览</span>
@@ -697,7 +697,7 @@ export function HistoryVersionCompareModal({
                             onSelectPageVersion(ver.pageId);
                             onClose();
                           }}
-                          className="inline-flex items-center gap-1 rounded-md bg-[#1e293b] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0f172a]"
+                          className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-900"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           <span>查看该版本</span>

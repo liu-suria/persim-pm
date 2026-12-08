@@ -223,8 +223,8 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
             <Lock className="h-6 w-6" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="text-lg font-bold text-[#1e293b]">尚未发布正式版本</h1>
-            <p className="text-xs leading-relaxed text-[#64748b]">
+            <h1 className="text-lg font-bold text-slate-800">尚未发布正式版本</h1>
+            <p className="text-xs leading-relaxed text-slate-500">
               「{project.name}」尚未冻结并激活正式发布版本。请联系项目负责人前往工作台「{PROJECT_ROUTE_LABELS['delivery']} → 正式发布记录」发布首个正式版本后再访问。
             </p>
           </div>
@@ -232,7 +232,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
             <button
               type="button"
               onClick={() => void reloadReviewData()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#202d3d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#334155] transition"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#202d3d] px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700 transition"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span>刷新检查</span>
@@ -241,7 +241,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f8fafc] transition"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
               >
                 <span>切换账号</span>
               </button>
@@ -281,7 +281,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
           <button
             type="button"
             onClick={() => m.setAnnotationsOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5ed] bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#334155] shadow-[0_4px_14px_rgba(15,23,42,0.08)] backdrop-blur-sm transition hover:border-[var(--review-brand)] hover:text-review-700"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5ed] bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-[0_4px_14px_rgba(15,23,42,0.08)] backdrop-blur-sm transition hover:border-[var(--review-brand)] hover:text-review-700"
           >
             <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
             <span>评论</span>
@@ -297,7 +297,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
           <button
             type="button"
             onClick={() => setGuestMemberLoginOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5ed] bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#334155] shadow-[0_4px_14px_rgba(15,23,42,0.08)] backdrop-blur-sm transition hover:border-[var(--review-brand)] hover:text-review-700"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5ed] bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-[0_4px_14px_rgba(15,23,42,0.08)] backdrop-blur-sm transition hover:border-[var(--review-brand)] hover:text-review-700"
           >
             <LogIn className="h-3.5 w-3.5 shrink-0" />
             <span>成员登录</span>

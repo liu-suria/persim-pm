@@ -14,7 +14,7 @@ function PrdTocLinks({ toc, pinCounts, brandColor }: TocProps) {
   return (
     <>
       {toc.filteredChapters.length === 0 ? (
-  <div className="px-3 py-6 text-center text-xs text-[#a8a29e]">未找到匹配章节</div>
+  <div className="px-3 py-6 text-center text-xs text-stone-400">未找到匹配章节</div>
 ) : (
   toc.filteredChapters.map((ch) => {
     const isActive = toc.activeChapterId === ch.id;
@@ -76,19 +76,19 @@ export function PrdTocSidebar({ projectName, ...props }: TocProps & { projectNam
       {toc.chapters.length >= 6 && (
         <div className="border-b border-[#efe8df] px-3 py-2">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#a8a29e]" />
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
             <input
               type="text"
               value={toc.tocQuery}
               onChange={(e) => toc.setTocQuery(e.target.value)}
               placeholder="筛选章节…"
-              className="h-7 w-full rounded-md border border-[#e6dfd7] bg-white pr-7 pl-7 text-xs text-ink placeholder:text-[#a8a29e] focus:border-[#a89f93] focus:outline-none"
+              className="h-7 w-full rounded-md border border-[#e6dfd7] bg-white pr-7 pl-7 text-xs text-ink placeholder:text-stone-400 focus:border-[#a89f93] focus:outline-none"
             />
             {toc.tocQuery && (
               <button
                 type="button"
                 onClick={() => toc.setTocQuery('')}
-                className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-[#a8a29e] hover:text-ink-secondary"
+                className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-stone-400 hover:text-ink-secondary"
                 aria-label="清空章节筛选"
               >
                 <X className="h-3 w-3" />
@@ -105,7 +105,7 @@ export function PrdTocSidebar({ projectName, ...props }: TocProps & { projectNam
       </nav>
       <div className="border-t border-[#efe8df] px-4 py-2.5 text-[11px] text-ink-muted">
         <div className="truncate font-medium text-ink-secondary">{projectName}</div>
-        <div className="mt-0.5 flex items-center justify-between text-[#a8a29e]">
+        <div className="mt-0.5 flex items-center justify-between text-stone-400">
 
           <span>{toc.readPercent}%</span>
         </div>
@@ -118,7 +118,7 @@ export function PrdTocSidebar({ projectName, ...props }: TocProps & { projectNam
 export function PrdTocDrawer({ toc, pinCounts, brandColor }: TocProps) {
   return (
     <details className="mb-4 rounded-xl border border-[#e6dfd7] bg-white px-4 py-3 shadow-xs lg:hidden">
-        <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-[#44403C]">
+        <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-ink-body">
           <span className="inline-flex items-center gap-1.5">
             <List className="h-3.5 w-3.5" />
             章节目录 ({toc.chapters.length})

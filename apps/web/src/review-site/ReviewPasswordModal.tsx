@@ -71,53 +71,53 @@ export function ReviewPasswordModal({
 
   return (
     <Overlay onDismiss={onClose} tone="review" layer="raised">
-      <div className="relative w-full max-w-sm rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-2xl">
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#f1f5f9]">
+      <div className="relative w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-review-700" />
-            <h3 className="text-sm font-bold text-[#0f172a]">修改登录密码</h3>
+            <h3 className="text-sm font-bold text-slate-900">修改登录密码</h3>
           </div>
           <button aria-label="关闭" title="关闭"
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0f172a]"
+            className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#475569]">当前密码</label>
+            <label className="mb-1 block text-xs font-medium text-slate-600">当前密码</label>
             <input
               type="password"
               autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="请输入当前密码"
-              className="w-full rounded-lg border border-[#cbd5e1] px-3 py-2 text-xs text-[#0f172a] focus:border-[#0f172a] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
               autoFocus
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#475569]">新密码（至少 4 位）</label>
+            <label className="mb-1 block text-xs font-medium text-slate-600">新密码（至少 4 位）</label>
             <input
               type="password"
               autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="请输入新密码"
-              className="w-full rounded-lg border border-[#cbd5e1] px-3 py-2 text-xs text-[#0f172a] focus:border-[#0f172a] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#475569]">确认新密码</label>
+            <label className="mb-1 block text-xs font-medium text-slate-600">确认新密码</label>
             <input
               type="password"
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="请再次输入新密码"
-              className="w-full rounded-lg border border-[#cbd5e1] px-3 py-2 text-xs text-[#0f172a] focus:border-[#0f172a] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
             />
           </div>
           {error && <div className="text-xs font-medium text-rose-600">{error}</div>}
@@ -125,7 +125,7 @@ export function ReviewPasswordModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-[#e2e8f0] px-3 py-1.5 text-xs font-medium text-[#475569] hover:bg-[#f8fafc]"
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
               取消
             </button>

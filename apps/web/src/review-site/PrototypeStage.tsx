@@ -92,12 +92,12 @@ export function PrototypeStage(props: PrototypeStageProps) {
       : undefined;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f5f4f0]">
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
       {/* Single-Row PrototypeToolbar: hidden in immersive board mode (merged into 44px FlowBoardToolbar) */}
       {!isImmersiveBoard && (
         <header
           aria-label="原型工具栏"
-          className="z-20 flex shrink-0 flex-col border-b border-[#e7e5e0] bg-[#faf9f6] text-xs font-semibold text-[#78716c]"
+          className="z-20 flex shrink-0 flex-col border-b border-line bg-wash text-xs font-semibold text-ink-muted"
         >
           <ToolbarIdentityRow
             m={m}
@@ -111,7 +111,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
       <div
         ref={scrollArea}
         data-prototype-scroll
-        className={`min-h-0 flex-1 bg-[#f5f4f0] ${
+        className={`min-h-0 flex-1 bg-canvas ${
           isMobile && mobileDisplay === 'storyboard' && matchingRequirementFlows.length > 0
             ? 'flex flex-col overflow-hidden'
             : 'overflow-auto'

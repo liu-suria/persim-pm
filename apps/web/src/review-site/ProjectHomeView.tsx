@@ -108,7 +108,7 @@ export function ProjectHomeView({
   const browseMode = activeVersion ? 'version' : requirements.length ? 'requirements' : 'pages';
 
   return (
-    <div className="min-h-full flex-1 overflow-y-auto bg-[#f5f4f0] px-4 pt-5 pb-12 sm:px-7">
+    <div className="min-h-full flex-1 overflow-y-auto bg-canvas px-4 pt-5 pb-12 sm:px-7">
       <div className="mx-auto max-w-6xl space-y-4">
         <ProjectHomeHeader
           project={project}
@@ -123,9 +123,9 @@ export function ProjectHomeView({
         />
 
         {!hasReviewContent ? (
-          <section className="rounded-xl border border-[#e7e5e0] bg-white p-6 text-center shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
-            <h2 className="text-sm font-semibold text-[#1c1917]">暂无可浏览的评审内容</h2>
-            <p className="mt-1 text-xs text-[#78716c]">请联系项目负责人确认已发布的内容和当前账号的可见范围。</p>
+          <section className="rounded-xl border border-line bg-white p-6 text-center shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
+            <h2 className="text-sm font-semibold text-ink">暂无可浏览的评审内容</h2>
+            <p className="mt-1 text-xs text-ink-muted">请联系项目负责人确认已发布的内容和当前账号的可见范围。</p>
           </section>
         ) : <>
         <ProjectHomeKpiCards
@@ -147,9 +147,9 @@ export function ProjectHomeView({
 
         {/* Section 2: Current Active Version Focus Card */}
         {versions.length === 0 ? (
-          <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e7e5e0] bg-white px-5 py-3.5 text-[12px] text-[#78716c] shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
+          <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-5 py-3.5 text-[12px] text-ink-muted shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
             <span>
-              <b className="mr-1.5 text-[13px] font-semibold text-[#1c1917]">上线版本</b>
+              <b className="mr-1.5 text-[13px] font-semibold text-ink">上线版本</b>
               {requirements.length ? '项目还没有规划上线版本，下方可按需求浏览更新记录。' : '项目还没有规划上线版本，可按页面浏览已发布的原型。'}
             </span>
           </section>

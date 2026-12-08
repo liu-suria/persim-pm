@@ -80,7 +80,7 @@ export function PrdCommentCard({
             <span className="line-clamp-2">{anchorDisplay}</span>
           </button>
         )}
-        <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-[#292524]">
+        <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-stone-800">
           {ann.content}
         </p>
         <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-ink-muted">

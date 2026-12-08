@@ -7,7 +7,7 @@ export const ANNOTATION_CATEGORIES: Array<{
   label: string;
   activeClass: string;
 }> = [
-  { id: 'feedback', label: '建议', activeClass: 'border-[#0f172a] bg-[#0f172a] text-white' },
+  { id: 'feedback', label: '建议', activeClass: 'border-slate-900 bg-slate-900 text-white' },
   { id: 'question', label: '问题', activeClass: 'border-sky-600 bg-sky-600 text-white' },
   { id: 'blocker', label: '阻塞 Bug', activeClass: 'border-rose-600 bg-rose-600 text-white' },
   { id: 'copy', label: '文案', activeClass: 'border-violet-600 bg-violet-600 text-white' },

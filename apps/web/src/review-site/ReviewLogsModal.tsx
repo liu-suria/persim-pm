@@ -299,7 +299,7 @@ export function ReviewLogsModal({
         {/* Search & Filter Strip */}
         <div className="flex flex-col gap-2.5 border-b border-[#f2ece5] bg-white px-4 py-2.5 sm:flex-row sm:items-center">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94a3b8]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
               value={search}
@@ -405,7 +405,7 @@ export function ReviewLogsModal({
                             </span>
                             <span className="flex shrink-0 items-center gap-2">
                               <ReviewStatusBadge status={req.status} kind="requirement" compact />
-                              <ArrowRight className="h-3 w-3 text-[#94a3b8] group-hover:text-[#b95400]" />
+                              <ArrowRight className="h-3 w-3 text-slate-400 group-hover:text-[#b95400]" />
                             </span>
                           </button>
                         ))}
@@ -422,7 +422,7 @@ export function ReviewLogsModal({
                             onClick={() => handleNavigate({ type: 'page', id: pg.id })}
                             className="inline-flex items-center gap-1.5 rounded border border-[#e4e7e9] bg-white px-2.5 py-1 text-left text-xs transition hover:border-[#eeab6f] hover:bg-[#fff8f0]"
                           >
-                            <FileCode2 className="h-3 w-3 text-[#64748b]" />
+                            <FileCode2 className="h-3 w-3 text-slate-500" />
                             <b className="font-semibold text-[#304350]">
                               {pg.code} · {pg.title}
                             </b>
@@ -519,7 +519,7 @@ export function ReviewLogsModal({
                         kind={row.kind === 'flow' ? 'page' : row.kind}
                         compact
                       />
-                      <span className="text-[#94a3b8]">→</span>
+                      <span className="text-slate-400">→</span>
                       <ReviewStatusBadge
                         status={row.afterStatus}
                         kind={row.kind === 'flow' ? 'page' : row.kind}
@@ -531,7 +531,7 @@ export function ReviewLogsModal({
                   {/* Row 3: Actor + Page History Drill-down Link */}
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#69757e]">
                     <span className="inline-flex items-center gap-1">
-                      <User className="h-3 w-3 text-[#94a3b8]" />
+                      <User className="h-3 w-3 text-slate-400" />
                       <span>操作人：{formatActorLabel(row.actor)}</span>
                     </span>
 

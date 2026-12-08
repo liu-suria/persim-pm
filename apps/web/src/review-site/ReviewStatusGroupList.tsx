@@ -29,9 +29,9 @@ export function ReviewRequirementListToolbar<T>({
 }) {
   const foldText = collapseColdLabel ?? (isInternalPreview ? '折叠已完成' : '仅看活跃');
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-[#e7e5e0] bg-[#f5f4f0] px-3 py-1.5 text-[11px]">
+    <div className="flex items-center justify-between gap-2 border-b border-line bg-canvas px-3 py-1.5 text-[11px]">
       <span
-        className="min-w-0 truncate font-mono text-[10.5px] text-[#78716c]"
+        className="min-w-0 truncate font-mono text-[10.5px] text-ink-muted"
         title={query ? '搜索时匹配的分组自动展开' : `共 ${total} ${unitLabel}（活跃 ${expansion.activeCount}）`}
       >
         {query ? `${total} 个匹配` : `共 ${total} ${unitLabel} · 活跃 ${expansion.activeCount}`}
@@ -41,7 +41,7 @@ export function ReviewRequirementListToolbar<T>({
           <button
             type="button"
             onClick={() => (expansion.allExpanded ? expansion.resetToActiveOnly() : expansion.expandAll())}
-            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-semibold text-[#57534e] outline-none transition hover:bg-[#e7e5e4] hover:text-[#1c1917] cursor-pointer"
+            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-semibold text-ink-secondary outline-none transition hover:bg-stone-200 hover:text-ink cursor-pointer"
           >
             {expansion.allExpanded ? foldText : '全部展开'}
           </button>
@@ -77,7 +77,7 @@ export function ReviewStatusGroupSection<T>({
       className={`mx-2.5 my-2 overflow-hidden rounded-[11px] transition-all ${
         open
           ? 'border border-[#dedad0] bg-[#eceae4] shadow-[inset_0_1px_2px_rgba(28,25,23,0.03)]'
-          : 'border border-[#e5e2dc] bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)] hover:border-[#d6d3cd] hover:bg-[#fcfbfa]'
+          : 'border border-[#e5e2dc] bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)] hover:border-line-strong hover:bg-[#fcfbfa]'
       }`}
     >
       <button
@@ -86,7 +86,7 @@ export function ReviewStatusGroupSection<T>({
         onClick={() => expansion.toggleGroup(group)}
         className={`relative flex w-full items-center justify-between gap-2 text-left transition cursor-pointer ${
           open
-            ? 'border-b border-[#e7e5e0] bg-white py-2 pl-3.5 pr-2.5'
+            ? 'border-b border-line bg-white py-2 pl-3.5 pr-2.5'
             : 'bg-transparent px-2.5 py-2'
         }`}
       >
@@ -100,7 +100,7 @@ export function ReviewStatusGroupSection<T>({
         <span className="flex min-w-0 items-center gap-2">
           <span
             className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded ${
-              open ? 'font-bold' : 'bg-[#f5f5f4] text-[#78716c]'
+              open ? 'font-bold' : 'bg-stone-100 text-ink-muted'
             }`}
             style={
               open
@@ -122,7 +122,7 @@ export function ReviewStatusGroupSection<T>({
           )}
           <span
             className={`truncate text-[12px] ${
-              open ? 'font-bold text-[#1c1917]' : 'font-semibold text-[#57534e]'
+              open ? 'font-bold text-ink' : 'font-semibold text-ink-secondary'
             }`}
           >
             {group.label}
@@ -130,7 +130,7 @@ export function ReviewStatusGroupSection<T>({
         </span>
         <span
           className={`shrink-0 rounded-full px-2 py-[1.5px] font-mono text-[10.5px] font-bold leading-tight ${
-            open ? 'text-white' : 'bg-[#f0eeea] text-[#57534e]'
+            open ? 'text-white' : 'bg-subtle text-ink-secondary'
           }`}
           style={open ? { backgroundColor: group.dotColor } : undefined}
         >

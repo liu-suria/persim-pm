@@ -49,12 +49,12 @@ export function SidebarPageRow({
         className={`group relative flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition cursor-pointer ${
           active
             ? 'bg-[#fef3c7] text-[#92400e] font-semibold shadow-[inset_2.5px_0_0_#b45309]'
-            : 'text-[#44403c] hover:bg-[#f5f5f4] hover:text-[#1c1917]'
+            : 'text-ink-body hover:bg-stone-100 hover:text-ink'
         }`}
       >
         <div className="flex w-full items-start justify-between gap-2">
           <span className="flex min-w-0 flex-1 items-start gap-1.5 text-[12px] leading-snug">
-            <FileCode2 className={`mt-0.5 h-3 w-3 shrink-0 ${active ? 'text-[#b45309]' : 'text-[#a8a29e] group-hover:text-[#57534e]'}`} />
+            <FileCode2 className={`mt-0.5 h-3 w-3 shrink-0 ${active ? 'text-[#b45309]' : 'text-stone-400 group-hover:text-ink-secondary'}`} />
             <span className="whitespace-normal break-words">{pg.title}</span>
           </span>
           <div className="ml-auto flex shrink-0 items-center gap-1 pt-0.5">
@@ -70,7 +70,7 @@ export function SidebarPageRow({
               className={`shrink-0 rounded-full px-1.5 py-[1px] font-mono text-[10px] leading-tight ${
                 active
                   ? 'bg-[#fde68a]/80 font-semibold text-[#92400e]'
-                  : 'bg-[#f5f4f0] text-[#78716c] group-hover:bg-[#e7e5e4]'
+                  : 'bg-canvas text-ink-muted group-hover:bg-stone-200'
               }`}
             >
               {screenCount} 屏
@@ -83,18 +83,18 @@ export function SidebarPageRow({
             {pg.code && (
               <span
                 className={`rounded px-1 font-mono text-[9.5px] font-semibold ${
-                  active ? 'bg-white/70 text-[#92400e]' : 'bg-[#f5f4f0] text-[#92400e]/80'
+                  active ? 'bg-white/70 text-[#92400e]' : 'bg-canvas text-[#92400e]/80'
                 }`}
               >
                 {pg.code}
               </span>
             )}
             {menuPathTag && (
-              <span className="whitespace-normal break-words text-[10px] text-[#78716c]">{menuPathTag}</span>
+              <span className="whitespace-normal break-words text-[10px] text-ink-muted">{menuPathTag}</span>
             )}
           </div>
         )}
-        {subtitle && <div className="whitespace-normal break-words pl-[18px] text-[10px] text-[#78716c]">{subtitle}</div>}
+        {subtitle && <div className="whitespace-normal break-words pl-[18px] text-[10px] text-ink-muted">{subtitle}</div>}
       </button>
       {statusAction}
     </div>
@@ -127,7 +127,7 @@ export function SidebarFlowRow({
   return (
     <div>
       {showGroupHeader && (
-        <div className={`flex items-center gap-1.5 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[#a8a29e] ${previousTitle !== null ? 'mt-1.5 pt-1 border-t border-[#f3f1ec]' : 'mt-0.5'}`}>
+        <div className={`flex items-center gap-1.5 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-stone-400 ${previousTitle !== null ? 'mt-1.5 pt-1 border-t border-[#f3f1ec]' : 'mt-0.5'}`}>
           <span>{curGroup}</span>
         </div>
       )}
@@ -146,11 +146,11 @@ export function SidebarFlowRow({
         className={`group/row flex w-full items-start gap-1.5 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer ${
           isSelectedFlow
             ? 'bg-[#fef3c7] text-[#92400e] shadow-[inset_2.5px_0_0_#b45309]'
-            : 'text-[#44403c] hover:bg-[#f5f5f4] hover:text-[#1c1917]'
+            : 'text-ink-body hover:bg-stone-100 hover:text-ink'
         }`}
       >
         <GitBranch
-          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isSelectedFlow ? 'text-[#b45309]' : 'text-[#a8a29e] group-hover/row:text-[#57534e]'}`}
+          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isSelectedFlow ? 'text-[#b45309]' : 'text-stone-400 group-hover/row:text-ink-secondary'}`}
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
@@ -161,7 +161,7 @@ export function SidebarFlowRow({
               className={`mt-0.5 shrink-0 rounded-full px-1.5 py-[1px] font-mono text-[10px] leading-tight ${
                 isSelectedFlow
                   ? 'bg-[#fde68a]/80 font-semibold text-[#92400e]'
-                  : 'bg-[#f5f4f0] text-[#78716c] group-hover/row:bg-[#e7e5e4]'
+                  : 'bg-canvas text-ink-muted group-hover/row:bg-stone-200'
               }`}
             >
               {screens.count} 屏
@@ -171,7 +171,7 @@ export function SidebarFlowRow({
             <div className="mt-0.5 flex items-center gap-1.5">
               <span
                 className={`rounded px-1 font-mono text-[9.5px] font-semibold ${
-                  isSelectedFlow ? 'bg-white/70 text-[#92400e]' : 'bg-[#f5f4f0] text-[#92400e]/80'
+                  isSelectedFlow ? 'bg-white/70 text-[#92400e]' : 'bg-canvas text-[#92400e]/80'
                 }`}
               >
                 {fl.flowVersionCode}
@@ -192,7 +192,7 @@ export function SidebarRefPages({ refs, selection, onSelect }: {
 }) {
   return (
     <div className="py-1 px-2">
-      <div className="flex items-center justify-between px-1 py-0.5 text-[10px] font-medium text-[#78716c]">
+      <div className="flex items-center justify-between px-1 py-0.5 text-[10px] font-medium text-ink-muted">
         <span>仅串联 · 无需开发</span>
         <span className="font-mono text-[9.5px] opacity-75">{refs.length}</span>
       </div>
@@ -208,12 +208,12 @@ export function SidebarRefPages({ refs, selection, onSelect }: {
               className={`flex w-full items-start gap-1.5 rounded border border-dashed px-2 py-1 text-left text-[11px] transition cursor-pointer ${
                 isSelected
                   ? 'border-[#d97706] bg-[#fffbeb] text-[#92400e]'
-                  : 'border-[#d6d3cd] bg-[#faf9f6] text-[#57534e] hover:border-[#a8a29e] hover:bg-white hover:text-[#1c1917]'
+                  : 'border-line-strong bg-wash text-ink-secondary hover:border-stone-400 hover:bg-white hover:text-ink'
               }`}
             >
-              <span className="shrink-0 font-mono text-[10px] text-[#78716c] pt-0.5">{refPage.code}</span>
+              <span className="shrink-0 font-mono text-[10px] text-ink-muted pt-0.5">{refPage.code}</span>
               <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">{refPage.title}</span>
-              <span className="shrink-0 rounded bg-[#efede8] px-1 py-0.5 text-[9px] text-[#78716c]">引用</span>
+              <span className="shrink-0 rounded bg-subtle px-1 py-0.5 text-[9px] text-ink-muted">引用</span>
             </button>
           );
         })}
@@ -245,17 +245,17 @@ export function SidebarMenuTree({ node, depth, collapsedFolders, onToggleFolder,
         type="button"
         onClick={() => onToggleFolder(node.key)}
         style={{ paddingLeft: `${folderIndent}px` }}
-        className="flex w-full items-center justify-between gap-1.5 pr-2.5 py-1.5 text-left text-[11.5px] font-semibold text-[#57534e] transition hover:bg-[#f5f5f4] hover:text-[#1c1917] cursor-pointer"
+        className="flex w-full items-center justify-between gap-1.5 pr-2.5 py-1.5 text-left text-[11.5px] font-semibold text-ink-secondary transition hover:bg-stone-100 hover:text-ink cursor-pointer"
       >
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          <ChevronRight data-open={!isCollapsed} className="ui-chevron h-3 w-3 shrink-0 text-[#a8a29e]" />
+          <ChevronRight data-open={!isCollapsed} className="ui-chevron h-3 w-3 shrink-0 text-stone-400" />
           {isCollapsed ? <Folder className="h-3 w-3 shrink-0 text-[#b45309]/70" /> : <FolderOpen className="h-3 w-3 shrink-0 text-[#b45309]" />}
           <span className="whitespace-normal break-words leading-snug">{node.name}</span>
         </span>
-        <span className="shrink-0 font-mono text-[9.5px] text-[#78716c]">{node.totalCount}</span>
+        <span className="shrink-0 font-mono text-[9.5px] text-ink-muted">{node.totalCount}</span>
       </button>
       <Collapse open={!isCollapsed} lazy>
-        <div className="border-l border-[#e7e5e0] ml-3">
+        <div className="border-l border-line ml-3">
           {node.children.map(child => (
             <SidebarMenuTree key={child.key} node={child} depth={depth + 1} collapsedFolders={collapsedFolders}
               onToggleFolder={onToggleFolder} selection={selection} renderPageRow={renderPageRow} />

@@ -107,7 +107,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
               <button
                 type="button"
                 onClick={() => setMobileSidebarOpen((v) => !v)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#e2e8f0] text-[#202d3d] hover:bg-[#f8fafc] md:hidden"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-[#202d3d] hover:bg-slate-50 md:hidden"
                 aria-label="打开导航目录"
               >
                 {mobileSidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -134,7 +134,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                   {project.name.slice(0, 1)}
                 </span>
               )}
-              <span className="truncate text-[15px] font-bold leading-tight text-[#1e293b] max-w-[140px] sm:max-w-[200px] lg:max-w-[120px] xl:max-w-[200px]" title={project.name}>
+              <span className="truncate text-[15px] font-bold leading-tight text-slate-800 max-w-[140px] sm:max-w-[200px] lg:max-w-[120px] xl:max-w-[200px]" title={project.name}>
                 {project.name}
               </span>
             </button>
@@ -153,7 +153,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                     data-tab-key={tab.id}
                     onClick={() => handleSwitchMode(tab.id)}
                     className={`relative flex h-full shrink-0 items-center px-3 text-[13.5px] font-semibold transition sm:px-3.5 sm:text-[14px] ${
-                      active ? 'text-review-700' : 'text-[#64748b] hover:text-[#1e293b]'
+                      active ? 'text-review-700' : 'text-slate-500 hover:text-slate-800'
                     }`}
                   >
                     {tab.label}
@@ -168,7 +168,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
             {isInternalPreview ? (
               <span
                 title="当前为工作台实时预览（读取实时需求、原型与草稿，便于验收与打点）；评审站严格只展示已发布的正式版本"
-                className="hidden items-center gap-1.5 rounded-full border border-[#e7e5e0] bg-[#f5f4f0] px-2.5 py-0.5 text-[11px] font-medium text-[#57534e] lg:inline-flex"
+                className="hidden items-center gap-1.5 rounded-full border border-line bg-canvas px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary lg:inline-flex"
               >
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
                 <span>实时预览</span>
@@ -188,7 +188,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                 ]
                   .filter(Boolean)
                   .join('\n')}
-                className="hidden items-center gap-1.5 rounded-full border border-[#e7e5e0] bg-[#f5f4f0] px-2.5 py-0.5 text-[11px] font-medium text-[#57534e] lg:inline-flex"
+                className="hidden items-center gap-1.5 rounded-full border border-line bg-canvas px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary lg:inline-flex"
               >
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
                 <span className="max-w-[150px] truncate">正式版 {activeSnapshot.versionLabel}</span>
@@ -204,9 +204,9 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                 setNotificationsOpen(true);
               }}
               title="消息通知"
-              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#334155] transition hover:bg-[#f8f5f0] hover:text-[#0f172a]"
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 transition hover:bg-[#f8f5f0] hover:text-slate-900"
             >
-              <Bell className="h-4 w-4 text-[#64748b]" />
+              <Bell className="h-4 w-4 text-slate-500" />
               {unreadNotificationsCount > 0 && (
                 <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
                   {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
@@ -224,9 +224,9 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                 setAccountMenuOpen(false);
                 setAnnotationsOpen(true);
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-[#334155] transition hover:bg-[#f8f5f0] hover:text-[#0f172a]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-slate-700 transition hover:bg-[#f8f5f0] hover:text-slate-900"
             >
-              <MessageSquareText className="h-4 w-4 text-[#64748b]" />
+              <MessageSquareText className="h-4 w-4 text-slate-500" />
               <span className="hidden lg:inline">评论</span>
               {annotationCount > 0 && (
                 <span
@@ -252,12 +252,12 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                   else setRecordsOpen((v) => !v);
                 }}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition cursor-pointer ${
-                  recordsOpen ? 'bg-[#f5f4f0] text-[#1c1917]' : 'text-[#57534e] hover:bg-[#f5f4f0] hover:text-[#1c1917]'
+                  recordsOpen ? 'bg-canvas text-ink' : 'text-ink-secondary hover:bg-canvas hover:text-ink'
                 }`}
               >
-                <History className="h-4 w-4 text-[#78716c]" />
+                <History className="h-4 w-4 text-ink-muted" />
                 <span className="hidden lg:inline">{recordsLabel}</span>
-                {hasRecordMenu && <ChevronDown className={`h-3.5 w-3.5 text-[#a8a29e] transition-transform ${recordsOpen ? 'rotate-180' : ''}`} />}
+                {hasRecordMenu && <ChevronDown className={`h-3.5 w-3.5 text-stone-400 transition-transform ${recordsOpen ? 'rotate-180' : ''}`} />}
               </button>
               {hasRecordMenu && recordsOpen && (
                 <div className="ui-pop origin-top-right absolute right-0 top-full z-40 pt-1.5">
@@ -268,13 +268,13 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                         setRecordsOpen(false);
                         setLogsModalTab('updates');
                       }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas hover:text-[#0f172a]"
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-canvas hover:text-slate-900"
                     >
                       <span className="inline-flex items-center gap-2">
-                        <History className="h-3.5 w-3.5 text-[#64748b]" />
+                        <History className="h-3.5 w-3.5 text-slate-500" />
                         更新日志
                       </span>
-                      <span className="text-[10px] text-[#94a3b8]">{updateRecords.length}</span>
+                      <span className="text-[10px] text-slate-400">{updateRecords.length}</span>
                     </button>
                     {canViewStatusLogs && (
                       <button
@@ -283,13 +283,13 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                           setRecordsOpen(false);
                           setLogsModalTab('status');
                         }}
-                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas hover:text-[#0f172a]"
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-canvas hover:text-slate-900"
                       >
                         <span className="inline-flex items-center gap-2">
-                          <Activity className="h-3.5 w-3.5 text-[#64748b]" />
+                          <Activity className="h-3.5 w-3.5 text-slate-500" />
                           状态日志
                         </span>
-                        <span className="text-[10px] text-[#94a3b8]">{statusHistory.length}</span>
+                        <span className="text-[10px] text-slate-400">{statusHistory.length}</span>
                       </button>
                     )}
                     {specialSpecs.length > 0 && (
@@ -299,13 +299,13 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                           setRecordsOpen(false);
                           setSpecialSpecsOpen(true);
                         }}
-                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas hover:text-[#0f172a]"
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-canvas hover:text-slate-900"
                       >
                         <span className="inline-flex items-center gap-2">
                           <BookMarked className="h-3.5 w-3.5 text-review-600" />
                           全局规范
                         </span>
-                        <span className="text-[10px] text-[#94a3b8]">{specialSpecs.length}</span>
+                        <span className="text-[10px] text-slate-400">{specialSpecs.length}</span>
                       </button>
                     )}
                   </div>
@@ -317,12 +317,12 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
             <button
               type="button"
               aria-label="快速跳转" onClick={() => setQuickJumpOpen(true)}
-              className="h-8 items-center gap-1.5 rounded-lg border border-[#e2dfd8] bg-[#faf9f6] px-2.5 text-xs font-medium text-[#57534e] transition hover:border-[#d6d3cd] hover:bg-white hover:text-[#1c1917] inline-flex cursor-pointer"
+              className="h-8 items-center gap-1.5 rounded-lg border border-line-control bg-wash px-2.5 text-xs font-medium text-ink-secondary transition hover:border-line-strong hover:bg-white hover:text-ink inline-flex cursor-pointer"
               title="按编号、旧编号或页面名快速跳转（Cmd+K / Ctrl+K）"
             >
-              <Search className="h-3.5 w-3.5 text-[#78716c]" />
+              <Search className="h-3.5 w-3.5 text-ink-muted" />
               <span className="hidden xl:inline">快速跳转</span>
-              <kbd className="hidden rounded border border-[#e2dfd8] bg-white px-1 py-0.2 font-mono text-[10px] text-[#78716c] xl:inline">
+              <kbd className="hidden rounded border border-line-control bg-white px-1 py-0.2 font-mono text-[10px] text-ink-muted xl:inline">
                 {IS_MAC ? '⌘K' : 'Ctrl K'}
               </kbd>
             </button>
@@ -348,14 +348,14 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                   }}
                   className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition ${
                     toolsMenuOpen
-                      ? 'bg-[#f8f5f0] text-[#0f172a]'
-                      : 'text-[#334155] hover:bg-[#f8f5f0] hover:text-[#0f172a]'
+                      ? 'bg-[#f8f5f0] text-slate-900'
+                      : 'text-slate-700 hover:bg-[#f8f5f0] hover:text-slate-900'
                   }`}
                 >
-                  <Layers className="h-4 w-4 text-[#64748b]" />
+                  <Layers className="h-4 w-4 text-slate-500" />
                   <span className="hidden lg:inline">研发工具</span>
                   <ChevronDown
-                    className={`h-3.5 w-3.5 text-[#94a3b8] transition-transform ${
+                    className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
                       toolsMenuOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -370,13 +370,13 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                         setToolsMenuOpen(false);
                         setAgentGuideOpen(true);
                       }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-[#0f172a] transition hover:bg-canvas"
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-900 transition hover:bg-canvas"
                     >
                       <span className="inline-flex items-center gap-2">
                         <Bot className="h-3.5 w-3.5 text-review-700" />
                         Agent 接入指南
                       </span>
-                      <span className="rounded-full bg-[#f1f5f9] px-1.5 py-0.5 text-[10px] font-semibold text-[#475569]">
+                      <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                         MCP
                       </span>
                     </button>
@@ -388,14 +388,14 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                           setToolsMenuOpen(false);
                           setContractsOpen(true);
                         }}
-                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas hover:text-[#0f172a]"
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-canvas hover:text-slate-900"
                       >
                         <span className="inline-flex items-center gap-2">
-                          <BookOpen className="h-3.5 w-3.5 text-[#64748b]" />
+                          <BookOpen className="h-3.5 w-3.5 text-slate-500" />
                           接口文档与契约
                         </span>
                         {contracts.length + apiDocs.length > 0 && (
-                          <span className="rounded-full bg-[#f1f5f9] px-1.5 py-0.5 text-[10px] font-semibold text-[#64748b]">
+                          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
                             {contracts.length + apiDocs.length}
                           </span>
                         )}
@@ -409,10 +409,10 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                           setToolsMenuOpen(false);
                           setDevCollabOpen(true);
                         }}
-                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas hover:text-[#0f172a]"
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-canvas hover:text-slate-900"
                       >
                         <span className="inline-flex items-center gap-2">
-                          <MessageSquareCode className="h-3.5 w-3.5 text-[#64748b]" />
+                          <MessageSquareCode className="h-3.5 w-3.5 text-slate-500" />
                           研发协同
                         </span>
                       </button>
@@ -447,8 +447,8 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                     aria-label={`账号：${member.displayName || member.username}`}
                     className={`inline-flex h-8 items-center gap-2 rounded-full border px-2 pr-2.5 text-xs font-medium transition ${
                       accountMenuOpen
-                        ? 'border-[#d6cfc4] bg-canvas text-[#0f172a]'
-                        : 'border-transparent hover:border-[#e8e1d7] hover:bg-canvas text-[#334155]'
+                        ? 'border-[#d6cfc4] bg-canvas text-slate-900'
+                        : 'border-transparent hover:border-[#e8e1d7] hover:bg-canvas text-slate-700'
                     }`}
                   >
                     <span
@@ -460,7 +460,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                     <span className="hidden max-w-[88px] truncate xl:inline">
                       {member.displayName || member.username}
                     </span>
-                    <ChevronDown className="h-3.5 w-3.5 text-[#94a3b8]" />
+                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
                   </button>
 
                   {accountMenuOpen && (
@@ -468,14 +468,14 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                     <div className="w-56 rounded-xl border border-[#e5dfd6] bg-white p-2 shadow-[0_12px_32px_rgba(15,23,42,0.12)]">
                       <div className="border-b border-[#f1ece4] px-2.5 pb-2.5 pt-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-xs font-bold text-[#1e293b]">
+                          <span className="truncate text-xs font-bold text-slate-800">
                             {member.displayName || member.username}
                           </span>
-                          <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
                             {memberRoleLabel(member.role || 'customer')}
                           </span>
                         </div>
-                        <div className="mt-1 flex items-center justify-between text-[11px] text-[#94a3b8]">
+                        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
                           <span className="font-mono">@{member.username}</span>
                           <span>
                             {member.scopeType === 'version'
@@ -496,7 +496,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                               setAccountMenuOpen(false);
                               setAgentGuideOpen(true);
                             }}
-                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas"
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-canvas"
                           >
                             <Bot className="h-3.5 w-3.5 text-review-700" />
                             <span>Agent 接入指南</span>
@@ -508,9 +508,9 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                             setAccountMenuOpen(false);
                             setPushModalOpen(true);
                           }}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas"
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-canvas"
                         >
-                          <BellRing className="h-3.5 w-3.5 text-[#64748b]" />
+                          <BellRing className="h-3.5 w-3.5 text-slate-500" />
                           <span>消息推送设置</span>
                         </button>
                         <button
@@ -519,9 +519,9 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                             setAccountMenuOpen(false);
                             setPasswordModalOpen(true);
                           }}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas"
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-canvas"
                         >
-                          <KeyRound className="h-3.5 w-3.5 text-[#64748b]" />
+                          <KeyRound className="h-3.5 w-3.5 text-slate-500" />
                           <span>修改登录密码</span>
                         </button>
                         <button
@@ -530,10 +530,10 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                             setAccountMenuOpen(false);
                             void reloadReviewData();
                           }}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-canvas"
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-canvas"
                         >
                           <RefreshCw
-                            className={`h-3.5 w-3.5 text-[#64748b] ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                            className={`h-3.5 w-3.5 text-slate-500 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`}
                           />
                           <span>刷新评审数据</span>
                         </button>
@@ -581,7 +581,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                   key={tab.id}
                   type="button"
                   onClick={() => handleSwitchMode(tab.id)}
-                  className={`relative h-10 text-[13px] font-semibold ${active ? 'text-review-700' : 'text-[#64748b]'}`}
+                  className={`relative h-10 text-[13px] font-semibold ${active ? 'text-review-700' : 'text-slate-500'}`}
                 >
                   {tab.label}
                   {active && (

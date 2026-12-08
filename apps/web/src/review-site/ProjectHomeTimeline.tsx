@@ -25,12 +25,12 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
   onNavigateMode: (mode: ViewMode, selection?: MainSelection) => void;
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-[#e7e5e0] bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
+    <section className="overflow-hidden rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
       {/* Timeline Header */}
-      <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-3 border-b border-[#ece9e2] bg-[#faf9f6] px-5 py-3">
+      <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-3 border-b border-line-soft bg-wash px-5 py-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-[15px] font-semibold text-[#1c1917]">需求更新记录</h2>
-          <span className="text-[12px] text-[#78716c]">
+          <h2 className="text-[15px] font-semibold text-ink">需求更新记录</h2>
+          <span className="text-[12px] text-ink-muted">
             展示 {records.length} 条，共 {requirementCount} 项需求
             {requirementFlows.length > 0 ? ` · ${requirementFlows.length} 条主流程` : ''} · {pageCount} 个关联页面
           </span>
@@ -38,14 +38,14 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Filter Tabs: by status, so hidden for viewers who cannot see statuses */}
-          {!hideStatus && <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#efede8] p-0.5">
+          {!hideStatus && <div className="inline-flex items-center gap-0.5 rounded-lg bg-subtle p-0.5">
             <button
               type="button"
               onClick={() => onTimelineFilterChange('all')}
               className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition ${
                 timelineFilter === 'all'
-                  ? 'bg-white text-[#1c1917] shadow-2xs'
-                  : 'text-[#57534e] hover:text-[#1c1917]'
+                  ? 'bg-white text-ink shadow-2xs'
+                  : 'text-ink-secondary hover:text-ink'
               }`}
             >
               全部需求 ({requirementCount})
@@ -55,8 +55,8 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
               onClick={() => onTimelineFilterChange('active')}
               className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition ${
                 timelineFilter === 'active'
-                  ? 'bg-white text-[#1c1917] shadow-2xs'
-                  : 'text-[#57534e] hover:text-[#1c1917]'
+                  ? 'bg-white text-ink shadow-2xs'
+                  : 'text-ink-secondary hover:text-ink'
               }`}
             >
               进行中・梳理中 ({requirementProgress.active})
@@ -66,8 +66,8 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
               onClick={() => onTimelineFilterChange('done')}
               className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition ${
                 timelineFilter === 'done'
-                  ? 'bg-white text-[#1c1917] shadow-2xs'
-                  : 'text-[#57534e] hover:text-[#1c1917]'
+                  ? 'bg-white text-ink shadow-2xs'
+                  : 'text-ink-secondary hover:text-ink'
               }`}
             >
               已完成 ({requirementProgress.done})
@@ -76,13 +76,13 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
 
           {/* Search box */}
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#a8a29e]" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
             <input
               type="search"
               value={timelineSearch}
               onChange={e => onTimelineSearchChange(e.target.value)}
               placeholder="搜索需求或页面..."
-              className="h-8 w-44 rounded-md border border-[#e2dfd8] bg-[#faf9f6] pl-7 pr-2.5 text-xs text-[#1c1917] placeholder-[#a8a29e] transition focus:border-[#1c1917] focus:bg-white focus:outline-none sm:w-52"
+              className="h-8 w-44 rounded-md border border-line-control bg-wash pl-7 pr-2.5 text-xs text-ink placeholder-stone-400 transition focus:border-stone-900 focus:bg-white focus:outline-none sm:w-52"
             />
           </div>
         </div>
@@ -91,11 +91,11 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
       {/* Timeline List */}
       <div className="px-5">
         {records.length === 0 ? (
-          <p className="py-10 text-center text-xs text-[#78716c]">
+          <p className="py-10 text-center text-xs text-ink-muted">
             暂无匹配的需求更新记录
           </p>
         ) : (
-          <div className="divide-y divide-[#f0eeea]">
+          <div className="divide-y divide-line-soft">
             {records.map(r => {
               const rPages = pagesByReqId.get(r.id) ?? [];
               const rFlows = requirementFlows
@@ -116,11 +116,11 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
               return (
                 <article
                   key={r.id}
-                  className="grid grid-cols-1 items-start gap-2.5 py-3.5 text-[#292524] sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-4"
+                  className="grid grid-cols-1 items-start gap-2.5 py-3.5 text-stone-800 sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-4"
                 >
                   {/* Left column: Date & Version tag */}
                   <div className="flex flex-wrap items-center gap-1.5 pr-2 pt-0.5 sm:flex-col sm:items-start sm:gap-1.5">
-                    <time className="font-mono text-[11px] text-[#78716c]">
+                    <time className="font-mono text-[11px] text-ink-muted">
                       {dateText}
                     </time>
                     <div className="flex flex-wrap items-center gap-1">
@@ -135,13 +135,13 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
                                 versionId: v.id,
                               })
                             }
-                            className="cursor-pointer rounded-md border border-[#e2e8f0] bg-[#f1f5f9] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#334155] transition hover:border-[#cbd5e1] hover:bg-[#e2e8f0] hover:text-[#0f172a]"
+                            className="cursor-pointer rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-200 hover:text-slate-900"
                           >
                             {v.code}
                           </button>
                         ))
                       ) : (
-                        <span className="rounded-md border border-[#e7e5e0] bg-[#f5f4f0] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#78716c]">
+                        <span className="rounded-md border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-ink-muted">
                           {r.confirmedVersion > 0 ? `v${r.confirmedVersion}` : '未定稿'}
                         </span>
                       )}
@@ -162,12 +162,12 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
                             tab: 'overview',
                           })
                         }
-                        className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-[#ebe6dc] bg-[#faf9f6] px-2.5 py-1 text-left text-[11.5px] leading-[1.35] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0]"
+                        className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-[#ebe6dc] bg-wash px-2.5 py-1 text-left text-[11.5px] leading-[1.35] transition hover:border-line-strong hover:bg-canvas"
                       >
                         <span className="shrink-0 font-mono text-[11.5px] font-semibold text-[#92400e]">
                           {r.code}
                         </span>
-                        <span className="truncate text-[12px] font-semibold text-[#1c1917]">
+                        <span className="truncate text-[12px] font-semibold text-ink">
                           {r.title}
                         </span>
                         {!hideStatus && (
@@ -190,7 +190,7 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
                     />
 
                     {/* Summary / milestone note spanning full width */}
-                    <p className="col-span-full m-0 text-[12px] leading-[1.55] text-[#78716c]">
+                    <p className="col-span-full m-0 text-[12px] leading-[1.55] text-ink-muted">
                       {summaryText}
                     </p>
                   </div>

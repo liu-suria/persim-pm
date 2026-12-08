@@ -18,13 +18,13 @@ export function ProjectHomeHeader({ project, activeVersion, hasReviewContent, br
   const browseLabel = { version: '按版本浏览', requirements: '按需求浏览', pages: '按页面浏览' }[browseMode];
   const BrowseIcon = { version: GitBranch, requirements: FileText, pages: FileCode2 }[browseMode];
   return (
-    <section className="flex flex-col justify-between gap-3 rounded-xl border border-[#e7e5e0] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(28,25,23,0.03)] sm:flex-row sm:items-center">
+    <section className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-white px-5 py-4 shadow-[0_1px_2px_rgba(28,25,23,0.03)] sm:flex-row sm:items-center">
       <div className="flex min-w-0 items-center gap-3">
         {project.brandLogoUrl ? (
           <img
             src={project.brandLogoUrl}
             alt={project.name}
-            className="h-10 w-10 shrink-0 rounded-lg border border-[#e7e5e0] bg-white object-cover"
+            className="h-10 w-10 shrink-0 rounded-lg border border-line bg-white object-cover"
           />
         ) : (
           <div
@@ -36,14 +36,14 @@ export function ProjectHomeHeader({ project, activeVersion, hasReviewContent, br
         )}
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-base font-bold text-[#1c1917] sm:text-lg">
+            <h1 className="truncate text-base font-bold text-ink sm:text-lg">
               {project.name}
             </h1>
-            <span className="inline-flex items-center rounded-full border border-[#e7e5e0] bg-[#f5f4f0] px-2.5 py-0.5 text-[11px] font-medium text-[#57534e]">
+            <span className="inline-flex items-center rounded-full border border-line bg-canvas px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary">
               评审站
             </span>
           </div>
-          <p className="mt-0.5 truncate text-xs text-[#78716c]">
+          <p className="mt-0.5 truncate text-xs text-ink-muted">
             {project.description?.trim() ||
               '按版本、需求与原型页面多维查阅定稿规格，支持研发状态流转、原型评论与接口契约联调。'}
           </p>
@@ -62,7 +62,7 @@ export function ProjectHomeHeader({ project, activeVersion, hasReviewContent, br
                   })
                 : onNavigateMode(browseMode)
             }
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[#1c1917] bg-[#1c1917] px-3 text-xs font-medium text-white transition hover:bg-[#292524]"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-stone-900 bg-stone-900 px-3 text-xs font-medium text-white transition hover:bg-stone-800"
           >
             <BrowseIcon className="h-3.5 w-3.5" />
             <span>{browseLabel}</span>
@@ -72,9 +72,9 @@ export function ProjectHomeHeader({ project, activeVersion, hasReviewContent, br
           <button
             type="button"
             onClick={onOpenContracts}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-3 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line-control bg-white px-3 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink"
           >
-            <BookOpen className="h-3.5 w-3.5 text-[#78716c]" />
+            <BookOpen className="h-3.5 w-3.5 text-ink-muted" />
             <span>接口文档</span>
           </button>
         )}
@@ -82,9 +82,9 @@ export function ProjectHomeHeader({ project, activeVersion, hasReviewContent, br
           <button
             type="button"
             onClick={onOpenDevCollab}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-3 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line-control bg-white px-3 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink"
           >
-            <MessageSquareCode className="h-3.5 w-3.5 text-[#78716c]" />
+            <MessageSquareCode className="h-3.5 w-3.5 text-ink-muted" />
             <span>研发协同</span>
           </button>
         )}

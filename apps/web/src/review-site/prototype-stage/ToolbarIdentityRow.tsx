@@ -123,12 +123,12 @@ export function ToolbarIdentityRow({
 
   const flowFilterControls = showFlowRoleFilter ? (
       <div className="flex shrink-0 items-center gap-1.5">
-        <div className="flex items-center gap-0.5 rounded-md bg-[#efede8] p-0.5 text-[11px]">
+        <div className="flex items-center gap-0.5 rounded-md bg-subtle p-0.5 text-[11px]">
           <button
             type="button"
             onClick={() => setFlowRoleFilter('all')}
             className={`rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
-              flowRoleFilter === 'all' ? 'bg-white text-[#1c1917] shadow-2xs' : 'text-[#57534e] hover:text-[#1c1917]'
+              flowRoleFilter === 'all' ? 'bg-white text-ink shadow-2xs' : 'text-ink-secondary hover:text-ink'
             }`}
           >
             全部 {activeFlowCounts.total}
@@ -137,7 +137,7 @@ export function ToolbarIdentityRow({
             type="button"
             onClick={() => setFlowRoleFilter('new')}
             className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
-              flowRoleFilter === 'new' ? 'bg-white text-[#1c1917] shadow-2xs' : 'text-[#57534e] hover:text-[#1c1917]'
+              flowRoleFilter === 'new' ? 'bg-white text-ink shadow-2xs' : 'text-ink-secondary hover:text-ink'
             }`}
           >
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -147,7 +147,7 @@ export function ToolbarIdentityRow({
             type="button"
             onClick={() => setFlowRoleFilter('modified')}
             className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
-              flowRoleFilter === 'modified' ? 'bg-white text-[#1c1917] shadow-2xs' : 'text-[#57534e] hover:text-[#1c1917]'
+              flowRoleFilter === 'modified' ? 'bg-white text-ink shadow-2xs' : 'text-ink-secondary hover:text-ink'
             }`}
           >
             <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
@@ -157,10 +157,10 @@ export function ToolbarIdentityRow({
             type="button"
             onClick={() => setFlowRoleFilter('reused')}
             className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
-              flowRoleFilter === 'reused' ? 'bg-white text-[#1c1917] shadow-2xs' : 'text-[#57534e] hover:text-[#1c1917]'
+              flowRoleFilter === 'reused' ? 'bg-white text-ink shadow-2xs' : 'text-ink-secondary hover:text-ink'
             }`}
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-[#a8a29e]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-stone-400" />
             复用 {activeFlowCounts.reused}
           </button>
         </div>
@@ -168,7 +168,7 @@ export function ToolbarIdentityRow({
     ) : null;
 
   return (
-    <div ref={toolbarRef} className="flex w-full flex-col bg-[#faf9f6]">
+    <div ref={toolbarRef} className="flex w-full flex-col bg-wash">
       <div className="flex min-h-[44px] items-center justify-between gap-2 px-3.5 py-1.5">
         {/* Left Group: 编号 ｜ 标题 ｜ PRD ｜ 上游 / 子视图 */}
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
@@ -177,14 +177,14 @@ export function ToolbarIdentityRow({
           type="button"
           onClick={() => void handleCopyCode()}
           title={isFlowStoryboardActive ? '点击复制当前主流程编号' : '点击复制当前页面编号'}
-          className="inline-flex h-[28px] shrink-0 cursor-copy items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-2.5 font-mono text-xs font-semibold text-[#1c1917] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0]"
+          className="inline-flex h-[28px] shrink-0 cursor-copy items-center gap-1.5 rounded-md border border-line-control bg-white px-2.5 font-mono text-xs font-semibold text-ink transition hover:border-line-strong hover:bg-canvas"
         >
           {copied ? (
             <Check className="ui-check h-3.5 w-3.5 text-emerald-600" />
           ) : isFlowStoryboardActive ? (
-            <GitBranch className="h-3 w-3 text-[#78716c]" />
+            <GitBranch className="h-3 w-3 text-ink-muted" />
           ) : (
-            <Copy className="h-3 w-3 text-[#78716c]" />
+            <Copy className="h-3 w-3 text-ink-muted" />
           )}
           {/* The same value the click copies (the model resolves the flow version code). */}
           <span>{displayCode}</span>
@@ -193,18 +193,18 @@ export function ToolbarIdentityRow({
         {isFlowStoryboardActive && activeRequirementFlow ? (
           <div className="flex min-w-0 shrink items-center gap-1.5">
             <h2
-              className="max-w-[240px] truncate text-[13px] font-semibold text-[#1c1917]"
+              className="max-w-[240px] truncate text-[13px] font-semibold text-ink"
               title={activeRequirementFlow.description || activeRequirementFlow.title}
             >
               {activeRequirementFlow.projectFlowTitle || activeRequirementFlow.title}
             </h2>
-            <span className="shrink-0 whitespace-nowrap rounded bg-[#efede8] px-1.5 py-0.5 text-[10.5px] font-medium text-[#78716c]">
+            <span className="shrink-0 whitespace-nowrap rounded bg-subtle px-1.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
               {activeRequirementFlow.nodes.length} 步 · {activeFlowCounts.total} 屏
             </span>
           </div>
         ) : (
           <h2
-            className="max-w-[220px] truncate text-[13px] font-semibold text-[#1c1917]"
+            className="max-w-[220px] truncate text-[13px] font-semibold text-ink"
             title={page.title}
           >
             {page.title}
@@ -218,13 +218,13 @@ export function ToolbarIdentityRow({
                 type="button"
                 onClick={() => openSingleScreen(prevFlowScreen.pageId)}
                 title={`前一屏：${prevFlowScreen.code} ${prevFlowScreen.title}（快捷键 ←）`}
-                className="inline-flex h-[28px] max-w-[180px] items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2 text-[11px] font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
+                className="inline-flex h-[28px] max-w-[180px] items-center gap-1 rounded-md border border-line-control bg-white px-2 text-[11px] font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
               >
-                <ChevronLeft className="h-3.5 w-3.5 shrink-0 text-[#a8a29e]" />
-                <span className="truncate font-semibold text-[#1c1917]">{prevFlowScreen.title}</span>
+                <ChevronLeft className="h-3.5 w-3.5 shrink-0 text-stone-400" />
+                <span className="truncate font-semibold text-ink">{prevFlowScreen.title}</span>
               </button>
             )}
-            <span className="shrink-0 rounded-full bg-[#efede8] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#57534e]">
+            <span className="shrink-0 rounded-full bg-subtle px-2 py-0.5 font-mono text-[10.5px] font-semibold text-ink-secondary">
               {activeFlowScreenIdx + 1} / {flowLinearScreens.length}
             </span>
             {nextFlowScreen && (
@@ -232,10 +232,10 @@ export function ToolbarIdentityRow({
                 type="button"
                 onClick={() => openSingleScreen(nextFlowScreen.pageId)}
                 title={`后一屏：${nextFlowScreen.code} ${nextFlowScreen.title}（快捷键 →）`}
-                className="inline-flex h-[28px] max-w-[180px] items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2 text-[11px] font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
+                className="inline-flex h-[28px] max-w-[180px] items-center gap-1 rounded-md border border-line-control bg-white px-2 text-[11px] font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
               >
-                <span className="truncate font-semibold text-[#1c1917]">{nextFlowScreen.title}</span>
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#a8a29e]" />
+                <span className="truncate font-semibold text-ink">{nextFlowScreen.title}</span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-stone-400" />
               </button>
             )}
           </div>
@@ -254,16 +254,16 @@ export function ToolbarIdentityRow({
         {/* 3. PRD */}
         {showPrd && requirement && (
           <>
-            <div className="h-3.5 w-[1px] shrink-0 bg-[#e7e5e0]" />
+            <div className="h-3.5 w-[1px] shrink-0 bg-line" />
             <div className="flex shrink-0 items-center gap-1">
               {showPrdToolbarBtn && (
                 <button
                   type="button"
                   onClick={() => onOpenRequirementPrd(requirement.id)}
                   title={`查看 ${requirement.code} ${requirement.title} ${isQuickSpec ? '变更说明' : 'PRD'}`}
-                  className="inline-flex h-[28px] items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-2.5 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
+                  className="inline-flex h-[28px] items-center gap-1.5 rounded-md border border-line-control bg-white px-2.5 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
                 >
-                  <FileText className="h-3.5 w-3.5 text-[#78716c]" />
+                  <FileText className="h-3.5 w-3.5 text-ink-muted" />
                   <span>{isQuickSpec ? '变更说明' : 'PRD'}</span>
                 </button>
               )}
@@ -272,9 +272,9 @@ export function ToolbarIdentityRow({
                   type="button"
                   onClick={() => onDownloadPrd(requirement)}
                   title={`下载 ${requirement.code} ${isQuickSpec ? '变更单' : 'PRD'}`}
-                  className="inline-flex h-[28px] items-center justify-center rounded-md border border-[#e2dfd8] bg-white px-2 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
+                  className="inline-flex h-[28px] items-center justify-center rounded-md border border-line-control bg-white px-2 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
                 >
-                  <Download className="h-3.5 w-3.5 text-[#78716c]" />
+                  <Download className="h-3.5 w-3.5 text-ink-muted" />
                 </button>
               )}
             </div>
@@ -292,7 +292,7 @@ export function ToolbarIdentityRow({
         {/* 单行模式：空间充足时直接把上游入口放进第一行 */}
         {isFlowStoryboardActive && activeRequirementFlow && !useTwoRowFlowBar && flowGraphLinks.upstreamLinks.length > 0 && (
           <>
-            <div className="h-3.5 w-[1px] shrink-0 bg-[#e7e5e0]" />
+            <div className="h-3.5 w-[1px] shrink-0 bg-line" />
             <FlowUpstreamChips
               upstreamLinks={flowGraphLinks.upstreamLinks}
               onJumpToFlow={handleUpstreamJump}
@@ -349,7 +349,7 @@ export function ToolbarIdentityRow({
         {/* 标点 */}
         {canAnnotate && (
           <>
-            <div className="hidden h-3.5 w-[1px] shrink-0 bg-[#e7e5e0] sm:block" />
+            <div className="hidden h-3.5 w-[1px] shrink-0 bg-line sm:block" />
             <button
               type="button"
               onClick={() => onTogglePinMode(!pinMode)}
@@ -357,11 +357,11 @@ export function ToolbarIdentityRow({
               className={[
                 'inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition cursor-pointer',
                 pinMode
-                  ? 'border-[#1c1917] bg-[#1c1917] text-white shadow-xs'
-                  : 'border-[#e2dfd8] bg-white text-[#44403c] hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]',
+                  ? 'border-stone-900 bg-stone-900 text-white shadow-xs'
+                  : 'border-line-control bg-white text-ink-body hover:border-line-strong hover:bg-canvas hover:text-ink',
               ].join(' ')}
             >
-              <Crosshair className={`h-3.5 w-3.5 ${pinMode ? 'text-white' : 'text-[#78716c]'}`} />
+              <Crosshair className={`h-3.5 w-3.5 ${pinMode ? 'text-white' : 'text-ink-muted'}`} />
               <span>{pinMode ? '取消打点' : '打点评论'}</span>
             </button>
           </>
@@ -378,7 +378,7 @@ export function ToolbarIdentityRow({
 
       {/* 双行自适应子栏：一行放不下时自动切换，左上游入口、右筛选（仅流程画板） */}
       {useTwoRowFlowBar && activeRequirementFlow && (
-        <div className="flex min-h-[34px] items-center justify-between gap-3 border-t border-[#ece9e2] bg-[#f5f4f0]/80 px-3.5 py-1">
+        <div className="flex min-h-[34px] items-center justify-between gap-3 border-t border-line-soft bg-canvas/80 px-3.5 py-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {flowGraphLinks.upstreamLinks.length > 0 && (
               <FlowUpstreamChips
@@ -392,7 +392,7 @@ export function ToolbarIdentityRow({
       )}
       {/* 管理后台 / 多子视图自适应第二行：第一行放不下时自动展开完整子视图条，避免挤压标题 */}
       {useTwoRowSubViewsBar && (
-        <div className="flex min-h-[34px] items-center justify-between gap-2 border-t border-[#ece9e2] bg-[#f5f4f0]/80 px-3.5 py-1">
+        <div className="flex min-h-[34px] items-center justify-between gap-2 border-t border-line-soft bg-canvas/80 px-3.5 py-1">
           <ScreenNavStrip m={m} />
         </div>
       )}

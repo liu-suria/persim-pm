@@ -151,9 +151,9 @@ export function AgentGuideModal({
 
   return (
     <Overlay onDismiss={onClose} tone="review" layer="raised">
-      <div className="relative flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-2xl">
+      <div className="relative flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] px-5 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <div
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
@@ -163,7 +163,7 @@ export function AgentGuideModal({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-[#0f172a] truncate">
+                <h2 className="text-sm font-bold text-slate-900 truncate">
                   {guide?.headline || 'Agent 接入指南'}
                 </h2>
                 {guide?.roleLabel && (
@@ -175,7 +175,7 @@ export function AgentGuideModal({
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-[#64748b] truncate">
+              <p className="text-[11px] text-slate-500 truncate">
                 {guide?.summary || '加载角色专属接入指引...'}
               </p>
             </div>
@@ -183,7 +183,7 @@ export function AgentGuideModal({
           <button aria-label="关闭" title="关闭"
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0f172a]"
+            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-4 w-4" />
           </button>
@@ -192,26 +192,26 @@ export function AgentGuideModal({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {loadError ? <ReadError message={loadError} retry={loadGuide} /> : loading && !guide ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-xs text-[#64748b]">
+            <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" />
               正在加载角色专属接入指南...
             </div>
           ) : guide && !guide.supported ? (
-            <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-6 text-center space-y-2">
-              <Bot className="mx-auto h-8 w-8 text-[#94a3b8]" />
-              <div className="text-sm font-semibold text-[#334155]">{guide.headline}</div>
-              <p className="text-xs text-[#64748b]">{guide.summary}</p>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center space-y-2">
+              <Bot className="mx-auto h-8 w-8 text-slate-400" />
+              <div className="text-sm font-semibold text-slate-700">{guide.headline}</div>
+              <p className="text-xs text-slate-500">{guide.summary}</p>
             </div>
           ) : guide ? (
             <>
               {/* No browser-authorisation entry (the server has none since v2.11): the personal token goes in the
                   Authorization header, never in a URL or a prompt that may land in logs or chats. */}
               {/* Step 1: 1-Click Personal Token (Fallback for legacy clients) */}
-              <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4 space-y-3">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <KeyRound className="h-4 w-4 text-review-700" />
-                    <span className="text-xs font-bold text-[#0f172a]">
+                    <span className="text-xs font-bold text-slate-900">
                       第一步 · 获取或更换个人令牌
                     </span>
                   </div>
@@ -246,27 +246,27 @@ export function AgentGuideModal({
                     </button>
                   </div>
                 ) : tokenState?.hasActiveToken ? (
-                  <div className="text-[11px] text-[#64748b]">
-                    当前已有生效令牌：<code className="font-mono text-[#0f172a]">{tokenState.tokenPrefix}••••</code>
+                  <div className="text-[11px] text-slate-500">
+                    当前已有生效令牌：<code className="font-mono text-slate-900">{tokenState.tokenPrefix}••••</code>
                     （明文仅在生成时展示一次，若忘记请点击右上角「一键更换新令牌」，旧令牌将自动作废）。
                   </div>
                 ) : (
-                  <div className="text-[11px] text-[#64748b]">
+                  <div className="text-[11px] text-slate-500">
                     生成后请将令牌填入客户端的 Authorization 请求头。
                   </div>
                 )}
               </div>
 
               {/* Step 2: Zero-Friction Connection Modes */}
-              <div className="rounded-xl border border-[#e2e8f0] bg-white p-4 space-y-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Terminal className="h-4 w-4 text-[#475569]" />
-                    <span className="text-xs font-bold text-[#0f172a]">
+                    <Terminal className="h-4 w-4 text-slate-600" />
+                    <span className="text-xs font-bold text-slate-900">
                       第二步 · 配置客户端
                     </span>
                   </div>
-                  <div className="inline-flex rounded-lg bg-[#f1f5f9] p-0.5 text-[11px]">
+                  <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px]">
                     {(
                       [
                         { id: 'url', label: 'MCP 地址' },
@@ -280,8 +280,8 @@ export function AgentGuideModal({
                         onClick={() => setModeTab(t.id)}
                         className={`rounded-md px-2.5 py-1 font-medium transition ${
                           modeTab === t.id
-                            ? 'bg-white text-[#0f172a] shadow-2xs'
-                            : 'text-[#64748b] hover:text-[#0f172a]'
+                            ? 'bg-white text-slate-900 shadow-2xs'
+                            : 'text-slate-500 hover:text-slate-900'
                         }`}
                       >
                         {t.label}
@@ -292,10 +292,10 @@ export function AgentGuideModal({
 
                 {modeTab === 'url' && (
                   <div className="space-y-2">
-                    <p className="text-[11px] text-[#64748b]">
+                    <p className="text-[11px] text-slate-500">
                       在客户端填写 MCP 地址，并在凭据设置中配置 <code>Authorization: Bearer &lt;YOUR_TOKEN&gt;</code>。
                     </p>
-                    <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0f172a] px-3 py-2.5 text-xs text-emerald-300 font-mono">
+                    <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-900 px-3 py-2.5 text-xs text-emerald-300 font-mono">
                       <span className="truncate">{guide.mcpUrl}</span>
                       <button
                         type="button"
@@ -312,19 +312,19 @@ export function AgentGuideModal({
                 {modeTab === 'json' && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] text-[#64748b]">
+                      <span className="text-[11px] text-slate-500">
                         粘贴到 IDE 的 <code className="font-mono">mcp.json</code> 配置中：
                       </span>
                       <button
                         type="button"
                         onClick={() => void handleCopy('json', guide.mcpConfigJson, 'MCP JSON 配置')}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#e2e8f0] px-2.5 py-1 text-[11px] font-semibold text-[#334155] hover:bg-[#f8fafc]"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                       >
                         {copiedKey === 'json' ? <Check className="ui-check h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
                         复制 JSON
                       </button>
                     </div>
-                    <pre className="overflow-x-auto rounded-lg bg-[#0f172a] p-3 text-[11px] leading-relaxed text-sky-200 font-mono">
+                    <pre className="overflow-x-auto rounded-lg bg-slate-900 p-3 text-[11px] leading-relaxed text-sky-200 font-mono">
                       {guide.mcpConfigJson}
                     </pre>
                   </div>
@@ -333,19 +333,19 @@ export function AgentGuideModal({
                 {modeTab === 'prompt' && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] text-[#64748b]">
+                      <span className="text-[11px] text-slate-500">
                         直接复制下面这段话发给任意 AI Agent，它会自动学会怎么用您的角色工具：
                       </span>
                       <button
                         type="button"
                         onClick={() => void handleCopy('prompt', guide.starterPrompt, 'Agent 开场指令')}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#e2e8f0] px-2.5 py-1 text-[11px] font-semibold text-[#334155] hover:bg-[#f8fafc]"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                       >
                         {copiedKey === 'prompt' ? <Check className="ui-check h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
                         复制开场指令
                       </button>
                     </div>
-                    <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[11px] leading-relaxed text-[#1e293b]">
+                    <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-800">
                       {guide.starterPrompt}
                     </pre>
                   </div>
@@ -354,27 +354,27 @@ export function AgentGuideModal({
 
               {/* Optional: Local Spec Sync CLI (proto-sync.mjs) for Dev / QA */}
               {isDevOrQa && (
-                <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4 space-y-2.5">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Download className="h-4 w-4 text-[#475569]" />
-                      <span className="text-xs font-bold text-[#0f172a]">
+                      <Download className="h-4 w-4 text-slate-600" />
+                      <span className="text-xs font-bold text-slate-900">
                         本地规格同步脚本（proto-sync.mjs）
                       </span>
                     </div>
                     <a
                       href={protoSyncDownloadUrl}
                       download="proto-sync.mjs"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0f172a] shadow-2xs transition hover:bg-[#f1f5f9]"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 shadow-2xs transition hover:bg-slate-100"
                     >
                       <Download className="h-3.5 w-3.5" />
                       下载 proto-sync.mjs
                     </a>
                   </div>
-                  <p className="text-[11px] text-[#64748b]">
+                  <p className="text-[11px] text-slate-500">
                     在本地设置 SURIA_DEV_TOKEN 环境变量后运行命令，同步 PRD、接口契约与页面规格。
                   </p>
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0f172a] px-3 py-2 text-[11px] text-emerald-300 font-mono">
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-900 px-3 py-2 text-[11px] text-emerald-300 font-mono">
                     <code className="truncate">{protoSyncCliSnippet}</code>
                     <button
                       type="button"
@@ -390,36 +390,36 @@ export function AgentGuideModal({
 
               {/* Step 3: Role Workflow & Tools Reference */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-[#e2e8f0] bg-white p-4 space-y-2.5">
-                  <div className="text-xs font-bold text-[#0f172a]">
+                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+                  <div className="text-xs font-bold text-slate-900">
                     第三步 · {guide.roleLabel}协作步骤与常用工具
                   </div>
                   <div className="space-y-2">
                     {guide.workflowSteps.map((st) => (
-                      <div key={st.title} className="rounded-lg bg-[#f8fafc] p-2.5">
+                      <div key={st.title} className="rounded-lg bg-slate-50 p-2.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#1e293b]">{st.title}</span>
+                          <span className="text-xs font-semibold text-slate-800">{st.title}</span>
                           {st.tool && (
-                            <code className="rounded bg-white px-1.5 py-0.5 text-[10px] font-mono text-[#0284c7] border border-[#e2e8f0]">
+                            <code className="rounded bg-white px-1.5 py-0.5 text-[10px] font-mono text-[#0284c7] border border-slate-200">
                               {st.tool}
                             </code>
                           )}
                         </div>
-                        <p className="mt-1 text-[11px] leading-relaxed text-[#64748b]">{st.detail}</p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{st.detail}</p>
                       </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[#e2e8f0] bg-white p-4 space-y-2.5">
-                  <div className="text-xs font-bold text-[#0f172a]">可用 MCP 工具速查</div>
+                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+                  <div className="text-xs font-bold text-slate-900">可用 MCP 工具速查</div>
                   <div className="space-y-2">
                     {guide.recommendedTools.map((tool) => (
-                      <div key={tool.name} className="rounded-lg border border-[#f1f5f9] p-2">
-                        <code className="font-mono text-[11px] font-semibold text-[#0f172a]">
+                      <div key={tool.name} className="rounded-lg border border-slate-100 p-2">
+                        <code className="font-mono text-[11px] font-semibold text-slate-900">
                           {tool.name}
                         </code>
-                        <div className="mt-0.5 text-[11px] text-[#64748b]">{tool.whenToUse}</div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">{tool.whenToUse}</div>
                       </div>
                     ))}
                   </div>

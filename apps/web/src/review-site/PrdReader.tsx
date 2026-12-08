@@ -468,7 +468,7 @@ export function PrdReader({
               type="button"
               onClick={handleDownload}
               disabled={!markdown && !onDownloadPrd}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e6dfd7] bg-white px-2.5 text-xs font-medium text-[#44403C] transition hover:border-[#d4c8ba] hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e6dfd7] bg-white px-2.5 text-xs font-medium text-ink-body transition hover:border-[#d4c8ba] hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
               title="下载 Markdown 文档"
             >
               <Download className="h-3.5 w-3.5" />
@@ -482,7 +482,7 @@ export function PrdReader({
             type="button"
             onClick={() => void handleCopyMarkdown()}
             disabled={!markdown}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e6dfd7] bg-white px-2.5 text-xs font-medium text-[#44403C] transition hover:border-[#d4c8ba] hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e6dfd7] bg-white px-2.5 text-xs font-medium text-ink-body transition hover:border-[#d4c8ba] hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
             title="复制 PRD Markdown 全文"
           >
             {copied ? (
@@ -536,7 +536,7 @@ export function PrdReader({
                 'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
                 pinMode
                   ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
-                  : 'border-[#e6dfd7] bg-white text-[#44403C] hover:border-[#d4c8ba] hover:bg-canvas hover:text-ink',
+                  : 'border-[#e6dfd7] bg-white text-ink-body hover:border-[#d4c8ba] hover:bg-canvas hover:text-ink',
               ].join(' ')}
               title={pinMode ? '点击退出打点模式 (Esc)' : '开启打点评论模式，点击文档任意段落打点'}
             >
@@ -552,7 +552,7 @@ export function PrdReader({
               'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition',
               annotationsOpen
                 ? 'border-transparent text-white shadow-xs'
-                : 'border-[#e6dfd7] bg-white text-[#44403C] hover:border-[#d4c8ba] hover:bg-canvas hover:text-ink',
+                : 'border-[#e6dfd7] bg-white text-ink-body hover:border-[#d4c8ba] hover:bg-canvas hover:text-ink',
             ].join(' ')}
             style={annotationsOpen ? { backgroundColor: 'var(--review-solid, #ab4429)' } : undefined}
             aria-expanded={annotationsOpen}
@@ -663,22 +663,22 @@ export function PrdReader({
                 {/* Reading Stats */}
                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
                   <span className="inline-flex items-center gap-1">
-                    <FileText className="h-3.5 w-3.5 text-[#a8a29e]" />
+                    <FileText className="h-3.5 w-3.5 text-stone-400" />
                     约 {readingStats.wordCount.toLocaleString()} 字
                   </span>
                   {readingStats.readMinutes > 0 && (
                     <span className="inline-flex items-center gap-1">
-                      <BookOpen className="h-3.5 w-3.5 text-[#a8a29e]" />
+                      <BookOpen className="h-3.5 w-3.5 text-stone-400" />
                       预计阅读 {readingStats.readMinutes} 分钟
                     </span>
                   )}
                   <span className="inline-flex items-center gap-1">
-                    <Hash className="h-3.5 w-3.5 text-[#a8a29e]" />
+                    <Hash className="h-3.5 w-3.5 text-stone-400" />
                     {chapters.length} 个章节
                   </span>
                   {requirement.updatedAt && (
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5 text-[#a8a29e]" />
+                      <Clock className="h-3.5 w-3.5 text-stone-400" />
                       更新于 {formatTimestamp(requirement.updatedAt)}
                     </span>
                   )}
@@ -703,12 +703,12 @@ export function PrdReader({
                 </div>
               ) : markdown === null ? (
                 <div className="flex flex-col items-center justify-center py-16 text-sm text-ink-muted">
-                  <Loader2 className="mb-2.5 h-5 w-5 animate-spin text-[#a8a29e]" />
+                  <Loader2 className="mb-2.5 h-5 w-5 animate-spin text-stone-400" />
                   <span>正在加载需求文档正文…</span>
                 </div>
               ) : !markdown ? (
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#e6dfd7] bg-canvas py-16 text-center">
-                  <FileText className="mb-2 h-6 w-6 text-[#a8a29e]" />
+                  <FileText className="mb-2 h-6 w-6 text-stone-400" />
                   <p className="text-sm font-medium text-ink-secondary">暂无 PRD 正文内容</p>
                   <p className="mt-1 text-xs text-ink-muted">该需求尚未生成或同步 Markdown 文档</p>
                 </div>
@@ -808,7 +808,7 @@ export function PrdReader({
                 </div>
               ) : !annotationsError && visibleAnnotations.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#e6dfd7] bg-canvas px-4 py-10 text-center">
-                  <MapPin className="mx-auto mb-2 h-5 w-5 text-[#a8a29e]" />
+                  <MapPin className="mx-auto mb-2 h-5 w-5 text-stone-400" />
                   <p className="text-xs font-medium text-ink-secondary">
                     {statusFilter === 'all' ? '暂无评论' : <>当前筛选下暂无评论。<button className="underline" onClick={() => setStatusFilter('all')}>清空筛选</button></>}
                   </p>

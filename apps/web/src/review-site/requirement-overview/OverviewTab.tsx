@@ -10,7 +10,7 @@ import type { RequirementOverviewModel } from './useRequirementOverviewModel';
 import { formatTimestamp } from '../../lib/format';
 
 const CARD_CLS =
-  'rounded-xl border border-[#e7e5e0] bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)]';
+  'rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)]';
 
 function calmProgressColor(statusKey: string): string {
   switch (statusKey) {
@@ -74,20 +74,20 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
           <div className={`space-y-4 ${isGuest ? 'lg:col-span-12' : 'lg:col-span-8'}`}>
             {/* 1. Prototype Pages & Flows Matrix Grouped by Endpoint */}
             <section className={`${CARD_CLS} p-5`}>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#efede8] pb-3">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line-soft pb-3">
                 <div className="flex items-center gap-2">
-                  <FileCode2 className="h-4 w-4 text-[#57534e]" />
-                  <h2 className="text-[15px] font-semibold text-[#1c1917]">
+                  <FileCode2 className="h-4 w-4 text-ink-secondary" />
+                  <h2 className="text-[15px] font-semibold text-ink">
                     原型页面与子视图导航
                   </h2>
-                  <small className="text-xs font-normal text-[#78716c]">
+                  <small className="text-xs font-normal text-ink-muted">
                     {reqPages.length} 个页面包 · {totalSubViewsCount} 个子视图/子屏
                   </small>
                 </div>
               </div>
 
               {pagesByEndpoint.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[#e2dfd8] bg-[#faf9f6] p-8 text-center text-xs text-[#78716c]">
+                <div className="rounded-lg border border-dashed border-line-control bg-wash p-8 text-center text-xs text-ink-muted">
                   该需求暂未关联原型页面
                 </div>
               ) : (
@@ -96,12 +96,12 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                     const epFlows = reqFlows.filter(f => (f.endpointId ?? '__none__') === group.endpointId);
                     return (
                       <div key={group.endpointId} className="min-w-0">
-                        <div className="mb-2.5 flex items-center justify-between border-b border-[#f0eeea] pb-1.5">
-                          <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#44403c]">
-                            <Layers className="h-3.5 w-3.5 text-[#78716c]" />
+                        <div className="mb-2.5 flex items-center justify-between border-b border-line-soft pb-1.5">
+                          <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink-body">
+                            <Layers className="h-3.5 w-3.5 text-ink-muted" />
                             <span>{group.endpointName}</span>
                           </h3>
-                          <span className="font-mono text-[11px] text-[#a8a29e]">
+                          <span className="font-mono text-[11px] text-stone-400">
                             {epFlows.length > 0 ? `${epFlows.length} 条主流程 · ${group.pages.length} 屏` : `${group.pages.length} 页`}
                           </span>
                         </div>
@@ -119,15 +119,15 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                                       if (firstPageId) onSelect({ type: 'page', id: firstPageId, flowId: fl.id });
                                     }}
                                     onContextMenu={e => m.openStatus(e, 'flow', fl)}
-                                    className="group flex w-full flex-col gap-1.5 rounded-lg border border-[#ebe8e2] bg-[#faf9f6]/60 px-3.5 py-2.5 text-left transition hover:border-[#d6d3cd] hover:bg-white hover:shadow-xs disabled:opacity-50"
+                                    className="group flex w-full flex-col gap-1.5 rounded-lg border border-[#ebe8e2] bg-wash/60 px-3.5 py-2.5 text-left transition hover:border-line-strong hover:bg-white hover:shadow-xs disabled:opacity-50"
                                   >
                                     <div className="flex w-full items-center justify-between gap-2">
                                       <div className="flex min-w-0 items-center gap-2">
-                                        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#1c1917]">
-                                          <GitBranch className="h-2.5 w-2.5 text-[#78716c]" />
+                                        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line-control bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
+                                          <GitBranch className="h-2.5 w-2.5 text-ink-muted" />
                                           {fl.projectFlowCode || `F${fIdx + 1}`}
                                         </span>
-                                        <span className="truncate font-mono text-[11px] text-[#78716c]">
+                                        <span className="truncate font-mono text-[11px] text-ink-muted">
                                           {fl.nodes.length} 主步 · {totalScreens} 屏
                                         </span>
                                       </div>
@@ -143,17 +143,17 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                                         )}
                                         <span
                                           aria-hidden="true"
-                                          className="text-xs font-medium text-[#a8a29e] transition group-hover:translate-x-0.5 group-hover:text-[#1c1917]"
+                                          className="text-xs font-medium text-stone-400 transition group-hover:translate-x-0.5 group-hover:text-ink"
                                         >
                                           →
                                         </span>
                                       </div>
                                     </div>
-                                    <div className="truncate text-[13px] font-semibold text-[#1c1917]">
+                                    <div className="truncate text-[13px] font-semibold text-ink">
                                       {fl.title}
                                     </div>
                                     {fl.description && (
-                                      <div className="truncate text-[11.5px] text-[#78716c]">
+                                      <div className="truncate text-[11.5px] text-ink-muted">
                                         {fl.description}
                                       </div>
                                     )}
@@ -168,15 +168,15 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                                     type="button"
                                     onClick={() => onSelect({ type: 'page', id: pg.id })}
                                     onContextMenu={e => openPageMenu(e, pg)}
-                                    className="group flex w-full flex-col gap-1 rounded-lg border border-[#ebe8e2] bg-[#faf9f6]/60 px-3.5 py-2.5 text-left transition hover:border-[#d6d3cd] hover:bg-white hover:shadow-xs"
+                                    className="group flex w-full flex-col gap-1 rounded-lg border border-[#ebe8e2] bg-wash/60 px-3.5 py-2.5 text-left transition hover:border-line-strong hover:bg-white hover:shadow-xs"
                                   >
                                     <div className="flex w-full items-center justify-between gap-2">
                                       <div className="flex min-w-0 items-center gap-2">
-                                        <span className="shrink-0 rounded-md border border-[#e2dfd8] bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#1c1917]">
+                                        <span className="shrink-0 rounded-md border border-line-control bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
                                           {pg.code}
                                         </span>
                                         {entryCount > 1 && (
-                                          <span className="truncate font-mono text-[11px] text-[#78716c]">
+                                          <span className="truncate font-mono text-[11px] text-ink-muted">
                                             {entryCount} 子视图
                                           </span>
                                         )}
@@ -194,13 +194,13 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                                         )}
                                         <span
                                           aria-hidden="true"
-                                          className="text-xs font-medium text-[#a8a29e] transition group-hover:translate-x-0.5 group-hover:text-[#1c1917]"
+                                          className="text-xs font-medium text-stone-400 transition group-hover:translate-x-0.5 group-hover:text-ink"
                                         >
                                           →
                                         </span>
                                       </div>
                                     </div>
-                                    <div className="truncate text-[13px] font-semibold text-[#1c1917]">
+                                    <div className="truncate text-[13px] font-semibold text-ink">
                                       {pg.title}
                                     </div>
                                   </button>
@@ -217,20 +217,20 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
             {/* 1.5 Page Field Rules & Modal Copy Quick Digest (quick_spec or whenever pages carry specMd) */}
             {(isQuickSpec || pagesWithSpec.length > 0) && (
               <section className={`${CARD_CLS} p-5`}>
-                <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#efede8] pb-3">
+                <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-line-soft pb-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <MessageSquareQuote className="h-4 w-4 text-[#57534e]" />
-                    <h2 className="text-[15px] font-semibold text-[#1c1917]">
+                    <MessageSquareQuote className="h-4 w-4 text-ink-secondary" />
+                    <h2 className="text-[15px] font-semibold text-ink">
                       本需求页面字段规则与弹窗文案速览
                     </h2>
-                    <span className="rounded-md bg-[#f5f4f0] px-2 py-0.5 font-mono text-[11px] font-medium text-[#57534e]">
+                    <span className="rounded-md bg-canvas px-2 py-0.5 font-mono text-[11px] font-medium text-ink-secondary">
                       {pagesWithSpec.length} 页已附旁注 · {totalSpecCopyCount} 条可复制文案
                     </span>
                   </div>
                 </div>
 
                 {pagesWithSpec.length === 0 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-[#e2dfd8] bg-[#faf9f6] px-4 py-3.5 text-xs text-[#57534e]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-line-control bg-wash px-4 py-3.5 text-xs text-ink-secondary">
                     <span>
                       本需求采用页面旁注交付模式，打开具体页面即可在右侧说明面板查看或补充字段校验与弹窗提示文案。
                     </span>
@@ -238,7 +238,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                       <button
                         type="button"
                         onClick={() => onSelect({ type: 'page', id: reqPages[0].id })}
-                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2.5 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]"
+                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-line-control bg-white px-2.5 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink"
                       >
                         <span>进入首张页面查看</span>
                         <ArrowRight className="h-3 w-3" />
@@ -258,24 +258,24 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                       return (
                         <div
                           key={pg.id}
-                          className="rounded-lg border border-[#ebe8e2] bg-[#faf9f6]/70 p-3.5"
+                          className="rounded-lg border border-[#ebe8e2] bg-wash/70 p-3.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex min-w-0 items-center gap-2">
-                              <span className="rounded-md border border-[#e2dfd8] bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#1c1917]">
+                              <span className="rounded-md border border-line-control bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
                                 {pg.code}
                               </span>
-                              <span className="truncate text-[13.5px] font-semibold text-[#1c1917]">
+                              <span className="truncate text-[13.5px] font-semibold text-ink">
                                 {pg.title}
                               </span>
-                              <span className="rounded-md bg-[#efede8] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#57534e]">
+                              <span className="rounded-md bg-subtle px-2 py-0.5 font-mono text-[10.5px] font-medium text-ink-secondary">
                                 {parsed.copyItems.length} 条文案
                               </span>
                             </div>
                             <button
                               type="button"
                               onClick={() => onSelect({ type: 'page', id: pg.id })}
-                              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2.5 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]"
+                              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-line-control bg-white px-2.5 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink"
                             >
                               <span>直达该页面</span>
                               <ArrowRight className="h-3 w-3" />
@@ -293,17 +293,17 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                                     type="button"
                                     onClick={() => void handleCopySpecItem(item.copyText, copyKey)}
                                     title="点击一键复制该提示/弹窗文案"
-                                    className="group flex items-start justify-between gap-2 rounded-md border border-[#e7e5e0] bg-white px-2.5 py-2 text-left text-xs transition hover:border-[#d6d3cd] hover:bg-[#faf9f6]"
+                                    className="group flex items-start justify-between gap-2 rounded-md border border-line bg-white px-2.5 py-2 text-left text-xs transition hover:border-line-strong hover:bg-wash"
                                   >
                                     <div className="min-w-0 flex-1">
-                                      <span className="font-medium text-[#78716c]">
+                                      <span className="font-medium text-ink-muted">
                                         {item.trigger}：
                                       </span>
-                                      <span className="font-medium text-[#1c1917]">
+                                      <span className="font-medium text-ink">
                                         「{item.copyText}」
                                       </span>
                                     </div>
-                                    <span className="mt-0.5 shrink-0 text-[#a8a29e] group-hover:text-[#1c1917]">
+                                    <span className="mt-0.5 shrink-0 text-stone-400 group-hover:text-ink">
                                       {isCopied ? (
                                         <Check className="ui-check h-3.5 w-3.5 text-emerald-600" />
                                       ) : (
@@ -317,10 +317,10 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                           )}
 
                           {logicLines.length > 0 && (
-                            <ul className="mt-2.5 space-y-1 border-t border-[#efede8] pt-2 text-xs leading-relaxed text-[#57534e]">
+                            <ul className="mt-2.5 space-y-1 border-t border-line-soft pt-2 text-xs leading-relaxed text-ink-secondary">
                               {logicLines.map((line, idx) => (
                                 <li key={idx} className="flex items-start gap-1.5">
-                                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#a8a29e]" />
+                                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-stone-400" />
                                   {line.startsWith('```')
                                     ? <MarkdownRenderer fontSize="sm" content={line} />
                                     : <span>{renderInline(line)}</span>}
@@ -351,15 +351,15 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                     }`}
                   >
                     <div className="min-w-0">
-                      <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-[#1c1917]">
-                        <Sparkles className="h-3.5 w-3.5 text-[#78716c]" />
+                      <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink">
+                        <Sparkles className="h-3.5 w-3.5 text-ink-muted" />
                         <span>变更背景与摘要</span>
                       </h2>
                       <MarkdownRenderer fontSize="sm" content={bgText} />
                     </div>
                     {showDistinctGoal && (
-                      <div className="min-w-0 border-t border-[#efede8] pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
-                        <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-[#1c1917]">
+                      <div className="min-w-0 border-t border-line-soft pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
+                        <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink">
                           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                           <span>本次变更目标</span>
                         </h2>
@@ -375,15 +375,15 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
               return (
                 <section className={`${CARD_CLS} grid gap-5 p-5 md:grid-cols-2`}>
                   <div className="min-w-0">
-                    <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-[#1c1917]">
-                      <Sparkles className="h-3.5 w-3.5 text-[#78716c]" />
+                    <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink">
+                      <Sparkles className="h-3.5 w-3.5 text-ink-muted" />
                       <span>需求背景与现状</span>
                     </h2>
                     <MarkdownRenderer fontSize="sm" content={bgText || '尚未单独记录背景摘要，请点击右上角「阅读 PRD 全文」查看完整规格。'} />
                   </div>
 
-                  <div className="min-w-0 border-t border-[#efede8] pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
-                    <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-[#1c1917]">
+                  <div className="min-w-0 border-t border-line-soft pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
+                    <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink">
                       <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                       <span>业务目标与核心价值</span>
                     </h2>
@@ -396,14 +396,14 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
             {/* 3. Main Business Flow Steps */}
             {!isGuest && insights.flowSteps.length > 0 && (
               <section className={`${CARD_CLS} p-5`}>
-                <h2 className="mb-3 text-sm font-semibold text-[#1c1917]">主业务链路与流程步骤</h2>
+                <h2 className="mb-3 text-sm font-semibold text-ink">主业务链路与流程步骤</h2>
                 <ol className="grid gap-2.5 sm:grid-cols-2">
                   {insights.flowSteps.map((step, idx) => (
                     <li
                       key={idx}
-                      className="flex items-start gap-2.5 rounded-lg border border-[#ebe8e2] bg-[#faf9f6] px-3 py-2.5 text-[12.5px] leading-relaxed text-[#44403c]"
+                      className="flex items-start gap-2.5 rounded-lg border border-[#ebe8e2] bg-wash px-3 py-2.5 text-[12.5px] leading-relaxed text-ink-body"
                     >
-                      <span className="font-mono text-[11px] font-semibold text-[#78716c]">
+                      <span className="font-mono text-[11px] font-semibold text-ink-muted">
                         {String(idx + 1).padStart(2, '0')}
                       </span>
                       <span className="min-w-0 flex-1">{renderInline(step)}</span>
@@ -417,14 +417,14 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
             {!isGuest && (insights.rules.length > 0 || insights.scopeItems.length > 0) && (
               <section className={`${CARD_CLS} p-5`}>
                 <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-[#1c1917]">
+                  <h2 className="text-sm font-semibold text-ink">
                     核心业务规则与范围边界
                   </h2>
                   {canViewPrd && (
                     <button
                       type="button"
                       onClick={() => onChangeTab('prd')}
-                      className="text-xs font-medium text-[#57534e] transition hover:text-[#1c1917] hover:underline"
+                      className="text-xs font-medium text-ink-secondary transition hover:text-ink hover:underline"
                     >
                       {isQuickSpec ? '查看变更单原文 →' : '查看完整 PRD 章节 →'}
                     </button>
@@ -432,11 +432,11 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                 </div>
 
                 {insights.rules.length > 0 && (
-                  <div className="divide-y divide-[#efede8]">
+                  <div className="divide-y divide-line-soft">
                     {insights.rules.slice(0, 6).map((rule, idx) => (
                       <div key={idx} className={idx === 0 ? 'pb-2.5' : 'py-2.5'}>
-                        <h3 className="text-[12.5px] font-semibold text-[#1c1917]">{renderInline(rule.title)}</h3>
-                        <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#57534e]">
+                        <h3 className="text-[12.5px] font-semibold text-ink">{renderInline(rule.title)}</h3>
+                        <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-secondary">
                           {renderInline(rule.content)}
                         </p>
                       </div>
@@ -445,9 +445,9 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                 )}
 
                 {insights.scopeItems.length > 0 && (
-                  <div className={insights.rules.length > 0 ? 'mt-3 border-t border-[#efede8] pt-3' : ''}>
-                    <h3 className="mb-1.5 text-xs font-semibold text-[#44403c]">范围与边界约束</h3>
-                    <ul className="list-disc space-y-1 pl-4 text-[12.5px] leading-relaxed text-[#57534e]">
+                  <div className={insights.rules.length > 0 ? 'mt-3 border-t border-line-soft pt-3' : ''}>
+                    <h3 className="mb-1.5 text-xs font-semibold text-ink-body">范围与边界约束</h3>
+                    <ul className="list-disc space-y-1 pl-4 text-[12.5px] leading-relaxed text-ink-secondary">
                       {insights.scopeItems.slice(0, 5).map((item, idx) => (
                         <li key={idx}>{renderInline(item)}</li>
                       ))}
@@ -465,15 +465,15 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
               {!hideStatus && (
                 <section className={`${CARD_CLS} p-4`}>
                   <div className="flex items-center justify-between">
-                    <h2 className="text-xs font-semibold text-[#57534e]">
+                    <h2 className="text-xs font-semibold text-ink-secondary">
                       本需求页面研发进度
                     </h2>
-                    <span className="font-mono text-xs font-semibold text-[#1c1917]">
+                    <span className="font-mono text-xs font-semibold text-ink">
                       {donePagesCount} / {reqPages.length} 页已完成
                     </span>
                   </div>
 
-                  <div className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-[#efede8]">
+                  <div className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-subtle">
                     {reqPages.length > 0 &&
                       pageStatusItems.map(st => {
                         const cnt = pageStatusCounts.get(st.key) ?? 0;
@@ -497,7 +497,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                       .map(st => (
                         <span
                           key={st.key}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-[#ebe8e2] bg-[#faf9f6] px-2 py-0.5 text-[11px] font-medium text-[#57534e]"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#ebe8e2] bg-wash px-2 py-0.5 text-[11px] font-medium text-ink-secondary"
                         >
                           <span
                             className="h-1.5 w-1.5 rounded-full"
@@ -513,11 +513,11 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
               {/* 2. Pending Questions & Risk Alert Card */}
               {insights.pending.length > 0 && (
                 <section className="rounded-xl border border-[#e7e2d5] border-l-[3px] border-l-[#c4a875] bg-[#faf8f3] p-4 shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
-                  <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#1c1917]">
+                  <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ink">
                     <ShieldAlert className="h-3.5 w-3.5 text-[#a16207]" />
                     <span>待明确事项与风险提示</span>
                   </h2>
-                  <ul className="list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-[#57534e]">
+                  <ul className="list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-ink-secondary">
                     {insights.pending.map((item, idx) => (
                       <li key={idx}>{renderInline(item)}</li>
                     ))}
@@ -528,15 +528,15 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
               {/* 3. Roles & Responsibilities */}
               {insights.roles.length > 0 && (
                 <section className={`${CARD_CLS} p-4`}>
-                  <h2 className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-[#1c1917]">
-                    <Users className="h-3.5 w-3.5 text-[#78716c]" />
+                  <h2 className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-ink">
+                    <Users className="h-3.5 w-3.5 text-ink-muted" />
                     <span>涉及角色与分工</span>
                   </h2>
-                  <div className="divide-y divide-[#efede8]">
+                  <div className="divide-y divide-line-soft">
                     {insights.roles.map((role, idx) => (
                       <div key={idx} className={idx === 0 ? 'pb-2' : 'py-2'}>
-                        <h3 className="text-xs font-semibold text-[#1c1917]">{renderInline(role.name)}</h3>
-                        <p className="mt-0.5 text-xs leading-relaxed text-[#57534e]">
+                        <h3 className="text-xs font-semibold text-ink">{renderInline(role.name)}</h3>
+                        <p className="mt-0.5 text-xs leading-relaxed text-ink-secondary">
                           {renderInline(role.responsibility)}
                         </p>
                       </div>
@@ -548,14 +548,14 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
               {/* 4. Acceptance Criteria Checklist */}
               {insights.acceptance.length > 0 && (
                 <section className={`${CARD_CLS} p-4`}>
-                  <h2 className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-[#1c1917]">
+                  <h2 className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-ink">
                     <ListChecks className="h-3.5 w-3.5 text-emerald-600" />
                     <span>验收核对重点</span>
                   </h2>
-                  <ul className="space-y-2 text-xs leading-relaxed text-[#44403c]">
+                  <ul className="space-y-2 text-xs leading-relaxed text-ink-body">
                     {insights.acceptance.slice(0, 6).map((item, idx) => (
                       <li key={idx} className="flex items-start gap-2">
-                        <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#a8a29e]" />
+                        <Check className="mt-0.5 h-3 w-3 shrink-0 text-stone-400" />
                         <span>{renderInline(item)}</span>
                       </li>
                     ))}
@@ -566,15 +566,15 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
               {/* 5. Current Specification Source & Milestones */}
               <section className={`${CARD_CLS} p-4`}>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-1.5 text-xs font-semibold text-[#1c1917]">
-                    <Clock className="h-3.5 w-3.5 text-[#78716c]" />
+                  <h2 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                    <Clock className="h-3.5 w-3.5 text-ink-muted" />
                     <span>当前业务依据与版本记录</span>
                   </h2>
                   <span
                     className={
                       requirement.previewSource === 'draft'
-                        ? 'rounded-md border border-[#e7e2d5] bg-[#faf8f3] px-2 py-0.5 text-[10.5px] font-medium text-[#78716c]'
-                        : 'rounded-md bg-[#f5f4f0] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#57534e]'
+                        ? 'rounded-md border border-[#e7e2d5] bg-[#faf8f3] px-2 py-0.5 text-[10.5px] font-medium text-ink-muted'
+                        : 'rounded-md bg-canvas px-2 py-0.5 font-mono text-[10.5px] font-medium text-ink-secondary'
                     }
                   >
                     {requirement.previewSource === 'milestone'
@@ -592,39 +592,39 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                     {reqMilestones.slice(0, 5).map(ms => (
                       <li
                         key={ms.id}
-                        className="rounded-lg border border-[#ebe8e2] bg-[#faf9f6] px-2.5 py-2 text-xs"
+                        className="rounded-lg border border-[#ebe8e2] bg-wash px-2.5 py-2 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#1c1917]">
+                          <span className="font-semibold text-ink">
                             v{ms.version} · {ms.label || ms.entityType}
                           </span>
-                          <span className="text-[10.5px] text-[#a8a29e]">
+                          <span className="text-[10.5px] text-stone-400">
                             {formatTimestamp(ms.confirmedAt)}
                           </span>
                         </div>
                         {ms.note && (
-                          <p className="mt-0.5 text-[11px] text-[#78716c]">{ms.note}</p>
+                          <p className="mt-0.5 text-[11px] text-ink-muted">{ms.note}</p>
                         )}
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-2 text-xs text-[#78716c]">
+                  <p className="mt-2 text-xs text-ink-muted">
                     当前展示已同步的需求规格与原型基线。
                   </p>
                 )}
 
                 {canViewContracts && contracts.length > 0 && (
-                  <div className="mt-3 border-t border-[#efede8] pt-2.5">
+                  <div className="mt-3 border-t border-line-soft pt-2.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1.5 font-medium text-[#57534e]">
-                        <BookOpen className="h-3.5 w-3.5 text-[#78716c]" />
+                      <span className="flex items-center gap-1.5 font-medium text-ink-secondary">
+                        <BookOpen className="h-3.5 w-3.5 text-ink-muted" />
                         关联 OpenAPI 契约 ({contracts.length})
                       </span>
                       <button
                         type="button"
                         onClick={onOpenContracts}
-                        className="font-medium text-[#44403c] transition hover:text-[#1c1917] hover:underline"
+                        className="font-medium text-ink-body transition hover:text-ink hover:underline"
                       >
                         查看接口 →
                       </button>

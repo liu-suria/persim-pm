@@ -178,7 +178,7 @@ export function FlowStoryboardCanvas({
   const effectiveCanEdit = canEditCanvas && Boolean(projectId);
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f5f4f0]">
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
       <FlowBoardToolbar key={`${propActiveFlow?.id ?? 'none'}:${propActiveFlow?.updatedAt ?? ''}`} viewMode={boardViewMode} onViewMode={handleViewModeChange}
         immersive={immersiveMode}
         flowBadgeCode={flowBadgeCode || activeFlow.projectFlowCode || ''}

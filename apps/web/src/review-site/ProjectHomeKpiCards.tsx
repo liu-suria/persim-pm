@@ -34,15 +34,15 @@ export function ProjectHomeKpiCards({ versionCount, defaultActiveVersion, active
               })
             : onNavigateMode('version')
         }
-        className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-[#e7e5e0] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-[#d6d3cd] hover:bg-[#faf9f6] disabled:cursor-not-allowed disabled:opacity-60"
+        className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-line bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-line-strong hover:bg-wash disabled:cursor-not-allowed disabled:opacity-60"
       >
         <div className="flex items-center justify-between gap-2">
-          <b className="text-[15px] font-semibold tabular-nums text-[#1c1917]">
+          <b className="text-[15px] font-semibold tabular-nums text-ink">
             {versionCount} 个版本
           </b>
-          <Tag className="h-4 w-4 shrink-0 text-[#a8a29e] transition group-hover:text-[#57534e]" />
+          <Tag className="h-4 w-4 shrink-0 text-stone-400 transition group-hover:text-ink-secondary" />
         </div>
-        <small className="text-[12px] text-[#78716c]">
+        <small className="text-[12px] text-ink-muted">
           上线版本 · {defaultActiveVersion ? `当前 ${defaultActiveVersion.code}` : '暂未配置'}
         </small>
       </button>
@@ -51,15 +51,15 @@ export function ProjectHomeKpiCards({ versionCount, defaultActiveVersion, active
         type="button"
         disabled={!requirementCount}
         onClick={() => onNavigateMode('requirements')}
-        className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-[#e7e5e0] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-[#d6d3cd] hover:bg-[#faf9f6] disabled:cursor-not-allowed disabled:opacity-60"
+        className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-line bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-line-strong hover:bg-wash disabled:cursor-not-allowed disabled:opacity-60"
       >
         <div className="flex items-center justify-between gap-2">
-          <b className="text-[15px] font-semibold tabular-nums text-[#1c1917]">
+          <b className="text-[15px] font-semibold tabular-nums text-ink">
             {requirementCount} 项需求
           </b>
-          <FileText className="h-4 w-4 shrink-0 text-[#a8a29e] transition group-hover:text-[#57534e]" />
+          <FileText className="h-4 w-4 shrink-0 text-stone-400 transition group-hover:text-ink-secondary" />
         </div>
-        <small className="text-[12px] text-[#78716c]">
+        <small className="text-[12px] text-ink-muted">
           {hideStatus ? '需求总数' : `需求总数 · 已完成 ${requirementProgress.done} / 进行中 ${requirementProgress.active}`}
         </small>
       </button>
@@ -68,17 +68,17 @@ export function ProjectHomeKpiCards({ versionCount, defaultActiveVersion, active
         type="button"
         disabled={!pageCount}
         onClick={() => onNavigateMode('pages')}
-        className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-[#e7e5e0] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-[#d6d3cd] hover:bg-[#faf9f6] disabled:cursor-not-allowed disabled:opacity-60"
+        className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-line bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-line-strong hover:bg-wash disabled:cursor-not-allowed disabled:opacity-60"
       >
         <div className="flex items-center justify-between gap-2">
-          <b className="truncate text-[15px] font-semibold tabular-nums text-[#1c1917]">
+          <b className="truncate text-[15px] font-semibold tabular-nums text-ink">
             {flowStats.uniqueFlows > 0
               ? `${flowStats.uniqueFlows} 条主流程${flowStats.nonFlowPages > 0 ? ` · ${flowStats.nonFlowPages} 页` : ''}`
               : `${uniquePageCount} 个原型页面`}
           </b>
-          <FileCode2 className="h-4 w-4 shrink-0 text-[#a8a29e] transition group-hover:text-[#57534e]" />
+          <FileCode2 className="h-4 w-4 shrink-0 text-stone-400 transition group-hover:text-ink-secondary" />
         </div>
-        <small className="text-[12px] text-[#78716c]">
+        <small className="text-[12px] text-ink-muted">
           {flowStats.uniqueFlows > 0
             ? `共 ${uniquePageCount} 个独立单屏 · ${pageCount} 个迭代版本`
             : `当前页面 · 共 ${pageCount} 个需求页面迭代版本`}
@@ -89,26 +89,26 @@ export function ProjectHomeKpiCards({ versionCount, defaultActiveVersion, active
         <button
           type="button"
           onClick={onOpenContracts}
-          className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-[#e7e5e0] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-[#d6d3cd] hover:bg-[#faf9f6]"
+          className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-line bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-line-strong hover:bg-wash"
         >
           <div className="flex items-center justify-between gap-2">
-            <b className="truncate text-[15px] font-semibold tabular-nums text-[#1c1917]">
+            <b className="truncate text-[15px] font-semibold tabular-nums text-ink">
               {milestoneCount} 条定稿 · {contractCount} 份接口
             </b>
-            <History className="h-4 w-4 shrink-0 text-[#a8a29e] transition group-hover:text-[#57534e]" />
+            <History className="h-4 w-4 shrink-0 text-stone-400 transition group-hover:text-ink-secondary" />
           </div>
-          <small className="text-[12px] text-[#78716c]">
+          <small className="text-[12px] text-ink-muted">
             定稿与契约 · 点击查阅 OpenAPI 接口文档
           </small>
         </button>
       ) : (
         // v2.13: members without API-doc access only see what they can open.
-        <div className="flex flex-col gap-1 rounded-xl border border-[#e7e5e0] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
+        <div className="flex flex-col gap-1 rounded-xl border border-line bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
           <div className="flex items-center justify-between gap-2">
-            <b className="text-[15px] font-semibold tabular-nums text-[#1c1917]">{milestoneCount} 条定稿记录</b>
-            <History className="h-4 w-4 shrink-0 text-[#a8a29e]" />
+            <b className="text-[15px] font-semibold tabular-nums text-ink">{milestoneCount} 条定稿记录</b>
+            <History className="h-4 w-4 shrink-0 text-stone-400" />
           </div>
-          <small className="text-[12px] text-[#78716c]">已确认的需求与页面定稿</small>
+          <small className="text-[12px] text-ink-muted">已确认的需求与页面定稿</small>
         </div>
       )}
     </section>

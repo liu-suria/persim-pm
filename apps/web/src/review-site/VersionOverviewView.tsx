@@ -194,24 +194,24 @@ export function VersionOverviewView({
   };
 
   return (
-    <div className="min-h-full bg-[#f5f4f0] text-[#1c1917]">
+    <div className="min-h-full bg-canvas text-ink">
       <div className="mx-auto max-w-6xl space-y-5 px-5 py-6 sm:px-8">
         {/* Version Header Card (Charcoal / Cool Slate Container Identity) */}
         <section
           onContextMenu={e => openStatus(e, 'version', version)}
-          className="overflow-hidden rounded-xl border border-[#e7e5e0] bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)]"
+          className="overflow-hidden rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)]"
         >
           {/* Subtle charcoal-slate top identity bar */}
-          <div className="h-[3px] w-full bg-[#1e293b]" aria-hidden="true" />
+          <div className="h-[3px] w-full bg-slate-800" aria-hidden="true" />
 
           <div className="p-6">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div className="min-w-0 flex-1">
                 {/* Row 1: Version Identity Badge + Status + Dates */}
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-[#1e293b] px-2.5 py-1 font-mono text-xs font-semibold tracking-wide text-white">
-                    <Tag className="h-3.5 w-3.5 text-[#94a3b8]" />
-                    <span className="font-sans text-[11px] font-medium text-[#cbd5e1]">版本</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-800 px-2.5 py-1 font-mono text-xs font-semibold tracking-wide text-white">
+                    <Tag className="h-3.5 w-3.5 text-slate-400" />
+                    <span className="font-sans text-[11px] font-medium text-slate-300">版本</span>
                     <span>{version.code}</span>
                   </span>
 
@@ -225,10 +225,10 @@ export function VersionOverviewView({
                   )}
 
                   {version.plannedDate && (
-                    <span className="inline-flex items-center gap-1 text-xs text-[#78716c]">
-                      <Calendar className="h-3.5 w-3.5 text-[#a8a29e]" />
+                    <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
+                      <Calendar className="h-3.5 w-3.5 text-stone-400" />
                       <span>计划上线：</span>
-                      <span className="font-medium tabular-nums text-[#1c1917]">{version.plannedDate}</span>
+                      <span className="font-medium tabular-nums text-ink">{version.plannedDate}</span>
                     </span>
                   )}
 
@@ -240,45 +240,45 @@ export function VersionOverviewView({
                 </div>
 
                 {/* Row 2: Version Title */}
-                <h1 className="mt-2.5 text-xl font-semibold leading-snug tracking-tight text-[#1c1917] sm:text-[22px]">
+                <h1 className="mt-2.5 text-xl font-semibold leading-snug tracking-tight text-ink sm:text-[22px]">
                   {version.title}
                 </h1>
 
                 {/* Row 3: Release Notes / Summary */}
                 {version.notes && (
-                  <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#44403c]">
+                  <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-body">
                     {version.notes}
                   </p>
                 )}
 
                 {/* Row 4: Inline Metadata Strip */}
-                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#78716c]">
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
                   <span className="inline-flex items-center gap-1">
-                    <b className="font-semibold tabular-nums text-[#1c1917]">{versionReqs.length}</b>
+                    <b className="font-semibold tabular-nums text-ink">{versionReqs.length}</b>
                     <span>项需求</span>
                   </span>
-                  <span className="text-[#d6d3cd]" aria-hidden="true">·</span>
+                  <span className="text-line-strong" aria-hidden="true">·</span>
                   {versionFlows.length > 0 ? (
                     <span className="inline-flex items-center gap-1">
-                      <b className="font-semibold tabular-nums text-[#1c1917]">{versionFlows.length}</b>
+                      <b className="font-semibold tabular-nums text-ink">{versionFlows.length}</b>
                       <span>条业务流程</span>
                       {versionNonFlowPageCount > 0 && (
                         <>
-                          <span className="text-[#d6d3cd]" aria-hidden="true">/</span>
-                          <b className="font-semibold tabular-nums text-[#1c1917]">{versionNonFlowPageCount}</b>
+                          <span className="text-line-strong" aria-hidden="true">/</span>
+                          <b className="font-semibold tabular-nums text-ink">{versionNonFlowPageCount}</b>
                           <span>个独立页</span>
                         </>
                       )}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1">
-                      <b className="font-semibold tabular-nums text-[#1c1917]">{versionPages.length}</b>
+                      <b className="font-semibold tabular-nums text-ink">{versionPages.length}</b>
                       <span>个涉及页面</span>
                     </span>
                   )}
                   {!hideStatus && (
                     <>
-                      <span className="text-[#d6d3cd]" aria-hidden="true">·</span>
+                      <span className="text-line-strong" aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-1">
                         <span>交付完成率</span>
                         <b className="font-semibold tabular-nums text-[#059669]">{completionPct}%</b>
@@ -294,12 +294,12 @@ export function VersionOverviewView({
                   type="button"
                   onClick={() => void handleCopyVersionLink()}
                   title="复制本版本直达链接（他人点开自动定位并展开本版本）"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-3 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line-control bg-white px-3 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink"
                 >
                   {copiedLink ? (
                     <Check className="ui-check h-3.5 w-3.5 text-emerald-600" />
                   ) : (
-                    <Link2 className="h-3.5 w-3.5 text-[#78716c]" />
+                    <Link2 className="h-3.5 w-3.5 text-ink-muted" />
                   )}
                   <span>{copiedLink ? '已复制链接' : '复制直达链接'}</span>
                 </button>
@@ -308,30 +308,30 @@ export function VersionOverviewView({
 
             {/* Status Summary Cells */}
             <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="rounded-lg border border-[#ece9e2] bg-[#faf9f6] px-4 py-3">
-                <div className="text-[11px] font-medium text-[#78716c]">包含需求</div>
-                <div className="mt-1 text-lg font-semibold tabular-nums text-[#1c1917]">
+              <div className="rounded-lg border border-line-soft bg-wash px-4 py-3">
+                <div className="text-[11px] font-medium text-ink-muted">包含需求</div>
+                <div className="mt-1 text-lg font-semibold tabular-nums text-ink">
                   {versionReqs.length}
                 </div>
               </div>
-              <div className="rounded-lg border border-[#ece9e2] bg-[#faf9f6] px-4 py-3">
-                <div className="text-[11px] font-medium text-[#78716c]">
+              <div className="rounded-lg border border-line-soft bg-wash px-4 py-3">
+                <div className="text-[11px] font-medium text-ink-muted">
                   {versionFlows.length > 0 ? '流程与页面' : '涉及页面'}
                 </div>
-                <div className="mt-1 text-lg font-semibold tabular-nums text-[#1c1917]">
+                <div className="mt-1 text-lg font-semibold tabular-nums text-ink">
                   {versionFlows.length > 0
                     ? `${versionFlows.length} 流程${versionNonFlowPageCount > 0 ? ` · ${versionNonFlowPageCount} 页` : ''}`
                     : versionPages.length}
                 </div>
               </div>
               {!hideStatus && (
-                <div className="col-span-2 rounded-lg border border-[#ece9e2] bg-[#faf9f6] px-4 py-3 sm:col-span-1">
-                  <div className="text-[11px] font-medium text-[#78716c]">交付完成率</div>
+                <div className="col-span-2 rounded-lg border border-line-soft bg-wash px-4 py-3 sm:col-span-1">
+                  <div className="text-[11px] font-medium text-ink-muted">交付完成率</div>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="text-lg font-semibold tabular-nums text-[#059669]">
                       {completionPct}%
                     </span>
-                    <span className="text-xs tabular-nums text-[#78716c]">
+                    <span className="text-xs tabular-nums text-ink-muted">
                       {doneCount} / {progressItems.length} 项已完成
                     </span>
                   </div>
@@ -341,15 +341,15 @@ export function VersionOverviewView({
 
             {/* Segmented Dev Progress Bar */}
             {!hideStatus && (
-              <div className="mt-5 border-t border-[#efede8] pt-4">
+              <div className="mt-5 border-t border-line-soft pt-4">
                 <div className="mb-2 flex items-center justify-between text-xs">
-                  <span className="font-medium text-[#44403c]">研发与测试进度分布</span>
-                  <span className="tabular-nums text-[#78716c]">
-                    共 <b className="font-semibold text-[#1c1917]">{progressItems.length}</b> 项（已完成{' '}
-                    <b className="font-semibold text-[#1c1917]">{doneCount}</b>）
+                  <span className="font-medium text-ink-body">研发与测试进度分布</span>
+                  <span className="tabular-nums text-ink-muted">
+                    共 <b className="font-semibold text-ink">{progressItems.length}</b> 项（已完成{' '}
+                    <b className="font-semibold text-ink">{doneCount}</b>）
                   </span>
                 </div>
-                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#efede8]">
+                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-subtle">
                   {statusStats.map(st => (
                     <div
                       key={st.key}
@@ -368,8 +368,8 @@ export function VersionOverviewView({
                     onClick={() => setStatusFilter('all')}
                     className={`rounded-md border px-2.5 py-1 text-xs font-medium tabular-nums transition ${
                       statusFilter === 'all'
-                        ? 'border-[#1c1917] bg-[#1c1917] text-white'
-                        : 'border-[#e2dfd8] bg-white text-[#57534e] hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]'
+                        ? 'border-stone-900 bg-stone-900 text-white'
+                        : 'border-line-control bg-white text-ink-secondary hover:border-line-strong hover:bg-canvas hover:text-ink'
                     }`}
                   >
                     全部 ({versionReqs.length})
@@ -383,8 +383,8 @@ export function VersionOverviewView({
                         onClick={() => setStatusFilter(isSelected ? 'all' : st.key)}
                         className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium tabular-nums transition ${
                           isSelected
-                            ? 'border-[#1c1917] bg-[#faf9f6] text-[#1c1917] ring-1 ring-[#1c1917]/15'
-                            : 'border-[#ece9e2] bg-[#faf9f6] text-[#57534e] hover:border-[#d6d3cd] hover:bg-white hover:text-[#1c1917]'
+                            ? 'border-stone-900 bg-wash text-ink ring-1 ring-stone-900/15'
+                            : 'border-line-soft bg-wash text-ink-secondary hover:border-line-strong hover:bg-white hover:text-ink'
                         }`}
                       >
                         <span
@@ -392,7 +392,7 @@ export function VersionOverviewView({
                           style={{ backgroundColor: getCalmBarColor(st.key, st.dotColor) }}
                         />
                         <span>{st.label}</span>
-                        <span className="text-[#78716c]">{st.count}</span>
+                        <span className="text-ink-muted">{st.count}</span>
                       </button>
                     );
                   })}
@@ -404,10 +404,10 @@ export function VersionOverviewView({
 
         {/* Tabs */}
         {!isGuest && (
-          <div ref={tabsRef} className="relative flex items-center gap-6 border-b border-[#e7e5e0]">
+          <div ref={tabsRef} className="relative flex items-center gap-6 border-b border-line">
             <span
               aria-hidden
-              className="ui-tab-indicator bg-[#1e293b]"
+              className="ui-tab-indicator bg-slate-800"
               style={{ ...tabIndicator, height: 2 }}
             />
             <button
@@ -415,11 +415,11 @@ export function VersionOverviewView({
               data-tab-key="scope"
               onClick={() => setActiveTab('scope')}
               className={`relative inline-flex items-center gap-2 pb-3 text-sm font-medium transition ${
-                activeTab === 'scope' ? 'text-[#1c1917]' : 'text-[#78716c] hover:text-[#1c1917]'
+                activeTab === 'scope' ? 'text-ink' : 'text-ink-muted hover:text-ink'
               }`}
             >
               <span>版本范围与页面</span>
-              <span className="rounded-md bg-[#efede8] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[#57534e]">
+              <span className="rounded-md bg-subtle px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-secondary">
                 {filteredReqs.length}
               </span>
             </button>
@@ -428,11 +428,11 @@ export function VersionOverviewView({
               data-tab-key="milestones"
               onClick={() => setActiveTab('milestones')}
               className={`relative inline-flex items-center gap-2 pb-3 text-sm font-medium transition ${
-                activeTab === 'milestones' ? 'text-[#1c1917]' : 'text-[#78716c] hover:text-[#1c1917]'
+                activeTab === 'milestones' ? 'text-ink' : 'text-ink-muted hover:text-ink'
               }`}
             >
               <span>里程碑快照记录</span>
-              <span className="rounded-md bg-[#efede8] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[#57534e]">
+              <span className="rounded-md bg-subtle px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-secondary">
                 {versionMilestones.length}
               </span>
             </button>
@@ -442,7 +442,7 @@ export function VersionOverviewView({
         {/* Tab Content */}
         {isGuest || activeTab === 'scope' ? (
           filteredReqs.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#d6d3cd] bg-white px-6 py-12 text-center text-sm text-[#78716c] shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
+            <div className="rounded-xl border border-dashed border-line-strong bg-white px-6 py-12 text-center text-sm text-ink-muted shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
               {/* v2.13: tell "nothing matches the filter" apart from "nothing bound yet". */}
               {statusFilter !== 'all' && versionReqs.length > 0 ? (
                 <>
@@ -450,7 +450,7 @@ export function VersionOverviewView({
                   <button
                     type="button"
                     onClick={() => setStatusFilter('all')}
-                    className="ml-2 font-medium text-[#1c1917] underline underline-offset-2 transition hover:text-[#92400e]"
+                    className="ml-2 font-medium text-ink underline underline-offset-2 transition hover:text-[#92400e]"
                   >
                     查看全部需求
                   </button>
@@ -474,13 +474,13 @@ export function VersionOverviewView({
                   <div
                     key={r.id}
                     onContextMenu={e => openStatus(e, 'requirement', r)}
-                    className="rounded-xl border border-[#e7e5e0] bg-white p-5 shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-[#d6d3cd]"
+                    className="rounded-xl border border-line bg-white p-5 shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-line-strong"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {/* Warm Amber Requirement Code Chip — contrasts against Charcoal/Slate Version header */}
-                          <span className="inline-flex items-center rounded-md border border-[#ebe6dc] bg-[#faf9f6] px-2 py-0.5 font-mono text-[11.5px] font-semibold tracking-wide text-[#92400e]">
+                          <span className="inline-flex items-center rounded-md border border-[#ebe6dc] bg-wash px-2 py-0.5 font-mono text-[11.5px] font-semibold tracking-wide text-[#92400e]">
                             {r.code}
                           </span>
                           {!isGuest && <PriorityBadge priority={r.priority} />}
@@ -492,13 +492,13 @@ export function VersionOverviewView({
                             />
                           )}
                           {epName && (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-[#ece9e2] bg-[#faf9f6] px-2 py-0.5 text-[11px] font-medium text-[#57534e]">
-                              <Layers className="h-3 w-3 text-[#78716c]" />
+                            <span className="inline-flex items-center gap-1 rounded-md border border-line-soft bg-wash px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
+                              <Layers className="h-3 w-3 text-ink-muted" />
                               {epName}
                             </span>
                           )}
                           {!isGuest && r.confirmedVersion > 0 && (
-                            <span className="rounded-md border border-[#ebe6dc] bg-[#faf9f6] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#92400e]">
+                            <span className="rounded-md border border-[#ebe6dc] bg-wash px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#92400e]">
                               PRD v{r.confirmedVersion}
                             </span>
                           )}
@@ -506,12 +506,12 @@ export function VersionOverviewView({
                         <button
                           type="button"
                           onClick={() => onSelect({ type: 'requirement', id: r.id, tab: 'overview' })}
-                          className="mt-2 text-left text-[15px] font-semibold leading-snug text-[#1c1917] transition hover:text-[#92400e]"
+                          className="mt-2 text-left text-[15px] font-semibold leading-snug text-ink transition hover:text-[#92400e]"
                         >
                           {r.title}
                         </button>
                         {r.summary && (
-                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#57534e]">
+                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-secondary">
                             {r.summary}
                           </p>
                         )}
@@ -520,16 +520,16 @@ export function VersionOverviewView({
                         <button
                           type="button"
                           onClick={() => onSelect({ type: 'requirement', id: r.id, tab: 'prd' })}
-                          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-3 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]"
+                          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-line-control bg-white px-3 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink"
                         >
-                          <FileText className="h-3.5 w-3.5 text-[#78716c]" />
+                          <FileText className="h-3.5 w-3.5 text-ink-muted" />
                           <span>查看需求与 PRD</span>
                         </button>
                       )}
                     </div>
 
                     {(rFlows.length > 0 || rStandalonePages.length > 0) && (
-                      <div className="mt-4 grid gap-2 border-t border-[#efede8] pt-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className="mt-4 grid gap-2 border-t border-line-soft pt-3.5 sm:grid-cols-2 lg:grid-cols-3">
                         {rFlows.map(fl => {
                           const firstPageId = fl.nodes[0]?.pageId;
                           const flEp = fl.endpointName || (fl.endpointId ? endpointById.get(fl.endpointId)?.name : null);
@@ -546,14 +546,14 @@ export function VersionOverviewView({
                                 if (firstPageId) onSelect({ type: 'page', id: firstPageId, flowId: fl.id });
                               }}
                               onContextMenu={e => openStatus(e, 'flow', fl)}
-                              className="group flex cursor-pointer items-center justify-between gap-2.5 rounded-md border border-[#e7e5e0] bg-[#faf9f6]/70 px-3 py-2 text-left transition hover:border-[#d6d3cd] hover:bg-white disabled:opacity-50"
+                              className="group flex cursor-pointer items-center justify-between gap-2.5 rounded-md border border-line bg-wash/70 px-3 py-2 text-left transition hover:border-line-strong hover:bg-white disabled:opacity-50"
                             >
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 text-xs font-medium text-[#1c1917] group-hover:text-[#92400e]">
+                                <div className="flex items-center gap-1.5 text-xs font-medium text-ink group-hover:text-[#92400e]">
                                   <GitBranch className="h-3.5 w-3.5 shrink-0 text-[#92400e]" />
                                   <span className="truncate">{fl.title}</span>
                                 </div>
-                                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] tabular-nums text-[#78716c]">
+                                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] tabular-nums text-ink-muted">
                                   <span className="font-mono font-medium">{fl.projectFlowCode || 'FLOW'}</span>
                                   {flEp && <span>· {flEp}</span>}
                                   <span>
@@ -571,7 +571,7 @@ export function VersionOverviewView({
                                     onClick={e => openStatus(e, 'flow', fl)}
                                   />
                                 )}
-                                <ExternalLink className="h-3 w-3 text-[#a8a29e] transition group-hover:text-[#1c1917]" />
+                                <ExternalLink className="h-3 w-3 text-stone-400 transition group-hover:text-ink" />
                               </div>
                             </button>
                           );
@@ -584,14 +584,14 @@ export function VersionOverviewView({
                               type="button"
                               onClick={() => onSelect({ type: 'page', id: pg.id })}
                               onContextMenu={e => openStatus(e, 'page', pg)}
-                              className="group flex cursor-pointer items-center justify-between gap-2.5 rounded-md border border-[#e7e5e0] bg-[#faf9f6]/70 px-3 py-2 text-left transition hover:border-[#d6d3cd] hover:bg-white"
+                              className="group flex cursor-pointer items-center justify-between gap-2.5 rounded-md border border-line bg-wash/70 px-3 py-2 text-left transition hover:border-line-strong hover:bg-white"
                             >
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 text-xs font-medium text-[#1c1917] group-hover:text-[#92400e]">
-                                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#78716c]" />
+                                <div className="flex items-center gap-1.5 text-xs font-medium text-ink group-hover:text-[#92400e]">
+                                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
                                   <span className="truncate">{pg.title}</span>
                                 </div>
-                                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] tabular-nums text-[#78716c]">
+                                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] tabular-nums text-ink-muted">
                                   <span className="font-mono">{pg.code}</span>
                                   {pgEp && <span>· {pgEp}</span>}
                                   {!isGuest && pg.confirmedVersion > 0 && <span>· v{pg.confirmedVersion}</span>}
@@ -607,7 +607,7 @@ export function VersionOverviewView({
                                     onClick={e => openStatus(e, 'page', pg)}
                                   />
                                 )}
-                                <ExternalLink className="h-3 w-3 text-[#a8a29e] transition group-hover:text-[#1c1917]" />
+                                <ExternalLink className="h-3 w-3 text-stone-400 transition group-hover:text-ink" />
                               </div>
                             </button>
                           );
@@ -620,24 +620,24 @@ export function VersionOverviewView({
             </div>
           )
         ) : (
-          <div className="rounded-xl border border-[#e7e5e0] bg-white px-5 py-2 shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
+          <div className="rounded-xl border border-line bg-white px-5 py-2 shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
             {versionMilestones.length === 0 ? (
-              <div className="py-10 text-center text-sm text-[#78716c]">暂无里程碑确认记录</div>
+              <div className="py-10 text-center text-sm text-ink-muted">暂无里程碑确认记录</div>
             ) : (
-              <div className="divide-y divide-[#efede8]">
+              <div className="divide-y divide-line-soft">
                 {versionMilestones.slice(0, 40).map(ms => (
                   <div key={ms.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs">
                     <div className="flex items-center gap-2.5">
-                      <History className="h-4 w-4 text-[#78716c]" />
-                      <span className="rounded-md border border-[#ece9e2] bg-[#faf9f6] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#1c1917]">
+                      <History className="h-4 w-4 text-ink-muted" />
+                      <span className="rounded-md border border-line-soft bg-wash px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
                         {ms.label || `v${ms.version}`}
                       </span>
-                      <span className="font-medium text-[#1c1917]">
+                      <span className="font-medium text-ink">
                         {ms.entityType === 'requirement_prd' ? 'PRD 里程碑' : '页面原型里程碑'}
                       </span>
-                      {ms.note && <span className="text-[#44403c]">· {ms.note}</span>}
+                      {ms.note && <span className="text-ink-body">· {ms.note}</span>}
                     </div>
-                    <div className="tabular-nums text-[#78716c]">
+                    <div className="tabular-nums text-ink-muted">
                       {ms.confirmedBy || '系统'} · {formatTimestamp(ms.confirmedAt) || formatDate(ms.confirmedAt)}
                     </div>
                   </div>

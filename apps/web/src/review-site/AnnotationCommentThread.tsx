@@ -86,11 +86,11 @@ export function AnnotationCommentThread({
   const visible = folded ? [comments[0], ...comments.slice(-2)] : comments;
 
   if (!canReply && comments.length === 0) {
-    return <div className="mt-2.5 text-[11px] text-[#94a3b8]">暂无回复</div>;
+    return <div className="mt-2.5 text-[11px] text-slate-400">暂无回复</div>;
   }
 
   return (
-    <div className="mt-2.5 space-y-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2.5" onClick={(e) => e.stopPropagation()}>
+    <div className="mt-2.5 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5" onClick={(e) => e.stopPropagation()}>
       {visible.length > 0 && (
         <div className="space-y-2">
           {visible.map((c, i) => {
@@ -101,20 +101,20 @@ export function AnnotationCommentThread({
                   <button
                     type="button"
                     onClick={() => setExpanded(true)}
-                    className="mb-2 w-full rounded-md border border-dashed border-[#cbd5e1] py-1 text-[11px] font-medium text-[#475569] transition hover:border-[#94a3b8] hover:text-[#0f172a]"
+                    className="mb-2 w-full rounded-md border border-dashed border-slate-300 py-1 text-[11px] font-medium text-slate-600 transition hover:border-slate-400 hover:text-slate-900"
                   >
                     展开其余 {hiddenCount} 条回复
                   </button>
                 )}
                 <div className="rounded-md border border-[#eef2f6] bg-white px-2.5 py-2 text-xs">
-                  <div className="mb-0.5 flex items-center justify-between gap-2 text-[10px] text-[#64748b]">
-                    <span className="flex min-w-0 items-center gap-1 font-semibold text-[#334155]">
+                  <div className="mb-0.5 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                    <span className="flex min-w-0 items-center gap-1 font-semibold text-slate-700">
                       <span className="truncate">{c.authorName}</span>
                       {tag && <span className={`shrink-0 rounded px-1 py-0.2 text-[9px] font-semibold ${tag.cls}`}>{tag.label}</span>}
                     </span>
                     <span className="shrink-0">{formatTimestamp(c.createdAt)}</span>
                   </div>
-                  <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-[#1e293b]">{c.content}</p>
+                  <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-slate-800">{c.content}</p>
                 </div>
               </div>
             );
@@ -141,7 +141,7 @@ export function AnnotationCommentThread({
               }}
               placeholder="写下你的回复…（Shift+Enter 换行）"
               aria-label="回复"
-              className="min-h-[30px] flex-1 resize-none rounded-md border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-xs leading-relaxed text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0f172a] focus:outline-none"
+              className="min-h-[30px] flex-1 resize-none rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
             />
             <button
               type="button"

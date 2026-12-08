@@ -210,13 +210,13 @@ export function ReviewNotificationsDrawer({
       <aside
         role="dialog"
         aria-label="消息通知"
-        className="relative z-10 flex h-full w-full max-w-[440px] flex-col border-l border-[#d6dee6] bg-[#f8fafc] shadow-2xl"
+        className="relative z-10 flex h-full w-full max-w-[440px] flex-col border-l border-[#d6dee6] bg-slate-50 shadow-2xl"
       >
-        <div className="border-b border-[#e2e8f0] bg-white px-5 py-3.5">
+        <div className="border-b border-slate-200 bg-white px-5 py-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Bell className="h-4 w-4 shrink-0 text-review-700" />
-              <h2 className="text-base font-bold text-[#0f172a]">消息通知</h2>
+              <h2 className="text-base font-bold text-slate-900">消息通知</h2>
               {unreadCount > 0 && (
                 <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-600">
                   {unreadCount} 未读
@@ -229,7 +229,7 @@ export function ReviewNotificationsDrawer({
                   type="button"
                   disabled={markingAll}
                   onClick={() => void handleMarkAllRead()}
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a]"
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 >
                   {markingAll ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -242,7 +242,7 @@ export function ReviewNotificationsDrawer({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg p-1.5 text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0f172a]"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 aria-label="关闭消息通知"
               >
                 <X className="h-4 w-4" />
@@ -250,14 +250,14 @@ export function ReviewNotificationsDrawer({
             </div>
           </div>
 
-          <div className="mt-3 inline-flex rounded-lg bg-[#f1f5f9] p-0.5 text-xs">
+          <div className="mt-3 inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setFilter('all')}
               className={`rounded-md px-3 py-1 font-medium transition-colors ${
                 filter === 'all'
-                  ? 'bg-white text-[#0f172a] shadow-xs'
-                  : 'text-[#64748b] hover:text-[#0f172a]'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               全部 ({items.length})
@@ -267,8 +267,8 @@ export function ReviewNotificationsDrawer({
               onClick={() => setFilter('unread')}
               className={`rounded-md px-3 py-1 font-medium transition-colors ${
                 filter === 'unread'
-                  ? 'bg-white text-[#0f172a] shadow-xs'
-                  : 'text-[#64748b] hover:text-[#0f172a]'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               未读 ({unreadCount})
@@ -291,7 +291,7 @@ export function ReviewNotificationsDrawer({
             </div>
           )}
           {loading && items.length === 0 ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-xs text-[#64748b]">
+            <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" />
               正在加载消息...
             </div>
@@ -308,12 +308,12 @@ export function ReviewNotificationsDrawer({
               </button>
             </div>
           ) : visibleItems.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-5 py-12 text-center">
-              <Bell className="mx-auto mb-2.5 h-8 w-8 text-[#cbd5e1]" />
-              <div className="text-sm font-medium text-[#334155]">
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center">
+              <Bell className="mx-auto mb-2.5 h-8 w-8 text-slate-300" />
+              <div className="text-sm font-medium text-slate-700">
                 {filter === 'unread' ? <>没有未读消息。<button onClick={() => setFilter('all')} className="underline">查看全部消息</button></> : '暂无消息通知'}
               </div>
-              <p className="mt-1 text-xs text-[#64748b]">
+              <p className="mt-1 text-xs text-slate-500">
                 发版通知、需求/页面更新、状态变更和评论都会自动出现在这里。
               </p>
             </div>
@@ -335,8 +335,8 @@ export function ReviewNotificationsDrawer({
                   onClick={() => void handleMarkRead(item)}
                   className={`group w-full text-left rounded-xl border p-3.5 transition-colors ${
                     item.isRead
-                      ? 'border-[#e2e8f0] bg-white/75 hover:bg-white'
-                      : 'border-[#cbd5e1] bg-white shadow-2xs hover:border-[#94a3b8]'
+                      ? 'border-slate-200 bg-white/75 hover:bg-white'
+                      : 'border-slate-300 bg-white shadow-2xs hover:border-slate-400'
                   }`}
                 >
                   <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -354,24 +354,24 @@ export function ReviewNotificationsDrawer({
                         {meta.label}
                       </span>
                     </div>
-                    <span className="text-[10px] text-[#94a3b8]">
+                    <span className="text-[10px] text-slate-400">
                       {formatTimestamp(item.createdAt)}
                     </span>
                   </div>
                   <div className="flex items-start justify-between gap-2">
                     <div
                       className={`text-xs leading-snug ${
-                        item.isRead ? 'font-medium text-[#475569]' : 'font-semibold text-[#0f172a]'
+                        item.isRead ? 'font-medium text-slate-600' : 'font-semibold text-slate-900'
                       }`}
                     >
                       {item.title}
                     </div>
                     {canJump && (
-                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#94a3b8] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#0f172a]" />
+                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-slate-900" />
                     )}
                   </div>
                   {item.body && (
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#64748b]">
+                    <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500">
                       {item.body}
                     </p>
                   )}

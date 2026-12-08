@@ -170,7 +170,7 @@ export function GlobalFlowNavigatorPane({
       </div>
 
       {/* Crisp 1:1 Native-Scale Vertical Module Flow Outline */}
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#f8fafc] px-2.5 py-2.5">
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-slate-50 px-2.5 py-2.5">
         <div className="space-y-1.5">
           {rows.map(row => {
             const { node, kind, depth, stepTag, incomingCondition, incomingEdgeType, mergeTargets } = row;

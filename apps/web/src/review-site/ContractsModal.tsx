@@ -223,7 +223,7 @@ export function ContractsModal({
         {/* Search Input */}
         <div className="border-b border-[#f2ece5] bg-white px-4 py-2.5">
           <div className="relative flex items-center">
-            <Search className="pointer-events-none absolute left-3 h-4 w-4 text-[#94a3b8]" />
+            <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
             <input
               type="search"
               value={search}
@@ -238,11 +238,11 @@ export function ContractsModal({
         <div className="flex-1 overflow-y-auto">
           {filteredApiDocs.length === 0 && filteredContracts.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-              <FileCode className="h-10 w-10 text-[#cbd5e1]" />
-              <p className="mt-3 text-sm font-semibold text-[#334155]">
+              <FileCode className="h-10 w-10 text-slate-300" />
+              <p className="mt-3 text-sm font-semibold text-slate-700">
                 {search.trim() ? '没有匹配的接口文档或契约' : '尚无外部接口文档链接或托管 OpenAPI 契约'}
               </p>
-              <p className="mt-1 text-xs text-[#64748b]">
+              <p className="mt-1 text-xs text-slate-500">
                 {search.trim() ? <><button className="underline" onClick={() => setSearch('')}>清空筛选</button></> : '暂无接口契约，请联系产品或后端团队维护 OpenAPI 契约文档。'}
               </p>
             </div>
@@ -355,11 +355,11 @@ export function ContractsModal({
                                   {req.code} · {req.title}
                                 </div>
                               )}
-                              <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#64748b]">
+                              <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
                                 <span className="rounded bg-[#26313b] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#ffda45]">
                                   v{c.version}
                                 </span>
-                                <span className="rounded bg-[#e2e8f0] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#334155]">
+                                <span className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-700">
                                   {c.format || 'yaml'}
                                 </span>
                                 {typeof c.endpointCount === 'number' && (
@@ -524,7 +524,7 @@ export function ContractsModal({
                               </div>
                             )
                           ) : (
-                            <pre className="max-h-[380px] overflow-auto rounded-lg border border-[#e2e8f0] bg-[#0f172a] p-4 font-mono text-xs leading-relaxed text-[#e2e8f0]">
+                            <pre className="max-h-[380px] overflow-auto rounded-lg border border-slate-200 bg-slate-900 p-4 font-mono text-xs leading-relaxed text-slate-200">
                               {activeContract.specText || '（契约原文为空）'}
                             </pre>
                           )}

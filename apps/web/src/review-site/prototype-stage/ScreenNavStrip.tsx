@@ -18,9 +18,9 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
         <nav
           ref={navRootRef}
           aria-label="页面子视图导航"
-          className="relative flex h-[28px] max-w-[min(460px,100%)] min-w-0 shrink items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-1.5 py-0.5"
+          className="relative flex h-[28px] max-w-[min(460px,100%)] min-w-0 shrink items-center gap-1 rounded-md border border-line-control bg-white px-1.5 py-0.5"
         >
-          <span className="shrink-0 pl-1 text-[11px] font-medium text-[#78716c]">
+          <span className="shrink-0 pl-1 text-[11px] font-medium text-ink-muted">
             子视图
           </span>
           <button
@@ -31,7 +31,7 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
               const prev = navItems[activeNavIdx - 1];
               if (prev) handleSelectNavItem(prev);
             }}
-            className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded border border-transparent text-[#57534e] transition hover:bg-[#f5f4f0] hover:text-[#1c1917] disabled:opacity-30 cursor-pointer"
+            className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded border border-transparent text-ink-secondary transition hover:bg-canvas hover:text-ink disabled:opacity-30 cursor-pointer"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
@@ -51,8 +51,8 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
                   title={`${item.code} · ${item.label}`}
                   className={`max-w-[160px] shrink-0 truncate rounded px-2 py-0.5 text-xs transition cursor-pointer ${
                     active
-                      ? 'bg-[#efede8] font-semibold text-[#1c1917]'
-                      : 'font-medium text-[#57534e] hover:bg-[#f5f4f0] hover:text-[#1c1917]'
+                      ? 'bg-subtle font-semibold text-ink'
+                      : 'font-medium text-ink-secondary hover:bg-canvas hover:text-ink'
                   }`}
                 >
                   {item.label}
@@ -69,12 +69,12 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
               const next = navItems[activeNavIdx + 1];
               if (next) handleSelectNavItem(next);
             }}
-            className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded border border-transparent text-[#57534e] transition hover:bg-[#f5f4f0] hover:text-[#1c1917] disabled:opacity-30 cursor-pointer"
+            className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded border border-transparent text-ink-secondary transition hover:bg-canvas hover:text-ink disabled:opacity-30 cursor-pointer"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
 
-          <span className="shrink-0 px-1 font-mono text-[11px] font-medium tabular-nums text-[#78716c]">
+          <span className="shrink-0 px-1 font-mono text-[11px] font-medium tabular-nums text-ink-muted">
             {activeNavIdx + 1}/{navItems.length}
           </span>
 
@@ -83,7 +83,7 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
               type="button"
               aria-expanded={allMenuOpen}
               onClick={() => setAllMenuOpen(v => !v)}
-              className="h-[22px] shrink-0 rounded border border-transparent px-1.5 text-xs font-medium text-[#57534e] transition hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
+              className="h-[22px] shrink-0 rounded border border-transparent px-1.5 text-xs font-medium text-ink-secondary transition hover:bg-canvas hover:text-ink cursor-pointer"
             >
               全部 ▾
             </button>
@@ -103,12 +103,12 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
                     onClick={() => handleSelectNavItem(item)}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
                       active
-                        ? 'bg-[#efede8] font-semibold text-[#1c1917]'
-                        : 'font-medium text-[#44403c] hover:bg-[#f5f4f0]'
+                        ? 'bg-subtle font-semibold text-ink'
+                        : 'font-medium text-ink-body hover:bg-canvas'
                     }`}
                   >
                     <span className="truncate">{item.label}</span>
-                    <span className="shrink-0 rounded bg-[#f5f4f0] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#57534e]">
+                    <span className="shrink-0 rounded bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary">
                       {item.code}
                     </span>
                   </button>

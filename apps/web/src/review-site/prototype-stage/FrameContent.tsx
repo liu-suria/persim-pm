@@ -50,7 +50,7 @@ export function FrameContent({ m }: { m: PrototypeStageModel }) {
             onClick={handleCanvasClick}
             className="absolute inset-0 z-20 cursor-crosshair bg-[var(--review-brand)]/[0.06] ring-2 ring-inset ring-[var(--review-brand)]"
           >
-            <div className="pointer-events-none sticky top-3 mx-auto flex w-fit items-center gap-2 rounded-full bg-[#1e293b]/90 px-4 py-1.5 text-xs font-medium text-white shadow-lg">
+            <div className="pointer-events-none sticky top-3 mx-auto flex w-fit items-center gap-2 rounded-full bg-slate-800/90 px-4 py-1.5 text-xs font-medium text-white shadow-lg">
               <Crosshair className="h-3.5 w-3.5 text-[#ffda45]" />
               <span>点击页面任意位置打点添加评论（按 Esc 取消）</span>
             </div>

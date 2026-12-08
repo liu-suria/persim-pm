@@ -270,7 +270,7 @@ export function FlowCanvas2D({
   });
 
   return (
-    <div className="relative m-2 flex min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200/90 bg-[#f8fafc] shadow-xs">
+    <div className="relative m-2 flex min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200/90 bg-slate-50 shadow-xs">
       {/* LEFT AREA: Top-to-Bottom Orthogonal Flowchart Canvas */}
       <div
         ref={viewportRef}

@@ -58,7 +58,7 @@ export function ReviewNavPanels({
         <>
           {/* Desktop fixed 276px light warm-editorial sidebar (auto-hidden in immersive mode) */}
           {!immersiveHidden && (
-            <aside className="hidden w-[276px] shrink-0 border-r border-[#e4e2dc] bg-[#f5f4f0] md:flex md:flex-col">
+            <aside className="hidden w-[276px] shrink-0 border-r border-[#e4e2dc] bg-canvas md:flex md:flex-col">
               <ReviewSidebar
                 projectId={project.id}
                 isInternalPreview={m.isInternalPreview}
@@ -92,7 +92,7 @@ export function ReviewNavPanels({
                 className="fixed inset-0 bg-slate-900/45 backdrop-blur-[1px]"
                 onClick={() => onCloseImmersiveDrawer?.()}
               />
-              <aside className="relative z-10 flex h-full w-[280px] max-w-[88vw] flex-col border-r border-[#e4e2dc] bg-[#f5f4f0] shadow-2xl">
+              <aside className="relative z-10 flex h-full w-[280px] max-w-[88vw] flex-col border-r border-[#e4e2dc] bg-canvas shadow-2xl">
                 <ReviewSidebar
                   projectId={project.id}
                   isInternalPreview={m.isInternalPreview}
@@ -128,7 +128,7 @@ export function ReviewNavPanels({
           {mobileSidebarOpen && (
             <div className="ui-overlay ui-overlay-left fixed inset-0 z-40 flex md:hidden">
               <div className="fixed inset-0 bg-slate-900/50" onClick={() => setMobileSidebarOpen(false)} />
-              <aside className="relative z-10 flex h-full w-[284px] max-w-[88vw] flex-col border-r border-[#e4e2dc] bg-[#f5f4f0] shadow-2xl">
+              <aside className="relative z-10 flex h-full w-[284px] max-w-[88vw] flex-col border-r border-[#e4e2dc] bg-canvas shadow-2xl">
                 <ReviewSidebar
                   projectId={project.id}
                   isInternalPreview={m.isInternalPreview}

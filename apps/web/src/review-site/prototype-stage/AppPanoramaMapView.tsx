@@ -107,7 +107,7 @@ export function AppPanoramaMapView({
   }, [activeFlow.id, activeFlow.projectFlowId, sections, query]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f8fafc]">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-50">
       {/* Top Panorama Control Bar */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-2">
         <div className="flex items-center gap-2">

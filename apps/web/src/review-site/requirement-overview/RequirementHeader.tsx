@@ -13,7 +13,7 @@ import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
 
 const SECONDARY_BTN_CLS =
-  'inline-flex h-8 items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-2.5 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]';
+  'inline-flex h-8 items-center gap-1.5 rounded-md border border-line-control bg-white px-2.5 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink';
 
 export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
   const tabsRef = useRef<HTMLElement>(null);
@@ -70,7 +70,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
     <>
       <header
         onContextMenu={openReqMenu}
-        className="rounded-xl border border-[#e7e5e0] bg-white px-6 pt-5 pb-0 shadow-[0_1px_2px_rgba(28,25,23,0.03)]"
+        className="rounded-xl border border-line bg-white px-6 pt-5 pb-0 shadow-[0_1px_2px_rgba(28,25,23,0.03)]"
       >
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1">
@@ -80,13 +80,13 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                 type="button"
                 onClick={() => void handleCopyCode()}
                 title="点击复制需求编号"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-[#faf9f6] px-2 py-0.5 font-mono text-[11.5px] font-semibold tracking-wide text-[#1c1917] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0]"
+                className="inline-flex items-center gap-1.5 rounded-md border border-line-control bg-wash px-2 py-0.5 font-mono text-[11.5px] font-semibold tracking-wide text-ink transition hover:border-line-strong hover:bg-canvas"
               >
                 <span>{requirement.code}</span>
                 {copiedCode ? (
                   <Check className="ui-check h-3 w-3 text-emerald-600" />
                 ) : (
-                  <Copy className="h-3 w-3 text-[#a8a29e]" />
+                  <Copy className="h-3 w-3 text-stone-400" />
                 )}
               </button>
 
@@ -102,7 +102,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
               {!isGuest && <PriorityBadge priority={requirement.priority} />}
 
               {isQuickSpec && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#e2dfd8] bg-[#faf9f6] px-2 py-0.5 text-[11px] font-medium text-[#57534e]">
+                <span className="inline-flex items-center gap-1 rounded-md border border-line-control bg-wash px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
                   <Sparkles className="h-3 w-3 text-emerald-600" />
                   <span>轻量变更单 · 页面旁注交付</span>
                 </span>
@@ -114,49 +114,49 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                     key={v.id}
                     type="button"
                     onClick={() => onSelect({ type: 'version', versionId: v.id })}
-                    className="inline-flex items-center gap-1 rounded-md bg-[#f5f4f0] px-2 py-0.5 font-mono text-[11px] font-medium text-[#57534e] transition hover:bg-[#ebe8e2] hover:text-[#1c1917]"
+                    className="inline-flex items-center gap-1 rounded-md bg-canvas px-2 py-0.5 font-mono text-[11px] font-medium text-ink-secondary transition hover:bg-[#ebe8e2] hover:text-ink"
                     title={`所属上线版本：${v.code} · ${v.title}`}
                   >
-                    <GitBranch className="h-3 w-3 text-[#78716c]" />
+                    <GitBranch className="h-3 w-3 text-ink-muted" />
                     {v.code}
                   </button>
                 ))}
 
               {!isGuest && requirement.confirmedVersion > 0 && (
-                <span className="rounded-md bg-[#f0eeea] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#57534e]">
+                <span className="rounded-md bg-subtle px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-secondary">
                   v{requirement.confirmedVersion}
                 </span>
               )}
             </div>
 
             {/* Row 2: Requirement Title */}
-            <h1 className="mt-2.5 text-xl font-semibold leading-snug tracking-tight text-[#1c1917] sm:text-[22px]">
+            <h1 className="mt-2.5 text-xl font-semibold leading-snug tracking-tight text-ink sm:text-[22px]">
               {requirement.title}
             </h1>
 
             {/* Row 3: Inline Metrics Strip */}
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#78716c]">
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
               <span className="inline-flex items-center gap-1">
-                <b className="font-semibold text-[#1c1917]">{reqPages.length}</b>
+                <b className="font-semibold text-ink">{reqPages.length}</b>
                 <span>个页面包（共 {totalSubViewsCount} 个子视图/子屏）</span>
               </span>
-              <span className="text-[#d6d3cd]" aria-hidden="true">·</span>
+              <span className="text-line-strong" aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1">
-                <b className="font-semibold text-[#1c1917]">{pagesByEndpoint.length}</b>
+                <b className="font-semibold text-ink">{pagesByEndpoint.length}</b>
                 <span>
                   个产品端（{pagesByEndpoint.map(g => g.endpointName).join(' / ') || '未分组'}）
                 </span>
               </span>
               {!isGuest && (
                 <>
-                  <span className="text-[#d6d3cd]" aria-hidden="true">·</span>
+                  <span className="text-line-strong" aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1">
                     <span>产品版本：</span>
-                    <b className="font-mono font-semibold text-[#1c1917]">
+                    <b className="font-mono font-semibold text-ink">
                       {boundVersions.map(v => v.code).join(' / ') || '未排期'}
                     </b>
                   </span>
-                  <span className="text-[#d6d3cd]" aria-hidden="true">·</span>
+                  <span className="text-line-strong" aria-hidden="true">·</span>
                   <span>
                     最近更新：{formatTimestamp(requirement.updatedAt || requirement.confirmedAt)}
                   </span>
@@ -172,7 +172,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                 <button
                   type="button"
                   onClick={() => onSelect({ type: 'page', id: reqPages[0].id })}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#1c1917] bg-[#1c1917] px-3 text-xs font-semibold text-white transition hover:bg-[#292524]"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-stone-900 bg-stone-900 px-3 text-xs font-semibold text-white transition hover:bg-stone-800"
                 >
                   <FileCode2 className="h-3.5 w-3.5" />
                   <span>直接浏览原型 ({reqPages.length})</span>
@@ -181,13 +181,13 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
               )}
 
               {!isGuest && canViewPrd && (
-                <div className="inline-flex h-8 items-stretch overflow-hidden rounded-md border border-[#e2dfd8] bg-white">
+                <div className="inline-flex h-8 items-stretch overflow-hidden rounded-md border border-line-control bg-white">
                   <button
                     type="button"
                     onClick={() => onChangeTab(activeTab === 'prd' ? 'overview' : 'prd')}
-                    className="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-[#44403c] transition hover:bg-[#f5f4f0] hover:text-[#1c1917]"
+                    className="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-ink-body transition hover:bg-canvas hover:text-ink"
                   >
-                    <FileText className="h-3.5 w-3.5 text-[#78716c]" />
+                    <FileText className="h-3.5 w-3.5 text-ink-muted" />
                     <span>
                       {activeTab === 'prd'
                         ? '返回需求概览'
@@ -201,9 +201,9 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                       type="button"
                       onClick={() => onDownloadPrd(requirement)}
                       title={isQuickSpec ? '下载变更单 Markdown 原件' : '下载 PRD Markdown 原件'}
-                      className="inline-flex items-center gap-1 border-l border-[#e2dfd8] px-2.5 text-xs font-medium text-[#57534e] transition hover:bg-[#f5f4f0] hover:text-[#1c1917]"
+                      className="inline-flex items-center gap-1 border-l border-line-control px-2.5 text-xs font-medium text-ink-secondary transition hover:bg-canvas hover:text-ink"
                     >
-                      <Download className="h-3.5 w-3.5 text-[#78716c]" />
+                      <Download className="h-3.5 w-3.5 text-ink-muted" />
                       <span>下载</span>
                     </button>
                   )}
@@ -220,7 +220,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                   {copiedLink ? (
                     <Check className="ui-check h-3.5 w-3.5 text-emerald-600" />
                   ) : (
-                    <Link2 className="h-3.5 w-3.5 text-[#78716c]" />
+                    <Link2 className="h-3.5 w-3.5 text-ink-muted" />
                   )}
                   <span>{copiedLink ? '已复制链接' : '分享链接'}</span>
                 </button>
@@ -232,7 +232,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                   onClick={onOpenAnnotations}
                   className={SECONDARY_BTN_CLS}
                 >
-                  <MessageSquareText className="h-3.5 w-3.5 text-[#78716c]" />
+                  <MessageSquareText className="h-3.5 w-3.5 text-ink-muted" />
                   <span>评论</span>
                 </button>
               )}
@@ -265,7 +265,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                         title={unpublishedReason || trackHint}
                         className={`${SECONDARY_BTN_CLS} disabled:cursor-not-allowed disabled:opacity-50`}
                       >
-                        <Terminal className="h-3.5 w-3.5 text-[#78716c]" />
+                        <Terminal className="h-3.5 w-3.5 text-ink-muted" />
                         <span>
                           {devBusy
                             ? '生成中…'
@@ -281,7 +281,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                           onClick={() => void handleRevokeMyDevToken()}
                           disabled={devBusy}
                           title="撤销你在本项目下已生成的全部个人开发令牌"
-                          className="inline-flex items-center gap-1 rounded px-1 py-1 text-[11.5px] text-[#78716c] transition hover:text-rose-700 hover:underline disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded px-1 py-1 text-[11.5px] text-ink-muted transition hover:text-rose-700 hover:underline disabled:opacity-50"
                         >
                           <KeyRound className="h-3 w-3" />
                           <span>
@@ -294,32 +294,32 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                       )}
 
                       {unpublishedReason && (
-                        <small className="basis-full text-[11px] leading-relaxed text-[#78716c]">
+                        <small className="basis-full text-[11px] leading-relaxed text-ink-muted">
                           {unpublishedReason}
                         </small>
                       )}
                       {!unpublishedReason && !devNote && (
-                        <small className="basis-full text-[11px] leading-relaxed text-[#a8a29e]">
+                        <small className="basis-full text-[11px] leading-relaxed text-stone-400">
                           {trackHint}
                         </small>
                       )}
                       {devNote && (
                         <small
                           role="status"
-                          className="basis-full text-[11.5px] font-medium leading-relaxed text-[#44403c]"
+                          className="basis-full text-[11.5px] font-medium leading-relaxed text-ink-body"
                         >
                           {devNote}
                         </small>
                       )}
                       {issuedToken && (
-                        <label className="basis-full text-xs text-[#57534e]">
+                        <label className="basis-full text-xs text-ink-secondary">
                           本次需求令牌 · 请保存到客户端凭据设置
                           <input
                             readOnly
                             type="password"
                             value={issuedToken}
                             onFocus={e => e.currentTarget.select()}
-                            className="ml-2 rounded-md border border-[#e2dfd8] bg-[#faf9f6] px-2 py-1 font-mono text-xs text-[#1c1917]"
+                            className="ml-2 rounded-md border border-line-control bg-wash px-2 py-1 font-mono text-xs text-ink"
                           />
                         </label>
                       )}
@@ -330,7 +330,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                           onFocus={e => e.currentTarget.select()}
                           rows={5}
                           aria-label="开发提示词"
-                          className="mt-1 w-full max-w-[360px] basis-full rounded-md border border-[#e2dfd8] bg-[#faf9f6] p-2 font-mono text-xs leading-relaxed text-[#1c1917]"
+                          className="mt-1 w-full max-w-[360px] basis-full rounded-md border border-line-control bg-wash p-2 font-mono text-xs leading-relaxed text-ink"
                         />
                       )}
                     </>
@@ -345,10 +345,10 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
         {!isGuest && (
           <nav
             ref={tabsRef}
-            className="relative mt-4 flex items-center gap-6 overflow-x-auto border-t border-[#efede8]"
+            className="relative mt-4 flex items-center gap-6 overflow-x-auto border-t border-line-soft"
             aria-label="需求内容视图"
           >
-            <span aria-hidden className="ui-tab-indicator bg-[#1c1917]" style={{ ...tabIndicator, height: 2 }} />
+            <span aria-hidden className="ui-tab-indicator bg-stone-900" style={{ ...tabIndicator, height: 2 }} />
             {(
               [
                 { id: 'overview', label: '需求概览' },
@@ -373,8 +373,8 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                   aria-current={active ? 'page' : undefined}
                   className={`relative shrink-0 py-3 text-[13.5px] transition ${
                     active
-                      ? 'font-semibold text-[#1c1917]'
-                      : 'font-medium text-[#78716c] hover:text-[#1c1917]'
+                      ? 'font-semibold text-ink'
+                      : 'font-medium text-ink-muted hover:text-ink'
                   }`}
                 >
                   <span>{tab.label}</span>
@@ -384,8 +384,8 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                     <small
                       className={`ml-1.5 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium ${
                         active
-                          ? 'bg-[#efede8] text-[#1c1917]'
-                          : 'bg-[#f5f4f0] text-[#78716c]'
+                          ? 'bg-subtle text-ink'
+                          : 'bg-canvas text-ink-muted'
                       }`}
                     >
                       {tab.count}

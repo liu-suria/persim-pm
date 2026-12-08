@@ -4,7 +4,7 @@ import { stripFrontmatter } from './parsePrdInsights';
 import type { RequirementOverviewModel } from './useRequirementOverviewModel';
 
 const CARD_CLS =
-  'rounded-xl border border-[#e7e5e0] bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)]';
+  'rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)]';
 
 export function PrdTab({ m }: { m: RequirementOverviewModel }) {
   const {
@@ -31,13 +31,13 @@ export function PrdTab({ m }: { m: RequirementOverviewModel }) {
           >
             {!canViewPrd ? (
               <div className="flex flex-col items-center justify-center py-14 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#f5f4f0] text-[#78716c]">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-canvas text-ink-muted">
                   <Lock className="h-6 w-6" />
                 </div>
-                <h3 className="mt-4 text-base font-semibold text-[#1c1917]">
+                <h3 className="mt-4 text-base font-semibold text-ink">
                   当前账号无权查看 PRD 正文
                 </h3>
-                <p className="mt-1 max-w-md text-xs text-[#78716c]">
+                <p className="mt-1 max-w-md text-xs text-ink-muted">
                   请联系项目管理员为您开启「查看 PRD」权限，您仍可正常浏览交互原型页面并发表评论。
                 </p>
               </div>
@@ -47,7 +47,7 @@ export function PrdTab({ m }: { m: RequirementOverviewModel }) {
                   <MarkdownRenderer content={requirement.summary.trim()} />
                 </div>
               ) : (
-                <div className="py-14 text-center text-sm text-[#78716c]">
+                <div className="py-14 text-center text-sm text-ink-muted">
                   {isQuickSpec
                     ? '本需求采用「轻量变更单 · 页面旁注交付」模式，字段规则与弹窗文案已直接关联在各页面说明面板中。'
                     : '正在加载或该需求尚未发布 PRD 规格内容…'}
@@ -64,15 +64,15 @@ export function PrdTab({ m }: { m: RequirementOverviewModel }) {
           {insights.tocHeadings.length > 0 && (
             <aside className="space-y-4 lg:sticky lg:top-4 lg:col-span-3">
               <section className={`${CARD_CLS} p-4`}>
-                <h2 className="mb-2.5 text-xs font-semibold text-[#57534e]">
+                <h2 className="mb-2.5 text-xs font-semibold text-ink-secondary">
                   PRD 章节结构 ({insights.tocHeadings.length})
                 </h2>
-                <ul className="max-h-[360px] space-y-1.5 overflow-y-auto text-xs text-[#57534e]">
+                <ul className="max-h-[360px] space-y-1.5 overflow-y-auto text-xs text-ink-secondary">
                   {insights.tocHeadings.map((h, idx) => (
                     <li
                       key={idx}
                       className={`truncate ${
-                        h.level === 3 ? 'pl-3 text-[11.5px] text-[#78716c]' : 'font-semibold text-[#1c1917]'
+                        h.level === 3 ? 'pl-3 text-[11.5px] text-ink-muted' : 'font-semibold text-ink'
                       }`}
                       title={h.text}
                     >
@@ -84,7 +84,7 @@ export function PrdTab({ m }: { m: RequirementOverviewModel }) {
 
               {reqPages.length > 0 && (
                 <section className={`${CARD_CLS} p-4`}>
-                  <h2 className="mb-2.5 text-xs font-semibold text-[#57534e]">
+                  <h2 className="mb-2.5 text-xs font-semibold text-ink-secondary">
                     快速跳转关联原型 ({reqPages.length})
                   </h2>
                   <div className="max-h-[280px] space-y-1.5 overflow-y-auto">
@@ -93,15 +93,15 @@ export function PrdTab({ m }: { m: RequirementOverviewModel }) {
                         key={pg.id}
                         type="button"
                         onClick={() => onSelect({ type: 'page', id: pg.id })}
-                        className="group flex w-full items-center justify-between gap-2 rounded-lg border border-[#ebe8e2] bg-[#faf9f6]/60 px-2.5 py-1.5 text-left text-xs transition hover:border-[#d6d3cd] hover:bg-white"
+                        className="group flex w-full items-center justify-between gap-2 rounded-lg border border-[#ebe8e2] bg-wash/60 px-2.5 py-1.5 text-left text-xs transition hover:border-line-strong hover:bg-white"
                       >
-                        <span className="truncate font-medium text-[#1c1917]">
-                          <small className="mr-1.5 font-mono text-[10.5px] text-[#78716c]">
+                        <span className="truncate font-medium text-ink">
+                          <small className="mr-1.5 font-mono text-[10.5px] text-ink-muted">
                             {pg.code}
                           </small>
                           {pg.title}
                         </span>
-                        <ExternalLink className="h-3 w-3 shrink-0 text-[#a8a29e] transition group-hover:text-[#1c1917]" />
+                        <ExternalLink className="h-3 w-3 shrink-0 text-stone-400 transition group-hover:text-ink" />
                       </button>
                     ))}
                   </div>
