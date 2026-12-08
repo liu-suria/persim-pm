@@ -2,6 +2,8 @@ import { sha256 } from '../../utils/ids.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { UnconfirmedReleaseItem } from '@persim/shared';
 import { pagePackageFingerprint, type SharedPackageFiles } from '../drafts/package-fingerprint.js';
+import { readHead } from '../prototype-v2/heads.js';
+import { readPackageFile } from '../prototype-v2/package-store.js';
 import { buildCurrentManifest } from './snapshot-manifest.js';
 
 export interface ReleaseMilestone {
@@ -44,7 +46,17 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
       } else {
         ms.content_hash ||= sha256(String(readMilestone.get(ms.id)!.content));
         milestones.set(item.id, ms);
-        const current = draft.get(type, item.id);
+        let current = draft.get(type, item.id) as { content_hash: string; content: string } | undefined;
+        if (page) {
+          const head = readHead(db, item.id);
+          if (head) {
+            const index = readPackageFile(db, head.draft_package_id, 'index.html');
+            if (index) {
+              const content = new TextDecoder().decode(index.bytes);
+              current = { content, content_hash: sha256(content) };
+            }
+          }
+        }
         if (current && (current.content_hash || sha256(String(current.content))) !== ms.content_hash) reason = 'draft_changed';
         if (page) {
           if (!ms.entry_file) reason = 'package_unavailable';

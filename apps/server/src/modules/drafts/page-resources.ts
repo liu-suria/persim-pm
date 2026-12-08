@@ -1,9 +1,61 @@
 import { isReviewAssetPath } from '../../utils/assets-root.js';
+import { sha256 } from '../../utils/ids.js';
 import { inspectScriptRequests } from './script-requests.js';
 import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-content.js';
 import { CommandError } from '../../utils/command.js';
 
 type FileReader = (relativeToProject: string) => Buffer | undefined;
+
+interface CachedScriptRefs {
+  docUrls: string[];
+  baseUrls: string[];
+  dynamic: boolean;
+}
+
+const MAX_REF_CACHE = 512;
+const scriptRefCache = new Map<string, CachedScriptRefs>();
+const styleRefCache = new Map<string, string[]>();
+
+function extractScriptRefs(text: string): CachedScriptRefs {
+  const key = text.length >= 256 ? sha256(text) : null;
+  if (key) {
+    const hit = scriptRefCache.get(key);
+    if (hit) return hit;
+  }
+  const docUrls: string[] = [];
+  const baseUrls: string[] = [];
+  let dynamic = false;
+  inspectScriptRequests(text, url => docUrls.push(url), () => { dynamic = true; });
+  for (const m of text.matchAll(/(?:\b(?:import|export)\s+(?:[^;'"\n]*?\sfrom\s*)?|\bimport\s*\(\s*|\bnew\s+URL\(\s*)['"](\.{1,2}\/[^'"]+|\/project-assets\/[^'"]+)['"]/g)) {
+    baseUrls.push(m[1]);
+  }
+  const parsed: CachedScriptRefs = { docUrls, baseUrls, dynamic };
+  if (key) {
+    if (scriptRefCache.size >= MAX_REF_CACHE) scriptRefCache.clear();
+    scriptRefCache.set(key, parsed);
+  }
+  return parsed;
+}
+
+function extractStyleRefs(text: string): string[] {
+  const key = text.length >= 256 ? sha256(text) : null;
+  if (key) {
+    const hit = styleRefCache.get(key);
+    if (hit) return hit;
+  }
+  const urls: string[] = [];
+  const css = text.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of css.matchAll(
+    /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)'"]+))\s*\)|@import\s+["']([^"']+)["']/gi
+  )) {
+    urls.push(m[1] ?? m[2] ?? m[3] ?? m[4]);
+  }
+  if (key) {
+    if (styleRefCache.size >= MAX_REF_CACHE) styleRefCache.clear();
+    styleRefCache.set(key, urls);
+  }
+  return urls;
+}
 
 function parseAttributes(attrs: string) {
   const result = new Map<string, string>();
@@ -64,18 +116,15 @@ export function pageResourceValidator(
   }
 
   function scripts(text: string, base: string, from: string) {
-    inspectScriptRequests(text, url => reference(url, documentBase, from), () => options?.onDynamic?.());
-    for (const m of text.matchAll(/(?:\b(?:import|export)\s+(?:[^;'"\n]*?\sfrom\s*)?|\bimport\s*\(\s*|\bnew\s+URL\(\s*)['"](\.{1,2}\/[^'"]+|\/project-assets\/[^'"]+)['"]/g)) {
-      reference(m[1], base, from);
-    }
+    const parsed = extractScriptRefs(text);
+    if (parsed.dynamic) options?.onDynamic?.();
+    for (const url of parsed.docUrls) reference(url, documentBase, from);
+    for (const url of parsed.baseUrls) reference(url, base, from);
   }
 
   function styles(text: string, base: string, from: string) {
-    const css = text.replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const m of css.matchAll(
-      /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)'"]+))\s*\)|@import\s+["']([^"']+)["']/gi
-    )) {
-      reference(m[1] ?? m[2] ?? m[3] ?? m[4], base, from);
+    for (const url of extractStyleRefs(text)) {
+      reference(url, base, from);
     }
   }
 

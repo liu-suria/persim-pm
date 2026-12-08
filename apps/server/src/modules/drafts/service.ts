@@ -4,6 +4,8 @@ import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { readPageFile } from '../../utils/safe-file.js';
 import { recordPageLibraryUsage } from '../ai-governance/ui-library-lint.js';
+import { readHead } from '../prototype-v2/heads.js';
+import { readPackageFile } from '../prototype-v2/package-store.js';
 import { CommandError } from '../../utils/command.js';
 
 interface WorkingDraftRow {
@@ -400,6 +402,16 @@ export function restorePreviousDraft(
 }
 
 export function readCurrentDraft(db: DatabaseSync, type: DraftEntityType, id: string, assetsRoot?: string) {
+  if (type === 'page_html') {
+    const head = readHead(db, id);
+    if (head) {
+      const index = readPackageFile(db, head.draft_package_id, 'index.html');
+      if (index) {
+        const content = new TextDecoder().decode(index.bytes);
+        return { revision: `v2:${head.revision}`, content, content_hash: sha256(content), note: '' };
+      }
+    }
+  }
   const row = db.prepare(`SELECT id AS revision, content, content_hash, note FROM working_drafts
     WHERE entity_type=? AND entity_id=? AND slot='current'`).get(type, id) as
     { revision: string; content: string; content_hash: string; note: string } | undefined;
