@@ -66,6 +66,9 @@ it('delete_page needs the owner confirmation and refuses pages others depend on'
   assert.ok(prepared.ok, JSON.stringify(prepared.report.errors));
   commitAtomicPage(app.db, prepared, { projectId, pageId: navSource, actor: 'tester', origin: 'editor' });
   assert.equal((await del(navTarget)).body.code, 'PAGE_LINKED');
+  // The review stage matches by code, so a different canonical key does not hide the jump.
+  app.db.prepare("UPDATE pages SET canonical_key = 'ep_mobile::other' WHERE id = ?").run(navTarget);
+  assert.equal((await del(navTarget)).body.code, 'PAGE_LINKED');
   assert.ok(alive(navTarget));
 
   // Another requirement reuses the page.

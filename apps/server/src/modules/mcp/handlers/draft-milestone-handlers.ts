@@ -789,21 +789,22 @@ function deletePageRefusal(
   if (linkedFrom.length > 0) {
     return refuse('PAGE_LINKED', `其他页面仍跳转到该页面（${codes(linkedFrom)}），请先改掉这些跳转再删除。`);
   }
-  // atomic_v2 navigation (data-nav="page:<family>") targets a page family; refuse when this is the
-  // family's last live page and another live page's current draft still navigates to it.
-  const family = (alias: string) =>
-    `LOWER(COALESCE(NULLIF(${alias}.canonical_key,''), NULLIF(${alias}.base_code,''), ${alias}.code))`;
+  // atomic_v2 navigation (data-nav="page:<key>"): the review stage matches the key against a page's code
+  // with or without its -vN suffix, the server against its family key. Any live page whose current draft
+  // still names one of this page's keys blocks the delete, even when a sibling version remains.
+  const own = db.prepare('SELECT code, base_code, canonical_key FROM pages WHERE id = ?').get(page.id) as
+    { code: string; base_code: string | null; canonical_key: string | null };
+  const code = own.code.trim().toLowerCase();
+  const keys = [...new Set([code, code.replace(/-v\d+$/, ''), own.base_code, own.canonical_key]
+    .map(key => String(key ?? '').trim().toLowerCase()).filter(Boolean))];
   const navFrom = db.prepare(
     `SELECT DISTINCT p.code
      FROM page_nav_refs r
      JOIN page_heads h ON h.draft_package_id = r.package_id
      JOIN pages p ON p.id = h.page_id
      WHERE r.project_id = ? AND r.kind = 'page' AND p.deleted_at IS NULL AND p.id <> ?
-       AND r.target_page_key = (SELECT ${family('t')} FROM pages t WHERE t.id = ?)
-       AND NOT EXISTS (
-         SELECT 1 FROM pages o WHERE o.project_id = ? AND o.id <> ? AND o.deleted_at IS NULL
-           AND ${family('o')} = r.target_page_key)`
-  ).all(page.project_id, page.id, page.id, page.project_id, page.id);
+       AND r.target_page_key IN (${keys.map(() => '?').join(', ')})`
+  ).all(page.project_id, page.id, ...keys);
   if (navFrom.length > 0) {
     return refuse('PAGE_LINKED', `其他页面的原型仍跳转到该页面（${codes(navFrom)}），请先改掉这些跳转再删除。`);
   }

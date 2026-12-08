@@ -22,7 +22,9 @@ DB="${DB:-$REMOTE_DIR/data/persim.db}"
 case "$DB" in /*) ;; *) DB="$REMOTE_DIR/$DB" ;; esac
 [ -s "$DB" ] || { echo "!! database not found at $DB" >&2; exit 1; }
 DIR="$(dirname "$DB")/backups"; mkdir -p "$DIR"
-need=$(( $(stat -c %s "$DB") * 2 / 1024 )); free=$(df -Pk "$DIR" | awk 'NR==2 {print $4}')
+# The copy holds the main file plus whatever the WAL has not checkpointed yet; keep twice that free.
+wal=0; [ -f "$DB-wal" ] && wal=$(stat -c %s "$DB-wal")
+need=$(( ($(stat -c %s "$DB") + wal) * 2 / 1024 )); free=$(df -Pk "$DIR" | awk 'NR==2 {print $4}')
 [ "$free" -gt "$need" ] || { echo "!! not enough disk for a backup: ${free}K free, ${need}K needed" >&2; exit 1; }
 OUT="$DIR/pre-deploy-$(date +%Y%m%d%H%M%S).db"; TMP="$OUT.tmp"
 trap 'rm -f "$TMP"' EXIT
@@ -46,6 +48,7 @@ REMOTE_EOF
 # The server reads the PC admin kit (apps/server/assets/desktop-admin) at runtime; dist alone is not enough.
 # Only that folder is mirrored, so nothing else under the host's apps/server/assets is touched.
 sync_server_assets() {
+  ssh $SSH_OPTS "$REMOTE" "mkdir -p $(printf %q "$REMOTE_DIR/apps/server/assets")"
   rsync $RSYNC_OPTS -e "ssh $SSH_OPTS" "$ROOT_DIR/apps/server/assets/desktop-admin/" "$REMOTE:$REMOTE_DIR/apps/server/assets/desktop-admin/"
 }
 
