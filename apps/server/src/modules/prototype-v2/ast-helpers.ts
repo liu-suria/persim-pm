@@ -229,7 +229,8 @@ export interface JsInspection {
 const HTML_FILE_STR_RE = /(?:^|\/)[^/\s?#]+\.html?(?:[?#].*)?$/i;
 const ASSET_STR_RE = /^(?:\.\/)?assets\/[^\s"'`]+$/i;
 const SHARED_STR_RE = /^persim:shared\/[^\s"'`]+$/i;
-const ABS_PROJECT_RE = /(?:^\/project-assets\/|[?&]v=[^&#\s]+|\.\.\/[^/\s]+\/)/i;
+const ABS_PROJECT_RE =
+  /(?:^\/project-assets\/|[?&]v=[^&#\s]+|\.\.\/[^/\s]+\/|^(?:[a-z][a-z0-9+.-]*:)?\/\/(?:127\.\d+\.\d+\.\d+|localhost|\[::1\]|0\.0\.0\.0)(?::\d+)?(?:[/?#]|$)|__prototype-assets\/)/i;
 
 function stringValueOfNode(node: acorn.Node | null | undefined): string | null {
   if (!node) return null;

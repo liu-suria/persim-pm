@@ -134,6 +134,37 @@ describe('Atomic Prototype v2 Write Kernel, 17-Rule Hard Gate & Violation Fixtur
       assertRejectedWithRule(prepared.report, 'P2_NO_ABS_PROJECT_PATH');
     });
 
+    it('rejects local-only URLs: loopback hosts and v1 __prototype-assets/ paths (P2_NO_ABS_PROJECT_PATH)', () => {
+      const fixtures = [
+        { head: '', body: '<img src="http://127.0.0.1:4297/__prototype-assets/tok/shared/a.png" alt="">' },
+        { head: '', body: '<img src="http://localhost/a.png" alt="">' },
+        { head: '', body: '<img src="//localhost:5173/a.png" alt="">' },
+        { head: '', body: '<a href="https://0.0.0.0:8080/">x</a>' },
+        { head: '', body: '<video poster="http://[::1]:3000/p.png"></video>' },
+        { head: '', body: '<div style="background-image:url(\'http://localhost:4297/x.png\')"></div>' },
+        { head: '<style data-page>.hero{background:url("http://[::1]:8080/a.png")}</style>', body: '<main class="hero"></main>' },
+        { head: '', body: '<img src="https://cdn.example.com/__prototype-assets/tok/a.png" alt="">' },
+        { head: '', body: '<img src="__prototype-assets/tok/a.png" alt="">' },
+        { head: '', body: '<script>var u = "http://127.0.0.1:4297/x.png";</script>' },
+      ];
+      for (const fixture of fixtures) {
+        const prepared = prepareAtomicPage(null, { projectId: 'prj_v2', html: wrapHtml(fixture), endpointKind: 'mobile' });
+        assert.ok(
+          prepared.report.errors.some((e) => e.ruleId === 'P2_NO_ABS_PROJECT_PATH'),
+          `${fixture.head}${fixture.body}: ${JSON.stringify(prepared.report.errors)}`
+        );
+      }
+      // Ordinary remote hosts, including ones that merely start with "localhost", stay allowed.
+      for (const body of [
+        '<img src="https://cdn.example.com/a.png" alt="">',
+        '<img src="https://localhost-tools.example.com/a.png" alt="">',
+        '<img src="https://127.example.com/a.png" alt="">',
+      ]) {
+        const prepared = prepareAtomicPage(null, { projectId: 'prj_v2', html: wrapHtml({ body }), endpointKind: 'mobile' });
+        assert.ok(!prepared.report.errors.some((e) => e.ruleId === 'P2_NO_ABS_PROJECT_PATH'), body);
+      }
+    });
+
     it('rejects <meta http-equiv="refresh"> redirect (P2_NO_META_REFRESH)', () => {
       const html = wrapHtml({
         head: '<meta http-equiv="refresh" content="0;url=next.html">',

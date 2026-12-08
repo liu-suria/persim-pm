@@ -96,6 +96,10 @@ function withoutJsComments(code: string): string {
 }
 const SCRIPT_QUERY_VIEW_RE = /[?&]entry=|\.\s*(?:get|set|has)\s*\(\s*["']entry["']/;
 const ABS_PATH_RE = /(?:^\/project-assets\/|[?&]v=[^&#\s]+|\.\.\/)/i;
+/** Loopback hosts and v1 grant-token asset paths only work on the machine that rendered them. */
+const LOCAL_ONLY_URL_RE =
+  /(?:^(?:[a-z][a-z0-9+.-]*:)?\/\/(?:127\.\d+\.\d+\.\d+|localhost|\[::1\]|0\.0\.0\.0)(?::\d+)?(?:[/?#]|$)|__prototype-assets\/)/i;
+const isForbiddenPath = (ref: string): boolean => ABS_PATH_RE.test(ref) || LOCAL_ONLY_URL_RE.test(ref);
 
 function addIssue(
   errors: GateIssue[],
@@ -243,7 +247,7 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
     for (const attrName of ['href', 'src', 'poster'] as const) {
       const val = getAttr(node, attrName)?.trim();
       if (!val) continue;
-      if (ABS_PATH_RE.test(val)) {
+      if (isForbiddenPath(val)) {
         emit('P2_NO_ABS_PROJECT_PATH', `Forbidden path "${val}" in ${attrName}`, loc);
       }
       if (attrName === 'href' && tag === 'link' && (getAttr(node, 'rel') ?? '').toLowerCase() === 'stylesheet') {
@@ -301,7 +305,7 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
         emit('P2_NO_IMPORTANT', `Inline style uses forbidden !important on "${imp.prop}"`, loc);
       }
       for (const aRef of cssCheck.assetRefs) {
-        if (ABS_PATH_RE.test(aRef.ref)) emit('P2_NO_ABS_PROJECT_PATH', `Forbidden CSS path "${aRef.ref}"`, loc);
+        if (isForbiddenPath(aRef.ref)) emit('P2_NO_ABS_PROJECT_PATH', `Forbidden CSS path "${aRef.ref}"`, loc);
         if (aRef.ref.startsWith('./assets/') || aRef.ref.startsWith('assets/')) {
           localAssetRefs.push({ ref: aRef.ref.replace(/^\.\//, ''), loc });
         }
@@ -333,7 +337,7 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
         emit('P2_NO_ROOT_TOKEN_OVERRIDE', `Root token override "${ov.prop}" on "${ov.selector}" is forbidden`, loc);
       }
       for (const aRef of cssCheck.assetRefs) {
-        if (ABS_PATH_RE.test(aRef.ref)) {
+        if (isForbiddenPath(aRef.ref)) {
           emit('P2_NO_ABS_PROJECT_PATH', `Forbidden CSS asset path "${aRef.ref}"`, loc);
         } else if (aRef.ref.startsWith('persim:shared/')) {
           const lp = aRef.ref.slice('persim:shared/'.length).toLowerCase();
