@@ -131,6 +131,7 @@ const V1_EXTENSION_DDL = `
     error_message TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
   );
+  CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_project_id ON ai_usage_logs(project_id);
   CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_created
     ON ai_usage_logs(created_at DESC);
 
@@ -158,6 +159,7 @@ const V1_EXTENSION_DDL = `
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  CREATE INDEX IF NOT EXISTS idx_requirement_qa_cases_project_id ON requirement_qa_cases(project_id);
   CREATE INDEX IF NOT EXISTS idx_req_qa_cases_req
     ON requirement_qa_cases(requirement_id, created_at ASC);
 
@@ -255,6 +257,7 @@ const V1_EXTENSION_DDL = `
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  CREATE INDEX IF NOT EXISTS idx_requirement_acceptance_items_project_id ON requirement_acceptance_items(project_id);
   CREATE INDEX IF NOT EXISTS idx_req_acceptance_req ON requirement_acceptance_items(requirement_id, sort_order ASC);
 
   CREATE TABLE IF NOT EXISTS version_retrospectives (
@@ -270,6 +273,7 @@ const V1_EXTENSION_DDL = `
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  CREATE INDEX IF NOT EXISTS idx_version_retrospectives_project_id ON version_retrospectives(project_id);
 `;
 
 const BASELINE_HASH = sha256(V1_EXTENSION_DDL);

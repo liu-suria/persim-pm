@@ -64,6 +64,16 @@ export function useAutoFitZoom({ viewportRef, flowId, zoomPct, fitWidthCounter, 
   }, [fitWidthCounter, flowId, contentWidth, nodeCount]);
 }
 
+/**
+ * Only a prototype frame on this page may drive the flowchart: sandboxed (opaque origin) and one of
+ * our prototype iframes, storyboard frames (tabIndex -1, still clickable) included.
+ */
+function fromPrototypeFrame(ev: MessageEvent): boolean {
+  if (ev.origin !== 'null' || !ev.source) return false;
+  return Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe[data-prototype-frame]'))
+    .some(frame => frame.contentWindow === ev.source);
+}
+
 type NavigablePage = { code: string; baseCode?: string | null; entryFile?: string | null };
 
 interface FlowNavigateAnchorsInput {
@@ -99,6 +109,7 @@ export function useFlowNavigateAnchors({ pinMode, nodes, flow, allFlows, onJumpT
       if (pinMode) return;
       const msg = ev.data;
       if (!msg || typeof msg !== 'object' || msg.type !== 'suria:navigate-page') return;
+      if (!fromPrototypeFrame(ev)) return;
       const refPageKey =
         msg.ref && typeof msg.ref === 'object' && msg.ref.kind === 'page' && typeof msg.ref.pageKey === 'string'
           ? msg.ref.pageKey.trim().toUpperCase()

@@ -441,4 +441,44 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
       execTriggersOnExistingTables(db, ATOMIC_PROTOTYPE_TRIGGERS_DDL);
     }
   },
+  {
+    // Audit 2026-12-08: project-scoped tables read by project_id, and the page / flow relationship
+    // columns that lookups and ON DELETE cascades walk, had no index starting with that column.
+    version: '202612_v1_3_4_audit_indexes',
+    apply(db) {
+      for (const [table, column] of AUDIT_INDEXED_COLUMNS) {
+        if (getTableSql(db, table) && hasColumn(db, table, column)) {
+          db.exec(`CREATE INDEX IF NOT EXISTS idx_${table}_${column} ON ${table}(${column})`);
+        }
+      }
+    }
+  },
+];
+
+/** [table, column] pairs given a single-column index by 202612_v1_3_4_audit_indexes. */
+export const AUDIT_INDEXED_COLUMNS: ReadonlyArray<readonly [string, string]> = [
+  ['knowledge_rules', 'project_id'],
+  ['oauth_codes', 'project_id'],
+  ['page_spec_revisions', 'project_id'],
+  ['project_trash_views', 'project_id'],
+  ['release_log_publications', 'project_id'],
+  ['research_requirement_decisions', 'project_id'],
+  ['rule_case_evidence', 'project_id'],
+  ['ui_library_gaps', 'project_id'],
+  ['version_rollouts', 'project_id'],
+  ['page_links', 'source_page_id'],
+  ['page_links', 'target_page_id'],
+  ['page_flow_rules', 'source_page_id'],
+  ['page_flow_rules', 'target_page_id'],
+  ['requirement_page_refs', 'page_id'],
+  ['requirement_flows', 'requirement_id'],
+  ['requirement_flow_nodes', 'parent_node_id'],
+  ['requirement_flow_edges', 'source_node_id'],
+  ['requirement_flow_edges', 'target_node_id'],
+  ['work_orders', 'page_id'],
+  ['dev_issues', 'page_id'],
+  ['dev_issues', 'work_order_id'],
+  ['milestones', 'package_id'],
+  ['page_heads', 'draft_package_id'],
+  ['page_heads', 'previous_package_id'],
 ];
