@@ -637,7 +637,7 @@ const SHARED_REVIEW_ROUTES = [
   'POST /review-contracts/:contractId/ack', 'POST /review-dev-issues', 'PATCH /review-dev-issues/:issueId',
   'POST /review-login', 'POST /review-logout',
   'PATCH /review-pages/:pageId/change-items', 'PATCH /review-pages/:pageId/spec', 'POST /review-password',
-  'POST /review-snapshots/refreeze-changed', 'POST /review-status', 'PATCH /review-status',
+  'POST /review-snapshots/confirm-pending', 'POST /review-snapshots/refreeze-changed', 'POST /review-status', 'PATCH /review-status',
 ];
 it('every review write route is classed as personal or shared, and the guard matches exactly the personal ones', async t => {
   const app = await createApp({ dbPath: ':memory:', requireAuth: true, seedDemo: false, logger: false });

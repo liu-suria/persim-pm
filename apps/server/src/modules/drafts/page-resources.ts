@@ -3,6 +3,7 @@ import { sha256 } from '../../utils/ids.js';
 import { inspectScriptRequests } from './script-requests.js';
 import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-content.js';
 import { CommandError } from '../../utils/command.js';
+import { BoundedCache } from '../../utils/bounded-cache.js';
 
 type FileReader = (relativeToProject: string) => Buffer | undefined;
 
@@ -12,9 +13,9 @@ interface CachedScriptRefs {
   dynamic: boolean;
 }
 
-const MAX_REF_CACHE = 512;
-const scriptRefCache = new Map<string, CachedScriptRefs>();
-const styleRefCache = new Map<string, string[]>();
+// Keyed by the text's hash, so an entry never goes stale; LRU-bounded by count.
+const scriptRefCache = new BoundedCache<string, CachedScriptRefs>({ maxEntries: 512 });
+const styleRefCache = new BoundedCache<string, string[]>({ maxEntries: 512 });
 
 function extractScriptRefs(text: string): CachedScriptRefs {
   const key = text.length >= 256 ? sha256(text) : null;
@@ -31,7 +32,6 @@ function extractScriptRefs(text: string): CachedScriptRefs {
   }
   const parsed: CachedScriptRefs = { docUrls, baseUrls, dynamic };
   if (key) {
-    if (scriptRefCache.size >= MAX_REF_CACHE) scriptRefCache.clear();
     scriptRefCache.set(key, parsed);
   }
   return parsed;
@@ -51,7 +51,6 @@ function extractStyleRefs(text: string): string[] {
     urls.push(m[1] ?? m[2] ?? m[3] ?? m[4]);
   }
   if (key) {
-    if (styleRefCache.size >= MAX_REF_CACHE) styleRefCache.clear();
     styleRefCache.set(key, urls);
   }
   return urls;

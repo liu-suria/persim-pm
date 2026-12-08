@@ -1,4 +1,5 @@
 import { sha256 } from '../../utils/ids.js';
+import { BoundedCache } from '../../utils/bounded-cache.js';
 import { readProjectAsset } from '../../utils/project-assets.js';
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -22,8 +23,7 @@ interface CachedFingerprintEntry {
   deps: CachedFingerprintDep[];
 }
 
-const MAX_FP_CACHE = 1024;
-const pageFingerprintCache = new Map<string, CachedFingerprintEntry>();
+const pageFingerprintCache = new BoundedCache<string, CachedFingerprintEntry>({ maxEntries: 1024 });
 
 function statOwnDir(root: string, prefix: string): { sig: string; exists: boolean } {
   const start = join(root, prefix);
@@ -152,7 +152,6 @@ export function pagePackageFingerprint(db: DatabaseSync, assetsRoot: string, id:
         : { abs, missing: true, size: 0, mtimeMs: 0, ctimeMs: 0 }
     );
   }
-  if (pageFingerprintCache.size >= MAX_FP_CACHE) pageFingerprintCache.clear();
   pageFingerprintCache.set(cacheKey, { result, deps });
   return result;
 }

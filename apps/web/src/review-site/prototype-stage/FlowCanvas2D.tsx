@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { ArrowUpRight, Check, Maximize2, PanelRightOpen } from 'lucide-react';
-import { copyText } from '../../lib/clipboard';
+import { ArrowUpRight, Maximize2, PanelRightOpen } from 'lucide-react';
+import { FlowNodeCopyLabels } from './FlowNodeCopyLabels';
 import type { EndpointKind, FlowEdgeType, RequirementFlowEdge, RequirementFlowView, FlowNodeRole } from '@persim/shared';
 import type { PendingPin, ReviewAnnotation } from '../types';
 import { CHANGE_ROLE_META } from '../../lib/flow-roles';
@@ -117,18 +117,6 @@ export function FlowCanvas2D({
 }: FlowCanvas2DProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [rightPaneOpen, setRightPaneOpen] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const copyTimerRef = useRef<number | null>(null);
-  const handleCopyLabel = (key: string, text: string, e: MouseEvent) => {
-    e.stopPropagation();
-    void copyText(text).then(ok => {
-      if (!ok) return;
-      setCopiedKey(key);
-      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 1200);
-    });
-  };
-
   // Track last selected page node so clicking an entry/decision node doesn't blank the phone preview
   const [lastPageNodeId, setLastPageNodeId] = useState<string | null>(null);
 
@@ -622,39 +610,7 @@ export function FlowCanvas2D({
                                     : ROLE_ACCENT_COLOR[role],
                               }}
                             />
-                            <button
-                              type="button"
-                              onMouseDown={e => e.stopPropagation()}
-                              onClick={e => handleCopyLabel(`${node.id}:code`, displayCode, e)}
-                              title={`点击复制编号：${displayCode}`}
-                              className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[12px] font-semibold transition cursor-pointer ${
-                                copiedKey === `${node.id}:code`
-                                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300'
-                                  : 'bg-white/95 text-slate-700 ring-1 ring-slate-200/90 hover:bg-slate-50 hover:text-slate-950 hover:ring-slate-300'
-                              }`}
-                            >
-                              {copiedKey === `${node.id}:code` ? (
-                                <>
-                                  <Check className="h-3 w-3" />
-                                  <span>已复制</span>
-                                </>
-                              ) : (
-                                displayCode
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onMouseDown={e => e.stopPropagation()}
-                              onClick={e => handleCopyLabel(`${node.id}:title`, node.page!.title, e)}
-                              title={`点击复制标题：${node.page.title}`}
-                              className={`min-w-0 truncate text-left text-[13.5px] font-bold transition cursor-pointer ${
-                                copiedKey === `${node.id}:title`
-                                  ? 'text-emerald-700'
-                                  : 'text-slate-900 hover:text-brand'
-                              }`}
-                            >
-                              {copiedKey === `${node.id}:title` ? '已复制标题' : node.page.title}
-                            </button>
+                            <FlowNodeCopyLabels code={displayCode} title={node.page.title} />
                           </div>
                           <div className="flex shrink-0 items-center gap-0.5">
                             {entryHighlight && (

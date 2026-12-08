@@ -23,5 +23,7 @@ it('every changed default keeps its previous text on the upgrade list', () => {
   // The texts production ran before the 2026-12 audit upgrade in place.
   assert.ok(SHIPPED_STANDARD_HASHES.language_fields!.includes('ce2b2ac90da6a77a84f6b2a53356a29ad8a1785495eab9d11aaf6fd1c299e9ba'));
   assert.ok(SHIPPED_STANDARD_HASHES.visual_components!.includes('66ce8013347dd06b6018f124385d4f98af27b2b655114d370457ce5774daba84'));
+  // The interim text production held on 2026-12-08 (read from the live database), still naming entries.json.
+  assert.ok(SHIPPED_STANDARD_HASHES.visual_components!.includes('1b743295dd83ec39109012e60d9728b19d3df138ea2cf5b8eb5ac039dd503e72'));
   assert.ok(SHIPPED_STANDARD_HASHES.workflow_ai!.includes('59c3e62f6dc0179dead03cc89452f2d66ec4933376891be9e7fb880c0082f34a'));
 });

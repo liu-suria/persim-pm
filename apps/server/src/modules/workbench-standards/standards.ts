@@ -164,7 +164,9 @@ export const SHIPPED_STANDARD_HASHES: Record<string, readonly string[]> = {
     '92e4c4f2f4a272c6cf8dd46ae8d35bb76a51faffce3e78d23ee169f52833a7a0',
     '987308f378fc9a7c13864b2ec97a20e666e9ac4d3907646ec561b55caf911f49',
     'cc4250b0be9e2b4ca427beb6533466f4e256da12ce89116f17e8bd0b8d9c2f14',
-    '66ce8013347dd06b6018f124385d4f98af27b2b655114d370457ce5774daba84'
+    '66ce8013347dd06b6018f124385d4f98af27b2b655114d370457ce5774daba84',
+    // Written to production on 2026-12-07 by an interim atomic-v2 release (still names entries.json).
+    '1b743295dd83ec39109012e60d9728b19d3df138ea2cf5b8eb5ac039dd503e72'
   ],
   workflow_ai: [
     '583f072b0ae75b3ee415ff4e2a2392f0c9aedc19a0f157dea9c2e47f3a90361e',

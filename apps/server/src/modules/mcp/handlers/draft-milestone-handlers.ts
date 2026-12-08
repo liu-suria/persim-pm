@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { pageInScope } from '../../auth/content-scope.js';
+import { activeReviewSnapshot, snapshotRows } from '../../review-access/snapshot-store.js';
 import { createRequirement, updateRequirement, saveRequirementToolOutput, type RequirementPatchTarget, type ProductCommandOptions } from '../../requirements/requirement-commands.js';
 import { createPage, updatePage, savePageToolOutput, type PagePatchTarget } from '../../requirements/page-commands.js';
 import { logAudit } from '../../../utils/crypto.js';
@@ -674,31 +675,54 @@ function savePageDraft(
   });
 }
 
+/**
+ * Moves a page to the trash for an agent. Like a status change, it needs the owner's own words, and it
+ * only takes pages nothing depends on: never confirmed, not in the live review release, not on a flow
+ * board, not linked to or targeted by another page, with no downstream versions. The rest is done by
+ * people in the workbench.
+ */
 export function handleDeletePage(
   ctx: ProductToolContext,
   args: Record<string, unknown>
 ): ProductToolResult {
   const pageId = typeof args.pageId === 'string' ? args.pageId.trim() : '';
   const reason = typeof args.reason === 'string' ? args.reason.trim() : '';
+  const ownerConfirmation = typeof args.ownerConfirmation === 'string' ? args.ownerConfirmation.trim() : '';
+  const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
   if (!pageId) return toolResult({ ok: false, error: '缺少 pageId' }, true);
-  if (args.confirm !== true) {
+  if (!ownerConfirmation) {
     return toolResult(
-      { ok: false, error: '删除页面需要用户明确指令确认，并传入 confirm: true' },
+      { ok: false, code: 'OWNER_CONFIRMATION_REQUIRED', error: '删除页面需要负责人明确同意：先向负责人说明要删除的页面和原因，把负责人的原话放进 ownerConfirmation 再提交。' },
       true
     );
   }
   if (!reason) return toolResult({ ok: false, error: '请填写删除原因（reason）' }, true);
+  const editError = workOrderEditError(ctx.db, workOrderId);
+  if (editError) return toolResult({ ok: false, error: editError }, true);
 
   const page = ctx.db
-    .prepare('SELECT id, project_id, requirement_id, code, title, deleted_at FROM pages WHERE id = ?')
+    .prepare('SELECT id, project_id, requirement_id, code, title, deleted_at, confirmed_version FROM pages WHERE id = ?')
     .get(pageId) as
-    | { id: string; project_id: string; requirement_id: string; code: string; title: string; deleted_at: string | null }
+    | { id: string; project_id: string; requirement_id: string; code: string; title: string; deleted_at: string | null; confirmed_version: number | null }
     | undefined;
   if (!page || page.deleted_at) return toolResult({ ok: false, error: '页面不存在或已删除' }, true);
   if (!pageInScope(ctx.db, ctx.auth, page.id)) {
     return toolResult({ ok: false, error: '当前凭据无权删除该页面' }, true);
   }
-
+  if (workOrderId) {
+    const scope = ctx.db
+      .prepare('SELECT 1 FROM work_orders WHERE id = ? AND project_id = ? AND (requirement_id IS NULL OR requirement_id = ?)')
+      .get(workOrderId, page.project_id, page.requirement_id);
+    if (!scope) return toolResult({ ok: false, error: '页面不属于工单所在项目或需求' }, true);
+  }
+  const refuse = (code: string, error: string) => toolResult({ ok: false, code, error }, true);
+  if (Number(page.confirmed_version ?? 0) > 0) {
+    return refuse('PAGE_CONFIRMED', '页面已定稿，Agent 不能删除；请负责人在工作台处理。');
+  }
+  const release = activeReviewSnapshot(ctx.db, page.project_id);
+  if (release && snapshotRows(release, 'pages').some(row => row.id === page.id)) {
+    return refuse('PAGE_IN_ACTIVE_RELEASE', '页面在当前评审版本中，Agent 不能删除；请负责人在工作台处理。');
+  }
   const boardRefs = ctx.db
     .prepare(
       `SELECT DISTINCT f.title
@@ -709,28 +733,24 @@ export function handleDeletePage(
     )
     .all(page.id) as Array<{ title: string }>;
   if (boardRefs.length > 0) {
-    return toolResult(
-      {
-        ok: false,
-        code: 'PAGE_REFERENCED_IN_FLOW',
-        error: `页面仍挂载在流程画板中（${boardRefs.map(b => b.title).join('、')}），请先从画板移除后再删除。`
-      },
-      true
-    );
+    return refuse('PAGE_REFERENCED_IN_FLOW', `页面仍挂载在流程画板中（${boardRefs.map(b => b.title).join('、')}），请先从画板移除后再删除。`);
   }
-
   const childRefs = ctx.db
     .prepare('SELECT code FROM pages WHERE source_page_id = ? AND deleted_at IS NULL')
     .all(page.id) as Array<{ code: string }>;
   if (childRefs.length > 0) {
-    return toolResult(
-      {
-        ok: false,
-        code: 'PAGE_HAS_DOWNSTREAM_VERSIONS',
-        error: `页面被下游版本引用（${childRefs.map(c => c.code).join('、')}），不能直接删除。`
-      },
-      true
-    );
+    return refuse('PAGE_HAS_DOWNSTREAM_VERSIONS', `页面被下游版本引用（${childRefs.map(c => c.code).join('、')}），不能直接删除。`);
+  }
+  const linkedFrom = ctx.db
+    .prepare(
+      `SELECT DISTINCT p.code FROM pages p
+       WHERE p.deleted_at IS NULL AND p.id <> ? AND p.id IN (
+         SELECT source_page_id FROM page_links WHERE target_page_id = ?
+         UNION SELECT page_id FROM page_flow_rules WHERE target_page_id = ?)`
+    )
+    .all(page.id, page.id, page.id) as Array<{ code: string }>;
+  if (linkedFrom.length > 0) {
+    return refuse('PAGE_LINKED', `其他页面仍跳转到该页面（${linkedFrom.map(p => p.code).join('、')}），请先改掉这些跳转再删除。`);
   }
 
   const ts = nowIso();
@@ -744,7 +764,7 @@ export function handleDeletePage(
       action: 'mcp.delete_page',
       entityType: 'page',
       entityId: page.id,
-      payload: { code: page.code, title: page.title, requirementId: page.requirement_id, reason, deletedAt: ts }
+      payload: { code: page.code, title: page.title, requirementId: page.requirement_id, reason, ownerConfirmation, workOrderId: workOrderId || undefined, deletedAt: ts }
     });
   });
 

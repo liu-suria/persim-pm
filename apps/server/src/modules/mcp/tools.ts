@@ -135,14 +135,15 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'delete_page',
-    description: 'Trash an unreferenced page after explicit user confirmation (confirm=true).',
+    description: 'Trash an unconfirmed, unreferenced page. Ask the owner first; pass their reply verbatim as ownerConfirmation.',
     inputSchema: {
       type: 'object',
-      required: ['pageId', 'confirm', 'reason'],
+      required: ['pageId', 'ownerConfirmation', 'reason'],
       properties: {
         pageId: { type: 'string' },
-        confirm: { type: 'boolean' },
-        reason: { type: 'string' }
+        ownerConfirmation: { type: 'string' },
+        reason: { type: 'string' },
+        workOrderId: { type: 'string' }
       }
     }
   },
