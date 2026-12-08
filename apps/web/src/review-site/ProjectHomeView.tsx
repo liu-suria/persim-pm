@@ -277,21 +277,16 @@ export function ProjectHomeView({
   const totalLatest = Math.max(versionStats.latestReqs.length, 1);
 
   return (
-    <div
-      className="min-h-full flex-1 overflow-y-auto px-4 pt-4 pb-11 sm:px-7"
-      style={{
-        background: 'linear-gradient(180deg, light-dark(#fff8ef, #302723) 0px, light-dark(#f7f8fa, var(--surface-canvas)) 220px)',
-      }}
-    >
+    <div className="min-h-full flex-1 overflow-y-auto bg-[#f5f4f0] px-4 pt-5 pb-12 sm:px-7">
       <div className="mx-auto max-w-6xl space-y-4">
         {/* Compact Project Title & Quick Action Header */}
-        <section className="flex flex-col justify-between gap-3 border border-[#e5e9ec] bg-white px-4 py-3.5 shadow-[0_6px_18px_rgba(31,43,52,0.035)] sm:flex-row sm:items-center">
+        <section className="flex flex-col justify-between gap-3 rounded-xl border border-[#e7e5e0] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(28,25,23,0.03)] sm:flex-row sm:items-center">
           <div className="flex min-w-0 items-center gap-3">
             {project.brandLogoUrl ? (
               <img
                 src={project.brandLogoUrl}
                 alt={project.name}
-                className="h-10 w-10 shrink-0 rounded-lg border border-[#e2e8f0] bg-white object-cover"
+                className="h-10 w-10 shrink-0 rounded-lg border border-[#e7e5e0] bg-white object-cover"
               />
             ) : (
               <div
@@ -303,14 +298,14 @@ export function ProjectHomeView({
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-base font-bold text-[#26323b] sm:text-lg">
+                <h1 className="truncate text-base font-bold text-[#1c1917] sm:text-lg">
                   {project.name}
                 </h1>
-                <span className="inline-flex items-center rounded border border-review-200 bg-review-50 px-2 py-0.5 text-[11px] font-semibold text-review-700">
+                <span className="inline-flex items-center rounded-full border border-[#e7e5e0] bg-[#f5f4f0] px-2.5 py-0.5 text-[11px] font-medium text-[#57534e]">
                   评审站
                 </span>
               </div>
-              <p className="mt-0.5 truncate text-xs text-[#68737e]">
+              <p className="mt-0.5 truncate text-xs text-[#78716c]">
                 {project.description?.trim() ||
                   '按版本、需求与原型页面多维查阅定稿规格，支持研发状态流转、原型评论与接口契约联调。'}
               </p>
@@ -318,28 +313,30 @@ export function ProjectHomeView({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {hasReviewContent && <button
-              type="button"
-              onClick={() =>
-                activeVersion
-                  ? onNavigateMode('version', {
-                      type: 'version',
-                      versionId: activeVersion.id,
-                    })
-                  : onNavigateMode(browseMode)
-              }
-              className="inline-flex h-8 items-center gap-1.5 border border-[var(--review-brand)] bg-review-600 px-3 text-xs font-semibold text-white transition hover:bg-review-700"
-            >
-              <BrowseIcon className="h-3.5 w-3.5" />
-              <span>{browseLabel}</span>
-            </button>}
+            {hasReviewContent && (
+              <button
+                type="button"
+                onClick={() =>
+                  activeVersion
+                    ? onNavigateMode('version', {
+                        type: 'version',
+                        versionId: activeVersion.id,
+                      })
+                    : onNavigateMode(browseMode)
+                }
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[#1c1917] bg-[#1c1917] px-3 text-xs font-medium text-white transition hover:bg-[#292524]"
+              >
+                <BrowseIcon className="h-3.5 w-3.5" />
+                <span>{browseLabel}</span>
+              </button>
+            )}
             {canViewContracts && (
               <button
                 type="button"
                 onClick={onOpenContracts}
-                className="inline-flex h-8 items-center gap-1.5 border border-[#cbd3da] bg-white px-3 text-xs font-medium text-[#35414b] transition hover:border-[#f0b46f] hover:bg-review-50 hover:text-[#c95d08]"
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-3 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]"
               >
-                <BookOpen className="h-3.5 w-3.5 text-[#68737e]" />
+                <BookOpen className="h-3.5 w-3.5 text-[#78716c]" />
                 <span>接口文档</span>
               </button>
             )}
@@ -347,9 +344,9 @@ export function ProjectHomeView({
               <button
                 type="button"
                 onClick={onOpenDevCollab}
-                className="inline-flex h-8 items-center gap-1.5 border border-[#cbd3da] bg-white px-3 text-xs font-medium text-[#35414b] transition hover:border-[#f0b46f] hover:bg-review-50 hover:text-[#c95d08]"
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-3 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]"
               >
-                <MessageSquareCode className="h-3.5 w-3.5 text-[#68737e]" />
+                <MessageSquareCode className="h-3.5 w-3.5 text-[#78716c]" />
                 <span>研发协同</span>
               </button>
             )}
@@ -357,15 +354,15 @@ export function ProjectHomeView({
         </section>
 
         {!hasReviewContent ? (
-          <section className="border border-[#e4e8eb] bg-white p-6 text-center">
-            <h2 className="text-sm font-semibold text-[#26323b]">暂无可浏览的评审内容</h2>
-            <p className="mt-1 text-xs text-[#68737e]">请联系项目负责人确认已发布的内容和当前账号的可见范围。</p>
+          <section className="rounded-xl border border-[#e7e5e0] bg-white p-6 text-center shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
+            <h2 className="text-sm font-semibold text-[#1c1917]">暂无可浏览的评审内容</h2>
+            <p className="mt-1 text-xs text-[#78716c]">请联系项目负责人确认已发布的内容和当前账号的可见范围。</p>
           </section>
         ) : <>
-        {/* Section 1: 1.9 .home-health-strip 4-column Data & Health Summary Strip */}
+        {/* Section 1: 4-Column KPI Summary Cards */}
         <section
           aria-label="项目数据概览条"
-          className="grid grid-cols-2 border border-[#e2e6e9] bg-white lg:grid-cols-4"
+          className="grid grid-cols-2 gap-3 lg:grid-cols-4"
         >
           <button
             type="button"
@@ -378,15 +375,15 @@ export function ProjectHomeView({
                   })
                 : onNavigateMode('version')
             }
-            className="group flex flex-col gap-0.5 border-b border-r border-[#e8ebee] px-3.5 py-2.5 text-left transition hover:bg-[#fffaf4] lg:border-b-0"
+            className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-[#e7e5e0] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-[#d6d3cd] hover:bg-[#faf9f6] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <div className="flex items-center justify-between">
-              <b className="text-[14px] font-bold text-[#26323b] group-hover:text-[#c95d08]">
+            <div className="flex items-center justify-between gap-2">
+              <b className="text-[15px] font-semibold tabular-nums text-[#1c1917]">
                 {versions.length} 个版本
               </b>
-              <Tag className="h-3.5 w-3.5 text-review-700" />
+              <Tag className="h-4 w-4 shrink-0 text-[#a8a29e] transition group-hover:text-[#57534e]" />
             </div>
-            <small className="text-[12px] text-[#75818b]">
+            <small className="text-[12px] text-[#78716c]">
               上线版本 · {defaultActiveVersion ? `当前 ${defaultActiveVersion.code}` : '暂未配置'}
             </small>
           </button>
@@ -395,15 +392,15 @@ export function ProjectHomeView({
             type="button"
             disabled={!requirements.length}
             onClick={() => onNavigateMode('requirements')}
-            className="group flex flex-col gap-0.5 border-b border-[#e8ebee] px-3.5 py-2.5 text-left transition hover:bg-[#fffaf4] lg:border-b-0 lg:border-r"
+            className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-[#e7e5e0] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-[#d6d3cd] hover:bg-[#faf9f6] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <div className="flex items-center justify-between">
-              <b className="text-[14px] font-bold text-[#26323b] group-hover:text-[#c95d08]">
+            <div className="flex items-center justify-between gap-2">
+              <b className="text-[15px] font-semibold tabular-nums text-[#1c1917]">
                 {requirements.length} 项需求
               </b>
-              <FileText className="h-3.5 w-3.5 text-[#0284c7]" />
+              <FileText className="h-4 w-4 shrink-0 text-[#a8a29e] transition group-hover:text-[#57534e]" />
             </div>
-            <small className="text-[12px] text-[#75818b]">
+            <small className="text-[12px] text-[#78716c]">
               需求总数 · 已完成 {globalReqStats.done} / 进行中 {globalReqStats.active}
             </small>
           </button>
@@ -412,17 +409,17 @@ export function ProjectHomeView({
             type="button"
             disabled={!pages.length}
             onClick={() => onNavigateMode('pages')}
-            className="group flex flex-col gap-0.5 border-r border-[#e8ebee] px-3.5 py-2.5 text-left transition hover:bg-[#fffaf4]"
+            className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-[#e7e5e0] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-[#d6d3cd] hover:bg-[#faf9f6] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <div className="flex items-center justify-between">
-              <b className="text-[14px] font-bold text-[#26323b] group-hover:text-[#c95d08]">
+            <div className="flex items-center justify-between gap-2">
+              <b className="truncate text-[15px] font-semibold tabular-nums text-[#1c1917]">
                 {flowStats.uniqueFlows > 0
                   ? `${flowStats.uniqueFlows} 条主流程${flowStats.nonFlowPages > 0 ? ` · ${flowStats.nonFlowPages} 页` : ''}`
                   : `${uniqueLogicalPages.length} 个原型页面`}
               </b>
-              <FileCode2 className="h-3.5 w-3.5 text-[#059669]" />
+              <FileCode2 className="h-4 w-4 shrink-0 text-[#a8a29e] transition group-hover:text-[#57534e]" />
             </div>
-            <small className="text-[12px] text-[#75818b]">
+            <small className="text-[12px] text-[#78716c]">
               {flowStats.uniqueFlows > 0
                 ? `共 ${uniqueLogicalPages.length} 个独立单屏 · ${pages.length} 个迭代版本`
                 : `当前页面 · 共 ${pages.length} 个需求页面迭代版本`}
@@ -433,50 +430,45 @@ export function ProjectHomeView({
             <button
               type="button"
               onClick={onOpenContracts}
-              className="group flex flex-col gap-0.5 px-3.5 py-2.5 text-left transition hover:bg-[#fffaf4]"
+              className="group flex cursor-pointer flex-col gap-1 rounded-xl border border-[#e7e5e0] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-[#d6d3cd] hover:bg-[#faf9f6]"
             >
-              <div className="flex items-center justify-between">
-                <b className="text-[14px] font-bold text-[#26323b] group-hover:text-[#c95d08]">
-                  {milestones.length} 条定稿记录 · {contracts.length} 份接口文档
+              <div className="flex items-center justify-between gap-2">
+                <b className="truncate text-[15px] font-semibold tabular-nums text-[#1c1917]">
+                  {milestones.length} 条定稿 · {contracts.length} 份接口
                 </b>
-                <History className="h-3.5 w-3.5 text-[#7c3aed]" />
+                <History className="h-4 w-4 shrink-0 text-[#a8a29e] transition group-hover:text-[#57534e]" />
               </div>
-              <small className="text-[12px] text-[#75818b]">
+              <small className="text-[12px] text-[#78716c]">
                 定稿与契约 · 点击查阅 OpenAPI 接口文档
               </small>
             </button>
           ) : (
             // v2.13: members without API-doc access only see what they can open.
-            <div className="flex flex-col gap-0.5 px-3.5 py-2.5 text-left">
-              <div className="flex items-center justify-between">
-                <b className="text-[14px] font-bold text-[#26323b]">{milestones.length} 条定稿记录</b>
-                <History className="h-3.5 w-3.5 text-[#7c3aed]" />
+            <div className="flex flex-col gap-1 rounded-xl border border-[#e7e5e0] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
+              <div className="flex items-center justify-between gap-2">
+                <b className="text-[15px] font-semibold tabular-nums text-[#1c1917]">{milestones.length} 条定稿记录</b>
+                <History className="h-4 w-4 shrink-0 text-[#a8a29e]" />
               </div>
-              <small className="text-[12px] text-[#75818b]">已确认的需求与页面定稿</small>
+              <small className="text-[12px] text-[#78716c]">已确认的需求与页面定稿</small>
             </div>
           )}
         </section>
 
-        {/* Section 2: Current Active Version Focus Card (1.9 .home-version-strip warm orange focus card) */}
+        {/* Section 2: Current Active Version Focus Card */}
         {versions.length === 0 ? (
-          <section className="flex flex-wrap items-center justify-between gap-2 border border-[#e4e8eb] bg-white px-4 py-3 text-[12px] text-[#68737e]">
+          <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e7e5e0] bg-white px-5 py-3.5 text-[12px] text-[#78716c] shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
             <span>
-              <b className="mr-1.5 text-[13px] text-[#46535d]">上线版本</b>
+              <b className="mr-1.5 text-[13px] font-semibold text-[#1c1917]">上线版本</b>
               {requirements.length ? '项目还没有规划上线版本，下方可按需求浏览更新记录。' : '项目还没有规划上线版本，可按页面浏览已发布的原型。'}
             </span>
           </section>
         ) : (
-        <section className="border border-[#f0bd84] bg-white shadow-[0_10px_24px_rgba(211,104,14,0.09)]">
+        <section className="overflow-hidden rounded-xl border border-[#e7e5e0] bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
           {/* Header */}
-          <header className="flex min-h-[60px] flex-wrap items-center justify-between gap-3 border-b border-[#f4d6b8] bg-gradient-to-r from-[#fff2e4] to-[#fffaf4] px-4 py-2.5">
-            <div className="grid gap-0.5">
-              <h2 className="text-[17px] font-bold tracking-[0.025em] text-review-700">
-                当前开发版本
-              </h2>
-              <span className="text-[12px] text-[#a36a2c]">
-                优先展示开发中 / 规划中版本，点击直接进入版本工作面
-              </span>
-            </div>
+          <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-3 border-b border-[#ece9e2] bg-[#f8fafc] px-5 py-3">
+            <h2 className="text-[15px] font-semibold tracking-tight text-[#1e293b]">
+              当前开发版本
+            </h2>
 
             <div className="flex flex-wrap items-center gap-1.5">
               {versions.map(v => {
@@ -486,10 +478,10 @@ export function ProjectHomeView({
                     key={v.id}
                     type="button"
                     onClick={() => setSelectedVersionId(v.id)}
-                    className={`inline-flex h-7 items-center gap-1 border px-2.5 font-mono text-xs font-semibold transition ${
+                    className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2.5 font-mono text-xs font-medium transition ${
                       isSelected
-                        ? 'border-review-600 bg-review-600 text-white shadow-2xs'
-                        : 'border-[#ecc89e] bg-white/90 text-[#8a4b12] hover:border-review-500 hover:bg-review-50'
+                        ? 'border-[#1e293b] bg-[#1e293b] text-white'
+                        : 'border-[#e2dfd8] bg-white text-[#44403c] hover:border-[#cbd5e1] hover:bg-[#f5f4f0] hover:text-[#1c1917]'
                     }`}
                   >
                     <span>{v.code}</span>
@@ -507,7 +499,7 @@ export function ProjectHomeView({
                       })
                     : onNavigateMode('version')
                 }
-                className="ml-2 inline-flex items-center gap-1 text-[12px] font-bold text-[#b64e00] transition hover:text-[#8f3d00]"
+                className="ml-2 inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-[#475569] transition hover:text-[#0f172a]"
               >
                 <span>查看全部版本 →</span>
               </button>
@@ -516,8 +508,8 @@ export function ProjectHomeView({
 
           {/* Body */}
           {activeVersion ? (
-            <div className="bg-gradient-to-r from-[#fffdfa] to-[#fff7ee]">
-              {/* Main version row (.home-version-card style) */}
+            <div className="bg-white">
+              {/* Main version row */}
               <div
                 onClick={() =>
                   onNavigateMode('version', {
@@ -536,14 +528,14 @@ export function ProjectHomeView({
                     });
                   }
                 }}
-                className="grid w-full cursor-pointer grid-cols-1 items-center gap-4 border-b border-[#f4e2ce] px-4 py-4 text-left transition hover:bg-gradient-to-r hover:from-[#fff8ef] hover:to-[#fff2e3] lg:grid-cols-[minmax(220px,0.9fr)_auto_minmax(260px,1.1fr)_auto]"
+                className="group grid w-full cursor-pointer grid-cols-1 items-center gap-4 border-b border-[#f0eeea] px-5 py-4 text-left transition hover:bg-[#faf9f6] lg:grid-cols-[minmax(220px,0.9fr)_auto_minmax(260px,1.1fr)_auto]"
               >
                 <div className="min-w-0">
-                  <h3 className="truncate text-[18px] font-bold leading-snug text-[#2d3941]">
+                  <h3 className="truncate text-[17px] font-semibold leading-snug text-[#1c1917]">
                     {activeVersion.code} · {activeVersion.title}
                   </h3>
                   {activeVersion.notes && (
-                    <p className="mt-0.5 truncate text-xs text-[#8a725a]">
+                    <p className="mt-0.5 truncate text-xs text-[#78716c]">
                       {activeVersion.notes}
                     </p>
                   )}
@@ -557,32 +549,32 @@ export function ProjectHomeView({
 
                 <dl className="grid grid-cols-2 gap-4">
                   <div className="grid gap-1">
-                    <dt className="text-[11px] text-[#9a8068]">计划上线</dt>
-                    <dd className="flex items-center gap-1 text-[13px] font-semibold text-[#43505a]">
-                      <Calendar className="h-3.5 w-3.5 text-[#b6793e]" />
+                    <dt className="text-[11px] text-[#78716c]">计划上线</dt>
+                    <dd className="flex items-center gap-1.5 text-[13px] font-medium tabular-nums text-[#292524]">
+                      <Calendar className="h-3.5 w-3.5 text-[#a8a29e]" />
                       <span>
                         {activeVersion.plannedDate || activeVersion.launchedDate || '待定'}
                       </span>
                     </dd>
                   </div>
                   <div className="grid gap-1">
-                    <dt className="text-[11px] text-[#9a8068]">需求范围</dt>
-                    <dd className="flex items-center gap-1 text-[13px] font-semibold text-[#43505a]">
+                    <dt className="text-[11px] text-[#78716c]">需求范围</dt>
+                    <dd className="flex items-center gap-1 text-[13px] font-medium tabular-nums text-[#292524]">
                       {versionStats.latestReqs.length} 项需求 · {versionStats.latestPages.length} 个页面
                     </dd>
                   </div>
                 </dl>
 
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-bold text-[#cf5800]">
+                <span className="inline-flex items-center gap-1 whitespace-nowrap text-[12px] font-medium text-[#475569] transition group-hover:text-[#0f172a]">
                   <span>进入按版本查看</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </span>
               </div>
 
               {/* Segmented status progress bar + dynamic status counters (hidden for customer/guest) */}
               {!hideStatus && (
-              <div className="border-b border-[#f4e2ce] px-4 py-3">
-                <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#eddcc8]">
+              <div className="border-b border-[#f0eeea] px-5 py-3.5">
+                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#efede8]">
                   {versionStats.barSegments.map(st => {
                     const count = versionStats.statusCounts.get(st.key) ?? 0;
                     if (count === 0) return null;
@@ -592,14 +584,14 @@ export function ProjectHomeView({
                         key={st.key}
                         style={{ width: `${pct}%`, backgroundColor: st.barColor }}
                         title={`${st.label}: ${count}`}
-                        className="h-full ui-meter"
+                        className="h-full opacity-90 ui-meter"
                       />
                     );
                   })}
                 </div>
 
                 <div
-                  className="mt-2.5 grid grid-cols-2 gap-2"
+                  className="mt-3 grid grid-cols-2 gap-2"
                   style={{
                     // v2.7.6: at least 110px per chip so labels stay readable on phones (wraps to more rows).
                     gridTemplateColumns:
@@ -611,10 +603,19 @@ export function ProjectHomeView({
                   {versionStats.summaryCards.map(card => (
                     <div
                       key={card.key}
-                      className="flex items-center justify-between border border-[#f2dfc9] bg-white/85 px-3 py-1.5"
+                      className="flex items-center justify-between rounded-lg border border-[#ece9e2] bg-[#faf9f6] px-3 py-2"
                     >
-                      <span className="truncate text-[11px] text-[#7b6752]">{card.label}</span>
-                      <span className="text-sm font-bold" style={{ color: `light-dark(oklch(from ${card.color} min(l, .48) c h), oklch(from ${card.color} max(l, .8) c h))` }}>
+                      <span className="truncate text-[11px] font-medium text-[#78716c]">{card.label}</span>
+                      <span
+                        className={`text-sm font-semibold tabular-nums ${card.count === 0 ? 'text-[#a8a29e]' : ''}`}
+                        style={
+                          card.count > 0
+                            ? {
+                                color: `light-dark(oklch(from ${card.color} min(l, .45) c h), oklch(from ${card.color} max(l, .8) c h))`,
+                              }
+                            : undefined
+                        }
+                      >
                         {card.count}
                       </span>
                     </div>
@@ -624,18 +625,15 @@ export function ProjectHomeView({
               )}
 
               {/* Quick list of requirements bound to this active version */}
-              <div className="px-4 py-3">
-                <div className="mb-2 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#7b5515]">
-                    本版本绑定需求快速直达（{versionStats.latestReqs.length} 项）
-                  </span>
-                  <span className="text-[11px] text-[#9a8068]">
-                    点击任意需求直接进入规格与页面视图
+              <div className="px-5 py-3.5">
+                <div className="mb-2.5 flex items-center justify-between text-xs">
+                  <span className="font-medium text-[#57534e]">
+                    本版本绑定需求（{versionStats.latestReqs.length} 项）
                   </span>
                 </div>
 
                 {versionStats.latestReqs.length === 0 ? (
-                  <p className="py-3 text-center text-xs text-[#89949d]">
+                  <p className="py-3 text-center text-xs text-[#78716c]">
                     当前版本暂未绑定需求
                   </p>
                 ) : (
@@ -653,16 +651,19 @@ export function ProjectHomeView({
                               tab: 'overview',
                             })
                           }
-                          className="group flex items-center justify-between gap-2 border border-[#ead1a0] bg-[#fff8eb] px-2.5 py-2 text-left transition hover:border-review-500 hover:bg-white"
+                          className="group flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#e7e5e0] bg-[#faf9f6] px-3 py-2 text-left transition hover:border-[#d6d3cd] hover:bg-white"
                         >
                           <div className="flex min-w-0 items-center gap-1.5">
                             <PriorityBadge priority={r.priority} compact />
-                            <b className="truncate text-[12px] font-bold text-[#5a421a] group-hover:text-[#c95d08]">
-                              {r.code} · {r.title}
-                            </b>
+                            <span className="shrink-0 font-mono text-[11.5px] font-semibold text-[#92400e]">
+                              {r.code}
+                            </span>
+                            <span className="truncate text-[12px] font-medium text-[#292524] group-hover:text-[#1c1917]">
+                              {r.title}
+                            </span>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            <span className="text-[10.5px] text-[#8a6d3b]">
+                            <span className="text-[11px] tabular-nums text-[#78716c]">
                               {rPages.length} 页
                             </span>
                             {!hideStatus && (
@@ -681,20 +682,20 @@ export function ProjectHomeView({
               </div>
             </div>
           ) : (
-            <p className="grid min-h-[72px] place-items-center p-3 text-xs text-[#89949d]">
+            <p className="grid min-h-[72px] place-items-center p-3 text-xs text-[#78716c]">
               暂无版本
             </p>
           )}
         </section>
         )}
 
-        {/* Section 3: Requirement Update Records & Iteration Timeline (1.9 .home-timeline style) */}
-        <section className="border border-[#e4e8eb] bg-white">
-          {/* Timeline Header (.timeline-head) */}
-          <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-3 border-b border-[#e7ebee] bg-[#fbfcfd] px-4 py-2.5">
+        {/* Section 3: Requirement Update Records & Iteration Timeline */}
+        <section className="overflow-hidden rounded-xl border border-[#e7e5e0] bg-white shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
+          {/* Timeline Header */}
+          <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-3 border-b border-[#ece9e2] bg-[#faf9f6] px-5 py-3">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-[15px] font-bold text-[#46535d]">需求更新记录</h2>
-              <span className="text-[12px] text-[#68737e]">
+              <h2 className="text-[15px] font-semibold text-[#1c1917]">需求更新记录</h2>
+              <span className="text-[12px] text-[#78716c]">
                 展示 {timelineRecords.length} 条，共 {requirements.length} 项需求
                 {requirementFlows.length > 0 ? ` · ${requirementFlows.length} 条主流程` : ''} · {pages.length} 个关联页面
               </span>
@@ -702,14 +703,14 @@ export function ProjectHomeView({
 
             <div className="flex flex-wrap items-center gap-2">
               {/* Filter Tabs */}
-              <div className="inline-flex border border-[#d6dee6] bg-white">
+              <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#efede8] p-0.5">
                 <button
                   type="button"
                   onClick={() => setTimelineFilter('all')}
-                  className={`px-2.5 py-1 text-xs font-medium transition ${
+                  className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition ${
                     timelineFilter === 'all'
-                      ? 'bg-[#26313b] font-semibold text-white'
-                      : 'text-[#52616b] hover:bg-[#f4f6f8]'
+                      ? 'bg-white text-[#1c1917] shadow-2xs'
+                      : 'text-[#57534e] hover:text-[#1c1917]'
                   }`}
                 >
                   全部需求 ({requirements.length})
@@ -717,10 +718,10 @@ export function ProjectHomeView({
                 <button
                   type="button"
                   onClick={() => setTimelineFilter('active')}
-                  className={`border-l border-[#d6dee6] px-2.5 py-1 text-xs font-medium transition ${
+                  className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition ${
                     timelineFilter === 'active'
-                      ? 'bg-[#26313b] font-semibold text-white'
-                      : 'text-[#52616b] hover:bg-[#f4f6f8]'
+                      ? 'bg-white text-[#1c1917] shadow-2xs'
+                      : 'text-[#57534e] hover:text-[#1c1917]'
                   }`}
                 >
                   进行中・梳理中 ({globalReqStats.active})
@@ -728,10 +729,10 @@ export function ProjectHomeView({
                 <button
                   type="button"
                   onClick={() => setTimelineFilter('done')}
-                  className={`border-l border-[#d6dee6] px-2.5 py-1 text-xs font-medium transition ${
+                  className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition ${
                     timelineFilter === 'done'
-                      ? 'bg-[#26313b] font-semibold text-white'
-                      : 'text-[#52616b] hover:bg-[#f4f6f8]'
+                      ? 'bg-white text-[#1c1917] shadow-2xs'
+                      : 'text-[#57534e] hover:text-[#1c1917]'
                   }`}
                 >
                   已完成 ({globalReqStats.done})
@@ -740,26 +741,26 @@ export function ProjectHomeView({
 
               {/* Search box */}
               <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#89939c]" />
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#a8a29e]" />
                 <input
                   type="search"
                   value={timelineSearch}
                   onChange={e => setTimelineSearch(e.target.value)}
                   placeholder="搜索需求或页面..."
-                  className="h-7 w-44 border border-[#d6dee6] bg-white pl-7 pr-2.5 text-xs text-[#35414b] placeholder-[#94a3b8] focus:border-[var(--review-brand)] focus:outline-none sm:w-52"
+                  className="h-8 w-44 rounded-md border border-[#e2dfd8] bg-[#faf9f6] pl-7 pr-2.5 text-xs text-[#1c1917] placeholder-[#a8a29e] transition focus:border-[#1c1917] focus:bg-white focus:outline-none sm:w-52"
                 />
               </div>
             </div>
           </div>
 
-          {/* Timeline List (.timeline-list) */}
-          <div className="px-4">
+          {/* Timeline List */}
+          <div className="px-5">
             {timelineRecords.length === 0 ? (
-              <p className="py-8 text-center text-xs text-[#89949d]">
+              <p className="py-10 text-center text-xs text-[#78716c]">
                 暂无匹配的需求更新记录
               </p>
             ) : (
-              <div className="divide-y divide-[#edf0f2]">
+              <div className="divide-y divide-[#f0eeea]">
                 {timelineRecords.map(r => {
                   const rPages = pagesByReqId.get(r.id) ?? [];
                   const rFlows = requirementFlows
@@ -780,11 +781,11 @@ export function ProjectHomeView({
                   return (
                     <article
                       key={r.id}
-                      className="grid grid-cols-1 items-start gap-2 py-3 text-[#35414b] sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-4"
+                      className="grid grid-cols-1 items-start gap-2.5 py-3.5 text-[#292524] sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-4"
                     >
                       {/* Left column: Date & Version tag */}
-                      <div className="flex flex-wrap items-center gap-1.5 pr-2 pt-0.5 sm:flex-col sm:items-start sm:gap-1">
-                        <time className="font-mono text-[11px] text-[#89939c]">
+                      <div className="flex flex-wrap items-center gap-1.5 pr-2 pt-0.5 sm:flex-col sm:items-start sm:gap-1.5">
+                        <time className="font-mono text-[11px] text-[#78716c]">
                           {dateText}
                         </time>
                         <div className="flex flex-wrap items-center gap-1">
@@ -799,13 +800,13 @@ export function ProjectHomeView({
                                     versionId: v.id,
                                   })
                                 }
-                                className="rounded border border-review-200 bg-review-50 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-review-700 transition hover:border-review-500"
+                                className="cursor-pointer rounded-md border border-[#e2e8f0] bg-[#f1f5f9] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#334155] transition hover:border-[#cbd5e1] hover:bg-[#e2e8f0] hover:text-[#0f172a]"
                               >
                                 {v.code}
                               </button>
                             ))
                           ) : (
-                            <span className="rounded border border-[#e2e8f0] bg-[#f8fafc] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#64748b]">
+                            <span className="rounded-md border border-[#e7e5e0] bg-[#f5f4f0] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#78716c]">
                               {r.confirmedVersion > 0 ? `v${r.confirmedVersion}` : '未定稿'}
                             </span>
                           )}
@@ -813,10 +814,10 @@ export function ProjectHomeView({
                         </div>
                       </div>
 
-                      {/* Right column: Requirement badge + Page badges + Summary (.timeline-content) */}
+                      {/* Right column: Requirement badge + Page badges + Summary */}
                       <div className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 lg:grid-cols-[minmax(240px,0.85fr)_minmax(260px,1.15fr)]">
-                        {/* Clickable requirement badge button (.home-update-requirement) */}
-                        <div className="flex flex-wrap items-start gap-1.5 min-w-0">
+                        {/* Clickable requirement badge button */}
+                        <div className="flex min-w-0 flex-wrap items-start gap-1.5">
                           <button
                             type="button"
                             onClick={() =>
@@ -826,11 +827,14 @@ export function ProjectHomeView({
                                 tab: 'overview',
                               })
                             }
-                            className="inline-flex max-w-full items-center gap-2 rounded-[4px] border border-[#ead1a0] bg-[#fff8eb] px-2 py-1 text-left text-[11px] leading-[1.3] text-[#7b5515] transition hover:border-review-500 hover:bg-[#fff2d9]"
+                            className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-[#ebe6dc] bg-[#faf9f6] px-2.5 py-1 text-left text-[11.5px] leading-[1.35] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0]"
                           >
-                            <b className="truncate text-[12px] font-bold text-[#5a421a]">
-                              {r.code} · {r.title}
-                            </b>
+                            <span className="shrink-0 font-mono text-[11.5px] font-semibold text-[#92400e]">
+                              {r.code}
+                            </span>
+                            <span className="truncate text-[12px] font-semibold text-[#1c1917]">
+                              {r.title}
+                            </span>
                             {!hideStatus && (
                               <ReviewStatusBadge
                                 status={r.status}
@@ -841,7 +845,7 @@ export function ProjectHomeView({
                           </button>
                         </div>
 
-                        {/* Clickable associated flow chips + standalone page pills (.home-update-pages) */}
+                        {/* Clickable associated flow chips + standalone page pills */}
                         <HomeRequirementDeliverables
                           projectId={project.id}
                           flows={rFlows}
@@ -851,7 +855,7 @@ export function ProjectHomeView({
                         />
 
                         {/* Summary / milestone note spanning full width */}
-                        <p className="col-span-full m-0 text-[12px] leading-[1.5] text-[#71808b]">
+                        <p className="col-span-full m-0 text-[12px] leading-[1.55] text-[#78716c]">
                           {summaryText}
                         </p>
                       </div>

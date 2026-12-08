@@ -64,14 +64,14 @@ export function HomeRequirementDeliverables({
               }
             }}
             title={fl.description || fl.title}
-            className="inline-flex max-w-full items-center gap-1.5 rounded-[4px] border border-[#c7d6e6] bg-[#f2f7fc] px-2 py-1 text-left text-[11px] leading-[1.3] text-[#1e3a5f] transition hover:border-[#60a5fa] hover:bg-[#e6f1fc] cursor-pointer"
+            className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-[#e7e5e0] bg-white px-2.5 py-1 text-left text-[11.5px] leading-[1.35] text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#faf9f6] hover:text-[#1c1917] disabled:cursor-default disabled:opacity-60"
           >
-            <GitBranch className="h-3 w-3 shrink-0 text-[#3b82f6]" />
-            <b className="truncate font-semibold">
+            <GitBranch className="h-3 w-3 shrink-0 text-[#78716c]" />
+            <span className="truncate font-medium text-[#292524]">
               {fl.projectFlowCode ? `${fl.projectFlowCode} · ` : ''}
               {fl.title}
-            </b>
-            <span className="shrink-0 rounded bg-white/80 px-1 py-0.5 font-mono text-[10px] text-[#4b6480]">
+            </span>
+            <span className="shrink-0 rounded bg-[#f5f4f0] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[#78716c]">
               {totalScreens}屏
             </span>
             {!hideStatus && (
@@ -95,11 +95,14 @@ export function HomeRequirementDeliverables({
               id: p.id,
             })
           }
-          className="inline-flex max-w-full items-center gap-1.5 rounded-[4px] border border-[#dfe6ea] bg-[#f8fafb] px-2 py-1 text-left text-[11px] leading-[1.3] text-[#5c6a73] transition hover:border-[#f0b46f] hover:bg-[#fffdf9] hover:text-[#202d3d] cursor-pointer"
+          className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-[#e7e5e0] bg-white px-2.5 py-1 text-left text-[11.5px] leading-[1.35] text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#faf9f6] hover:text-[#1c1917]"
         >
-          <b className="truncate font-semibold">
-            {p.code} · {p.title}
-          </b>
+          <span className="shrink-0 font-mono text-[11px] font-medium text-[#78716c]">
+            {p.code}
+          </span>
+          <span className="truncate font-medium text-[#292524]">
+            {p.title}
+          </span>
           {!hideStatus && (
             <ReviewStatusBadge
               status={p.status}
@@ -110,7 +113,7 @@ export function HomeRequirementDeliverables({
         </button>
       ))}
       {flows.length === 0 && standalonePages.length === 0 && (
-        <span className="py-1 text-[11px] text-[#94a3b8]">
+        <span className="py-1 text-[11.5px] text-[#a8a29e]">
           暂无关联原型页面
         </span>
       )}

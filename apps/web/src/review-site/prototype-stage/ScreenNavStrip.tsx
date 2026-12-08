@@ -18,10 +18,10 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
         <nav
           ref={navRootRef}
           aria-label="页面子视图导航"
-          className="relative flex h-[28px] max-w-[min(460px,100%)] min-w-0 shrink items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-[#f8fafb] px-1.5 py-0.5"
+          className="relative flex h-[28px] max-w-[min(460px,100%)] min-w-0 shrink items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-1.5 py-0.5"
         >
-          <span className="shrink-0 pl-1 text-xs font-semibold text-[#7b8790]">
-            子视图：
+          <span className="shrink-0 pl-1 text-[11px] font-medium text-[#78716c]">
+            子视图
           </span>
           <button
             type="button"
@@ -31,7 +31,7 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
               const prev = navItems[activeNavIdx - 1];
               if (prev) handleSelectNavItem(prev);
             }}
-            className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded border border-transparent text-[#34444e] transition hover:border-[#d5dde3] hover:bg-[#f3f6f8] disabled:opacity-30"
+            className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded border border-transparent text-[#57534e] transition hover:bg-[#f5f4f0] hover:text-[#1c1917] disabled:opacity-30 cursor-pointer"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
@@ -49,10 +49,10 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
                   data-active={active ? 'true' : undefined}
                   onClick={() => handleSelectNavItem(item)}
                   title={`${item.code} · ${item.label}`}
-                  className={`max-w-[160px] shrink-0 truncate rounded px-2 py-0.5 text-xs transition ${
+                  className={`max-w-[160px] shrink-0 truncate rounded px-2 py-0.5 text-xs transition cursor-pointer ${
                     active
-                      ? 'bg-[#fff3e4] font-semibold text-[#b95400]'
-                      : 'font-medium text-[#67757e] hover:bg-[#f3f6f8] hover:text-[#202d3d]'
+                      ? 'bg-[#efede8] font-semibold text-[#1c1917]'
+                      : 'font-medium text-[#57534e] hover:bg-[#f5f4f0] hover:text-[#1c1917]'
                   }`}
                 >
                   {item.label}
@@ -69,12 +69,12 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
               const next = navItems[activeNavIdx + 1];
               if (next) handleSelectNavItem(next);
             }}
-            className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded border border-transparent text-[#34444e] transition hover:border-[#d5dde3] hover:bg-[#f3f6f8] disabled:opacity-30"
+            className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded border border-transparent text-[#57534e] transition hover:bg-[#f5f4f0] hover:text-[#1c1917] disabled:opacity-30 cursor-pointer"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
 
-          <span className="shrink-0 px-1 font-mono text-[11px] font-medium tabular-nums text-[#7b8790]">
+          <span className="shrink-0 px-1 font-mono text-[11px] font-medium tabular-nums text-[#78716c]">
             {activeNavIdx + 1}/{navItems.length}
           </span>
 
@@ -83,7 +83,7 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
               type="button"
               aria-expanded={allMenuOpen}
               onClick={() => setAllMenuOpen(v => !v)}
-              className="h-[22px] shrink-0 rounded border border-transparent px-1.5 text-xs font-semibold text-[#34444e] transition hover:border-[#d5dde3] hover:bg-[#f3f6f8]"
+              className="h-[22px] shrink-0 rounded border border-transparent px-1.5 text-xs font-medium text-[#57534e] transition hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
             >
               全部 ▾
             </button>
@@ -92,7 +92,7 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
           {allMenuOpen && (
             <div
               aria-label="全部子视图"
-              className="ui-pop origin-top-right absolute right-0 top-[calc(100%+4px)] z-50 flex max-h-[300px] min-w-[260px] max-w-[360px] flex-col overflow-y-auto rounded-md border border-[#d5dde3] bg-white p-1 shadow-[0_8px_24px_rgba(36,48,67,0.14)]"
+              className="ui-pop origin-top-right absolute right-0 top-[calc(100%+4px)] z-50 flex max-h-[300px] min-w-[260px] max-w-[360px] flex-col overflow-y-auto rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)]"
             >
               {navItems.map((item, idx) => {
                 const active = idx === activeNavIdx;
@@ -101,14 +101,14 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
                     key={`menu-${item.key}`}
                     type="button"
                     onClick={() => handleSelectNavItem(item)}
-                    className={`flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition ${
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
                       active
-                        ? 'bg-[#fff5e8] font-semibold text-[#b95400]'
-                        : 'font-medium text-[#34444e] hover:bg-[#f3f6f8]'
+                        ? 'bg-[#efede8] font-semibold text-[#1c1917]'
+                        : 'font-medium text-[#44403c] hover:bg-[#f5f4f0]'
                     }`}
                   >
                     <span className="truncate">{item.label}</span>
-                    <span className="shrink-0 rounded bg-[#f3f6f8] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#576476]">
+                    <span className="shrink-0 rounded bg-[#f5f4f0] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#57534e]">
                       {item.code}
                     </span>
                   </button>

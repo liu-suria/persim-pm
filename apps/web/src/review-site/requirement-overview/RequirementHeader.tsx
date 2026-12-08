@@ -12,6 +12,9 @@ import { formatTimestamp } from '../../lib/format';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
 
+const SECONDARY_BTN_CLS =
+  'inline-flex h-8 items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-2.5 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]';
+
 export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
   const tabsRef = useRef<HTMLElement>(null);
   const {
@@ -67,7 +70,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
     <>
       <header
         onContextMenu={openReqMenu}
-        className="border border-[#dfe5ea] bg-white px-6 pt-5 pb-0 shadow-[0_2px_10px_rgba(31,43,52,0.03)]"
+        className="rounded-xl border border-[#e7e5e0] bg-white px-6 pt-5 pb-0 shadow-[0_1px_2px_rgba(28,25,23,0.03)]"
       >
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1">
@@ -77,13 +80,13 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                 type="button"
                 onClick={() => void handleCopyCode()}
                 title="点击复制需求编号"
-                className="inline-flex items-center gap-1.5 rounded bg-[#fff4e8] px-2.5 py-0.5 font-mono text-xs font-extrabold tracking-wide text-[#b95400] ring-1 ring-inset ring-[#f3cfa8] transition hover:bg-[#ffead3]"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-[#faf9f6] px-2 py-0.5 font-mono text-[11.5px] font-semibold tracking-wide text-[#1c1917] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0]"
               >
                 <span>{requirement.code}</span>
                 {copiedCode ? (
                   <Check className="ui-check h-3 w-3 text-emerald-600" />
                 ) : (
-                  <Copy className="h-3 w-3 opacity-70" />
+                  <Copy className="h-3 w-3 text-[#a8a29e]" />
                 )}
               </button>
 
@@ -99,8 +102,8 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
               {!isGuest && <PriorityBadge priority={requirement.priority} />}
 
               {isQuickSpec && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-gradient-to-r from-review-50 to-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-800">
-                  <Sparkles className="h-3 w-3 text-review-600" />
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#e2dfd8] bg-[#faf9f6] px-2 py-0.5 text-[11px] font-medium text-[#57534e]">
+                  <Sparkles className="h-3 w-3 text-emerald-600" />
                   <span>轻量变更单 · 页面旁注交付</span>
                 </span>
               )}
@@ -111,49 +114,49 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                     key={v.id}
                     type="button"
                     onClick={() => onSelect({ type: 'version', versionId: v.id })}
-                    className="inline-flex items-center gap-1 rounded bg-[#eef2f6] px-2 py-0.5 font-mono text-[11px] font-bold text-[#334155] transition hover:bg-[#e2e8f0]"
+                    className="inline-flex items-center gap-1 rounded-md bg-[#f5f4f0] px-2 py-0.5 font-mono text-[11px] font-medium text-[#57534e] transition hover:bg-[#ebe8e2] hover:text-[#1c1917]"
                     title={`所属上线版本：${v.code} · ${v.title}`}
                   >
-                    <GitBranch className="h-3 w-3 text-review-700" />
+                    <GitBranch className="h-3 w-3 text-[#78716c]" />
                     {v.code}
                   </button>
                 ))}
 
               {!isGuest && requirement.confirmedVersion > 0 && (
-                <span className="rounded bg-[#26313b] px-2 py-0.5 font-mono text-[11px] font-bold text-[#ffda45]">
+                <span className="rounded-md bg-[#f0eeea] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#57534e]">
                   v{requirement.confirmedVersion}
                 </span>
               )}
             </div>
 
             {/* Row 2: Requirement Title */}
-            <h1 className="mt-2 text-xl font-bold leading-snug tracking-tight text-[#1e293b] sm:text-2xl">
+            <h1 className="mt-2.5 text-xl font-semibold leading-snug tracking-tight text-[#1c1917] sm:text-[22px]">
               {requirement.title}
             </h1>
 
-            {/* Row 3: Inline Metrics Strip (1.9 .req-metrics style) */}
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs text-[#64748b]">
-              <span className="inline-flex items-center gap-1.5">
-                <b className="font-bold text-[#1e293b]">{reqPages.length}</b>
+            {/* Row 3: Inline Metrics Strip */}
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#78716c]">
+              <span className="inline-flex items-center gap-1">
+                <b className="font-semibold text-[#1c1917]">{reqPages.length}</b>
                 <span>个页面包（共 {totalSubViewsCount} 个子视图/子屏）</span>
               </span>
-              <span className="text-[#cbd5e1]">·</span>
-              <span className="inline-flex items-center gap-1.5">
-                <b className="font-bold text-[#1e293b]">{pagesByEndpoint.length}</b>
+              <span className="text-[#d6d3cd]" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <b className="font-semibold text-[#1c1917]">{pagesByEndpoint.length}</b>
                 <span>
                   个产品端（{pagesByEndpoint.map(g => g.endpointName).join(' / ') || '未分组'}）
                 </span>
               </span>
               {!isGuest && (
                 <>
-                  <span className="text-[#cbd5e1]">·</span>
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="text-[#d6d3cd]" aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1">
                     <span>产品版本：</span>
-                    <b className="font-mono font-bold text-[#1e293b]">
+                    <b className="font-mono font-semibold text-[#1c1917]">
                       {boundVersions.map(v => v.code).join(' / ') || '未排期'}
                     </b>
                   </span>
-                  <span className="text-[#cbd5e1]">·</span>
+                  <span className="text-[#d6d3cd]" aria-hidden="true">·</span>
                   <span>
                     最近更新：{formatTimestamp(requirement.updatedAt || requirement.confirmedAt)}
                   </span>
@@ -162,14 +165,14 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
             </div>
           </div>
 
-          {/* Right: Document & Review Action Box (1.9 .req-docs + DevPromptButton style) */}
+          {/* Right: Primary CTA + Unified Neutral Secondary Actions */}
           <div className="flex shrink-0 flex-col items-start gap-2 lg:items-end">
             <div className="flex flex-wrap items-center gap-2">
               {reqPages[0] && (
                 <button
                   type="button"
                   onClick={() => onSelect({ type: 'page', id: reqPages[0].id })}
-                  className="inline-flex items-center gap-1.5 border border-[var(--review-brand)] bg-review-50 px-3.5 py-2 text-xs font-bold text-review-700 transition hover:bg-review-100"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#1c1917] bg-[#1c1917] px-3 text-xs font-semibold text-white transition hover:bg-[#292524]"
                 >
                   <FileCode2 className="h-3.5 w-3.5" />
                   <span>直接浏览原型 ({reqPages.length})</span>
@@ -178,13 +181,13 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
               )}
 
               {!isGuest && canViewPrd && (
-                <div className="inline-flex items-stretch border border-[#e1cbb7] bg-white">
+                <div className="inline-flex h-8 items-stretch overflow-hidden rounded-md border border-[#e2dfd8] bg-white">
                   <button
                     type="button"
                     onClick={() => onChangeTab(activeTab === 'prd' ? 'overview' : 'prd')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#a64b00] transition hover:bg-[#fff8f0]"
+                    className="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-[#44403c] transition hover:bg-[#f5f4f0] hover:text-[#1c1917]"
                   >
-                    <FileText className="h-3.5 w-3.5" />
+                    <FileText className="h-3.5 w-3.5 text-[#78716c]" />
                     <span>
                       {activeTab === 'prd'
                         ? '返回需求概览'
@@ -198,9 +201,9 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                       type="button"
                       onClick={() => onDownloadPrd(requirement)}
                       title={isQuickSpec ? '下载变更单 Markdown 原件' : '下载 PRD Markdown 原件'}
-                      className="inline-flex items-center gap-1 border-l border-[#e1cbb7] px-2.5 py-2 text-xs font-medium text-[#75818d] transition hover:bg-[#fff8f0] hover:text-[#a64b00]"
+                      className="inline-flex items-center gap-1 border-l border-[#e2dfd8] px-2.5 text-xs font-medium text-[#57534e] transition hover:bg-[#f5f4f0] hover:text-[#1c1917]"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5 text-[#78716c]" />
                       <span>下载</span>
                     </button>
                   )}
@@ -212,12 +215,12 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                   type="button"
                   onClick={() => void handleCopyReqLink()}
                   title="复制本需求直达链接（他人点开自动定位并展开本需求）"
-                  className="inline-flex items-center gap-1.5 border border-[#cbd3da] bg-white px-3 py-2 text-xs font-semibold text-[#283743] transition hover:border-[var(--review-brand)] hover:text-[#b95400]"
+                  className={SECONDARY_BTN_CLS}
                 >
                   {copiedLink ? (
                     <Check className="ui-check h-3.5 w-3.5 text-emerald-600" />
                   ) : (
-                    <Link2 className="h-3.5 w-3.5" />
+                    <Link2 className="h-3.5 w-3.5 text-[#78716c]" />
                   )}
                   <span>{copiedLink ? '已复制链接' : '分享链接'}</span>
                 </button>
@@ -227,15 +230,15 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                 <button
                   type="button"
                   onClick={onOpenAnnotations}
-                  className="inline-flex items-center gap-1.5 border border-[#cbd3da] bg-white px-3 py-2 text-xs font-semibold text-[#283743] transition hover:border-[var(--review-brand)] hover:text-[#b95400]"
+                  className={SECONDARY_BTN_CLS}
                 >
-                  <MessageSquareText className="h-3.5 w-3.5" />
+                  <MessageSquareText className="h-3.5 w-3.5 text-[#78716c]" />
                   <span>评论</span>
                 </button>
               )}
             </div>
 
-            {/* 1.9-style DevPromptButton: 复制开发/测试提示词 + 撤销我的令牌 */}
+            {/* DevPrompt Controls: tucked cleanly on secondary row */}
             {!isGuest && canUseDevPrompt && (!devStatus || (devStatus.enabled && devStatus.canPrompt)) && (
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-left lg:justify-end lg:text-right">
                 {(() => {
@@ -260,9 +263,9 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                         onClick={() => void handleCopyDevPrompt()}
                         disabled={devBusy || Boolean(unpublishedReason)}
                         title={unpublishedReason || trackHint}
-                        className="inline-flex items-center gap-1.5 border border-[#e1cbb7] bg-white px-3.5 py-1.5 text-xs font-bold text-[#a64b00] transition hover:border-[var(--review-brand)] hover:bg-[#fff8f0] disabled:cursor-not-allowed disabled:opacity-55"
+                        className={`${SECONDARY_BTN_CLS} disabled:cursor-not-allowed disabled:opacity-50`}
                       >
-                        <Terminal className="h-3.5 w-3.5 text-review-700" />
+                        <Terminal className="h-3.5 w-3.5 text-[#78716c]" />
                         <span>
                           {devBusy
                             ? '生成中…'
@@ -278,7 +281,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                           onClick={() => void handleRevokeMyDevToken()}
                           disabled={devBusy}
                           title="撤销你在本项目下已生成的全部个人开发令牌"
-                          className="inline-flex items-center gap-1 border-0 bg-transparent px-1 py-1 text-xs text-[#788792] underline transition hover:text-rose-700 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded px-1 py-1 text-[11.5px] text-[#78716c] transition hover:text-rose-700 hover:underline disabled:opacity-50"
                         >
                           <KeyRound className="h-3 w-3" />
                           <span>
@@ -291,28 +294,33 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                       )}
 
                       {unpublishedReason && (
-                        <small className="basis-full text-[11.5px] leading-relaxed text-[#617181]">
+                        <small className="basis-full text-[11px] leading-relaxed text-[#78716c]">
                           {unpublishedReason}
                         </small>
                       )}
                       {!unpublishedReason && !devNote && (
-                        <small className="basis-full text-[11.5px] leading-relaxed text-[#617181]">
+                        <small className="basis-full text-[11px] leading-relaxed text-[#a8a29e]">
                           {trackHint}
                         </small>
                       )}
                       {devNote && (
                         <small
                           role="status"
-                          className="basis-full text-[11.5px] font-medium leading-relaxed text-[#a64b00]"
+                          className="basis-full text-[11.5px] font-medium leading-relaxed text-[#44403c]"
                         >
                           {devNote}
                         </small>
                       )}
                       {issuedToken && (
-                        <label className="basis-full text-xs text-stone-600">
+                        <label className="basis-full text-xs text-[#57534e]">
                           本次需求令牌 · 请保存到客户端凭据设置
-                          <input readOnly type="password" value={issuedToken} onFocus={e => e.currentTarget.select()}
-                            className="ml-2 rounded border px-2 py-1 font-mono" />
+                          <input
+                            readOnly
+                            type="password"
+                            value={issuedToken}
+                            onFocus={e => e.currentTarget.select()}
+                            className="ml-2 rounded-md border border-[#e2dfd8] bg-[#faf9f6] px-2 py-1 font-mono text-xs text-[#1c1917]"
+                          />
                         </label>
                       )}
                       {devFallbackPrompt && (
@@ -322,7 +330,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                           onFocus={e => e.currentTarget.select()}
                           rows={5}
                           aria-label="开发提示词"
-                          className="mt-1 w-full max-w-[360px] basis-full border border-[#e0e5e9] bg-[#fafbfc] p-2 font-mono text-xs leading-relaxed text-[#283743]"
+                          className="mt-1 w-full max-w-[360px] basis-full rounded-md border border-[#e2dfd8] bg-[#faf9f6] p-2 font-mono text-xs leading-relaxed text-[#1c1917]"
                         />
                       )}
                     </>
@@ -333,17 +341,17 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
           </div>
         </div>
 
-        {/* Navigation Tabs (1.9 .req-tabs style) */}
+        {/* Navigation Tabs */}
         {!isGuest && (
           <nav
             ref={tabsRef}
-            className="relative mt-4 flex items-center gap-6 overflow-x-auto border-t border-[#edf1f5]"
+            className="relative mt-4 flex items-center gap-6 overflow-x-auto border-t border-[#efede8]"
             aria-label="需求内容视图"
           >
-            <span aria-hidden className="ui-tab-indicator bg-[var(--review-brand)]" style={{ ...tabIndicator, height: 3 }} />
+            <span aria-hidden className="ui-tab-indicator bg-[#1c1917]" style={{ ...tabIndicator, height: 2 }} />
             {(
               [
-                { id: 'overview', label: '需求概览（业务与页面）' },
+                { id: 'overview', label: '需求概览' },
                 { id: 'pages', label: '关联页面矩阵', count: reqPages.length },
                 ...(canViewPrd
                   ? [
@@ -365,15 +373,21 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                   aria-current={active ? 'page' : undefined}
                   className={`relative shrink-0 py-3 text-[13.5px] transition ${
                     active
-                      ? 'font-bold text-[#b95400]'
-                      : 'font-medium text-[#617181] hover:text-[#283743]'
+                      ? 'font-semibold text-[#1c1917]'
+                      : 'font-medium text-[#78716c] hover:text-[#1c1917]'
                   }`}
                 >
                   <span>{tab.label}</span>
                   {/* v2.13.4: this one opens the full PRD reader in a new tab — say so. */}
-                  {tab.id === 'prd' && <ExternalLink className="ml-1 inline h-3 w-3 align-[-1px] opacity-60" aria-label="在新标签页打开" />}
+                  {tab.id === 'prd' && <ExternalLink className="ml-1 inline h-3 w-3 align-[-1px] opacity-55" aria-label="在新标签页打开" />}
                   {typeof tab.count === 'number' && (
-                    <small className="ml-1.5 rounded bg-[#f1f5f9] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#475569]">
+                    <small
+                      className={`ml-1.5 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium ${
+                        active
+                          ? 'bg-[#efede8] text-[#1c1917]'
+                          : 'bg-[#f5f4f0] text-[#78716c]'
+                      }`}
+                    >
                       {tab.count}
                     </small>
                   )}

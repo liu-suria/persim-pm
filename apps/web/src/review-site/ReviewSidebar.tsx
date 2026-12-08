@@ -627,10 +627,10 @@ export function ReviewSidebar({
                           key={v.id}
                           className={`overflow-hidden rounded-[9px] border transition-[border-color,box-shadow,background-color] ${
                             isExpanded
-                              ? 'border-[#d97706] bg-white shadow-[0_3px_10px_rgba(180,83,9,0.10)]'
+                              ? 'border-[#94a3b8]/70 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.07)]'
                               : active
-                                ? 'border-[#d97706]/70 bg-[#fffbeb] shadow-2xs'
-                                : 'border-[#e5e2dc] bg-white hover:border-[#d6cfc4] hover:shadow-[0_2px_6px_rgba(28,25,23,0.05)]'
+                                ? 'border-[#64748b] bg-[#f8fafc]'
+                                : 'border-[#e2e8f0] bg-white hover:border-[#cbd5e1]'
                           }`}
                         >
                           <button
@@ -649,42 +649,42 @@ export function ReviewSidebar({
                             onContextMenu={e => openStatus(e, 'version', v)}
                             title={
                               canChangeStatus
-                                ? `${v.code} ${v.title}（点击展开或收起需求，可修改版本状态）`
-                                : `${v.code} ${v.title}（点击展开/收起需求）`
+                                ? `${v.code} ${v.title}（可修改版本状态）`
+                                : `${v.code} ${v.title}`
                             }
                             className={`flex w-full flex-col gap-1 px-2.5 py-2 text-left transition cursor-pointer ${
                               isExpanded
-                                ? 'border-b border-[#fde68a] bg-[#fffbeb] text-[#1c1917]'
+                                ? 'border-b border-[#e2e8f0] bg-[#f1f5f9] text-[#0f172a]'
                                 : active
-                                  ? 'bg-[#fffbeb] text-[#1c1917]'
-                                  : 'bg-transparent text-[#1c1917]'
+                                  ? 'bg-[#f1f5f9] text-[#0f172a]'
+                                  : 'bg-transparent text-[#0f172a] hover:bg-[#f8fafc]'
                             }`}
                           >
                             <div className="flex w-full items-center justify-between gap-2">
                               <span className="flex min-w-0 items-center gap-1.5">
                                 <ChevronRight
                                   data-open={isExpanded}
-                                  className={`ui-chevron h-3.5 w-3.5 shrink-0 ${isExpanded ? 'text-[#b45309]' : 'text-[#78716c]'}`}
+                                  className={`ui-chevron h-3.5 w-3.5 shrink-0 ${isExpanded ? 'text-[#334155]' : 'text-[#64748b]'}`}
                                 />
                                 <span
                                   className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                                     isExpanded
-                                      ? 'bg-[#b45309] text-white'
-                                      : 'border border-[#e7e5e4] bg-[#f5f5f4] text-[#57534e]'
+                                      ? 'bg-[#1e293b] text-white'
+                                      : 'border border-[#cbd5e1] bg-white text-[#334155]'
                                   }`}
                                 >
                                   版本
                                 </span>
-                                <span className="font-mono text-[13.5px] font-extrabold tracking-tight text-[#1c1917]">
+                                <span className="font-mono text-[13px] font-bold tracking-tight text-[#0f172a]">
                                   {v.code}
                                 </span>
                               </span>
                             </div>
-                            <div className="whitespace-normal break-words pl-5 text-[12px] font-semibold leading-snug text-[#44403c]">
+                            <div className="whitespace-normal break-words pl-5 text-[12px] font-semibold leading-snug text-[#334155]">
                               {v.title}
                             </div>
-                            <div className="flex items-center justify-between pl-5 text-[10px] text-[#78716c]">
-                              <span>{reqs.length} 个需求 · {isExpanded ? '点击收起' : '点击展开'}</span>
+                            <div className="flex items-center justify-between pl-5 text-[10px] text-[#64748b]">
+                              <span>{reqs.length} 个需求</span>
                               {v.plannedDate && <span>计划 {v.plannedDate}</span>}
                             </div>
                             {!hideStatus && progress.total > 0 && (
@@ -694,21 +694,21 @@ export function ReviewSidebar({
                                 title={`已完成 ${progress.done} / 开发中 ${progress.inProgress} / 可开发 ${progress.ready} / 共 ${progress.total} 项需求`}
                               >
                                 <div className="flex items-center justify-between gap-2 text-[10px] leading-none">
-                                  <span className="font-mono font-semibold text-emerald-700">
+                                  <span className="font-mono font-medium text-[#2f7d57]">
                                     已完成 {progress.done}/{progress.total} · {progress.donePct}%
                                   </span>
                                   {progress.inProgress > 0 && (
-                                    <span className="shrink-0 font-mono font-semibold text-blue-600">
+                                    <span className="shrink-0 font-mono font-medium text-[#3b6ea5]">
                                       开发中 {progress.inProgress}
                                     </span>
                                   )}
                                 </div>
-                                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#e7e5e4]">
+                                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#e2e8f0]">
                                   {doneWidthPct > 0 && (
-                                    <div style={{ width: `${doneWidthPct}%` }} className="h-full bg-emerald-500 ui-meter" />
+                                    <div style={{ width: `${doneWidthPct}%` }} className="h-full bg-[#4d9a72] ui-meter" />
                                   )}
                                   {inProgressWidthPct > 0 && (
-                                    <div style={{ width: `${inProgressWidthPct}%` }} className="h-full bg-blue-500 ui-meter" />
+                                    <div style={{ width: `${inProgressWidthPct}%` }} className="h-full bg-[#6b93c2] ui-meter" />
                                   )}
                                 </div>
                               </div>

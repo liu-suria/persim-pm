@@ -240,9 +240,9 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
               type="button"
               onClick={() => setMobileDisplay('storyboard')}
               title="返回流程画板（快捷键 Esc）"
-              className="inline-flex h-[28px] shrink-0 items-center gap-1 rounded-[4px] border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 cursor-pointer"
+              className="inline-flex h-[28px] shrink-0 items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2.5 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
             >
-              <ArrowLeft className="h-3 w-3" />
+              <ArrowLeft className="h-3 w-3 text-[#78716c]" />
               <span>返回流程画板 ({activeRequirementFlow.projectFlowCode || activeRequirementFlow.title})</span>
             </button>
             {flowLinearScreens.length > 1 && activeFlowScreenIdx >= 0 && (
@@ -252,14 +252,14 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
                     type="button"
                     onClick={() => openSingleScreen(prevFlowScreen.pageId)}
                     title={`前一屏：${prevFlowScreen.code} ${prevFlowScreen.title}（快捷键 ←）`}
-                    className="inline-flex h-[28px] max-w-[200px] items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-white px-2 text-[11px] font-medium text-[#34444e] transition hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+                    className="inline-flex h-[28px] max-w-[200px] items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2 text-[11px] font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
                   >
-                    <ChevronLeft className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                    <span className="shrink-0 text-slate-400">前一屏：</span>
-                    <span className="truncate font-semibold text-slate-800">{prevFlowScreen.title}</span>
+                    <ChevronLeft className="h-3.5 w-3.5 shrink-0 text-[#a8a29e]" />
+                    <span className="shrink-0 text-[#a8a29e]">前一屏：</span>
+                    <span className="truncate font-semibold text-[#1c1917]">{prevFlowScreen.title}</span>
                   </button>
                 )}
-                <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-slate-500">
+                <span className="shrink-0 rounded-full bg-[#efede8] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#57534e]">
                   {activeFlowScreenIdx + 1} / {flowLinearScreens.length}
                 </span>
                 {nextFlowScreen && (
@@ -267,11 +267,11 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
                     type="button"
                     onClick={() => openSingleScreen(nextFlowScreen.pageId)}
                     title={`后一屏：${nextFlowScreen.code} ${nextFlowScreen.title}（快捷键 →）`}
-                    className="inline-flex h-[28px] max-w-[200px] items-center gap-1 rounded-[4px] border border-[#d5dde3] bg-white px-2 text-[11px] font-medium text-[#34444e] transition hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+                    className="inline-flex h-[28px] max-w-[200px] items-center gap-1 rounded-md border border-[#e2dfd8] bg-white px-2 text-[11px] font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
                   >
-                    <span className="shrink-0 text-slate-400">后一屏：</span>
-                    <span className="truncate font-semibold text-slate-800">{nextFlowScreen.title}</span>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <span className="shrink-0 text-[#a8a29e]">后一屏：</span>
+                    <span className="truncate font-semibold text-[#1c1917]">{nextFlowScreen.title}</span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#a8a29e]" />
                   </button>
                 )}
               </div>
@@ -426,7 +426,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
 
       {/* 双行自适应子栏：一行放不下时自动切换，左导航（上游 + 步骤快跳）、右筛选（全部/新增/改版/复用） */}
       {useTwoRowFlowBar && activeRequirementFlow && (
-        <div className="flex min-h-[34px] items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/75 px-3.5 py-1">
+        <div className="flex min-h-[34px] items-center justify-between gap-3 border-t border-[#ece9e2] bg-[#f5f4f0]/80 px-3.5 py-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {flowGraphLinks.upstreamLinks.length > 0 && (
               <FlowUpstreamChips
@@ -435,7 +435,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
               />
             )}
             {flowGraphLinks.upstreamLinks.length > 0 && flowStepNavItems.length >= 4 && (
-              <div className="h-3.5 w-[1px] shrink-0 bg-slate-200" />
+              <div className="h-3.5 w-[1px] shrink-0 bg-[#e2dfd8]" />
             )}
             {flowStepNavItems.length >= 4 && (
               <FlowStepQuickJump
@@ -450,7 +450,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
       )}
       {/* 管理后台 / 多子视图自适应第二行：第一行放不下时自动展开完整子视图条，避免挤压标题 */}
       {useTwoRowSubViewsBar && (
-        <div className="flex min-h-[34px] items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/75 px-3.5 py-1">
+        <div className="flex min-h-[34px] items-center justify-between gap-2 border-t border-[#ece9e2] bg-[#f5f4f0]/80 px-3.5 py-1">
           <ScreenNavStrip m={m} />
         </div>
       )}

@@ -57,8 +57,8 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
                 <div
                   className={
                     isMultiPhoneFlow
-                      ? 'relative h-[calc(100vh-146px)] min-h-[760px] w-full overflow-hidden rounded-2xl border border-[#dfe5e9] bg-white shadow-xs'
-                      : 'relative h-[866px] w-[420px] max-w-full overflow-hidden rounded-2xl border border-[#dfe5e9] bg-white shadow-xs'
+                      ? 'relative h-[calc(100vh-146px)] min-h-[760px] w-full overflow-hidden rounded-2xl border border-[#e7e5e0] bg-white shadow-xs'
+                      : 'relative h-[866px] w-[420px] max-w-full overflow-hidden rounded-2xl border border-[#e7e5e0] bg-white shadow-xs'
                   }
                 >
                   <FrameContent m={m} />
@@ -73,7 +73,7 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
                   style={{ width: outerW, height: outerH }}
                 >
                   <div
-                    className="box-border overflow-hidden rounded-2xl border border-[#dfe5e9] bg-white shadow-[0_12px_28px_rgba(32,36,44,0.1)]"
+                    className="box-border overflow-hidden rounded-2xl border border-[#e7e5e0] bg-white shadow-[0_12px_28px_rgba(28,25,23,0.10)]"
                     style={{
                       width: rawOuterW,
                       height: rawOuterH,
