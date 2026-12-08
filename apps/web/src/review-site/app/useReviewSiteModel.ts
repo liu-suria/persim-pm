@@ -340,10 +340,12 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
       const targetEpId =
         filters.endpointId !== 'all' && visibleEps.some(ep => ep.id === filters.endpointId)
           ? filters.endpointId
-          : (visibleEps[0]?.id ?? 'all');
+          : isGuest
+            ? 'all'
+            : (visibleEps[0]?.id ?? 'all');
       return buildPageDirectory(scopedPages, scopedRequirements, visibleEps, { ...filters, endpointId: targetEpId });
     },
-    [scopedPages, scopedRequirements, reviewData?.endpoints, filters]
+    [scopedPages, scopedRequirements, reviewData?.endpoints, filters, isGuest]
   );
   const firstDirectoryPage = pageDirectory[0]?.items[0]?.latest;
   const milestones = reviewData?.milestones ?? [];
