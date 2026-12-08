@@ -14,6 +14,8 @@ export interface SnapshotRow {
   requirement_count: number | null;
   page_count: number | null;
   list_diff_json: string | null;
+  /** Unconfirmed items excluded when a candidate was activated; kept apart from the frozen diff. */
+  activation_excluded_json?: string | null;
   manifest_json: string;
   diff_summary_json: string;
   created_by: string;
@@ -472,13 +474,18 @@ export function diffManifests(
   };
 }
 
-export const snapshotListColumns = 'id, project_id, version_label, note, status, requirement_count, page_count, list_diff_json, created_by, created_at, activated_at';
+export const snapshotListColumns = 'id, project_id, version_label, note, status, requirement_count, page_count, list_diff_json, activation_excluded_json, created_by, created_at, activated_at';
 export type SnapshotListRow = Omit<SnapshotRow, 'manifest_json' | 'diff_summary_json'>;
 
 export function mapSnapshotListItem(row: SnapshotListRow, fullDiff?: Record<string, unknown>) {
   const requirementCount = row.requirement_count ?? 0;
   const pageCount = row.page_count ?? 0;
-  const {excludedUnconfirmed, ...listDiff} = parseJsonOr<Record<string, unknown>>(row.list_diff_json ?? '{}', {});
+  const {excludedUnconfirmed: frozenExcluded, ...listDiff} = parseJsonOr<Record<string, unknown>>(row.list_diff_json ?? '{}', {});
+  const activationExcluded = parseJsonOr<unknown>(row.activation_excluded_json ?? 'null', null);
+  const excludedUnconfirmed = Array.isArray(activationExcluded)
+    ? [...new Map([...(Array.isArray(frozenExcluded) ? frozenExcluded : []), ...activationExcluded]
+      .map(item => [(item as UnconfirmedReleaseItem).id, item as UnconfirmedReleaseItem])).values()]
+    : frozenExcluded;
   return {
     id: row.id,
     projectId: row.project_id,

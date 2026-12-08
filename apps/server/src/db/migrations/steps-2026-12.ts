@@ -453,6 +453,22 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
       }
     }
   },
+  {
+    // Activating a candidate used to json_set the frozen diff columns. What activation adds now has
+    // its own column, and a trigger refuses any change to a snapshot's frozen diff.
+    version: '202612_v1_3_5_snapshot_activation_exclusions',
+    apply(db) {
+      if (!getTableSql(db, 'review_snapshots')) return;
+      if (!hasColumn(db, 'review_snapshots', 'activation_excluded_json')) {
+        db.exec('ALTER TABLE review_snapshots ADD COLUMN activation_excluded_json TEXT');
+      }
+      db.exec(`CREATE TRIGGER IF NOT EXISTS review_snapshot_frozen_diff
+        BEFORE UPDATE OF diff_summary_json, list_diff_json ON review_snapshots
+        WHEN NEW.diff_summary_json IS NOT OLD.diff_summary_json
+          OR (OLD.list_diff_json IS NOT NULL AND NEW.list_diff_json IS NOT NULL AND NEW.list_diff_json IS NOT OLD.list_diff_json)
+        BEGIN SELECT RAISE(ABORT, 'review snapshot diff is frozen'); END`);
+    }
+  },
 ];
 
 /** [table, column] pairs given a single-column index by 202612_v1_3_4_audit_indexes. */

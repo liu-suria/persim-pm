@@ -686,14 +686,9 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
         const ts = nowIso();
         const manifest = parseJsonOr<Partial<SnapshotManifest> & { catalog?: unknown; confirmedOnly?: boolean }>(existing.manifest_json, {});
         if (existing.status === 'candidate' && checked.unconfirmed.length) {
-          const frozen = parseJsonOr<{ excludedUnconfirmed?: typeof checked.unconfirmed }>(existing.list_diff_json ?? '{}', {});
-          const excluded = [...new Map([...(frozen.excludedUnconfirmed ?? []), ...checked.unconfirmed].map(item => [item.id, item])).values()];
-          app.db.prepare(
-            `UPDATE review_snapshots
-             SET list_diff_json=json_set(COALESCE(list_diff_json,'{}'),'$.excludedUnconfirmed',json(?)),
-                 diff_summary_json=json_set(diff_summary_json,'$.excludedUnconfirmed',json(?))
-             WHERE id=?`
-          ).run(JSON.stringify(excluded), JSON.stringify(excluded), existing.id);
+          // The frozen diff stays as frozen; what this activation excluded is recorded beside it.
+          app.db.prepare('UPDATE review_snapshots SET activation_excluded_json = ? WHERE id = ?')
+            .run(JSON.stringify(checked.unconfirmed), existing.id);
         }
 
         app.db

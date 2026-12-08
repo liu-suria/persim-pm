@@ -78,5 +78,6 @@
   "202612_v1_2_33_compact_dropped_guest_tokens": "18bedbfd608227e0",
   "202612_v1_2_37_project_flow_status": "994411fc2587a236",
   "202612_v1_3_0_atomic_prototype_v2": "9c101f548d136f87",
-  "202612_v1_3_4_audit_indexes": "6bde919585df38f7"
+  "202612_v1_3_4_audit_indexes": "6bde919585df38f7",
+  "202612_v1_3_5_snapshot_activation_exclusions": "af616a5906d7d2a8"
 }
