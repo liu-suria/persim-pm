@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { Activity, ArrowLeft, BadgeCheck, Bell, BellRing, BookOpen, Bot, ChevronDown, Eye, History, KeyRound, Layers, LogOut, Menu, MessageSquareCode, MessageSquareText, RefreshCw, BookMarked, Search, X } from 'lucide-react';
+import { Activity, ArrowLeft, Bell, BellRing, BookOpen, Bot, ChevronDown, Eye, History, KeyRound, Layers, LogOut, Menu, MessageSquareCode, MessageSquareText, RefreshCw, BookMarked, Search, X } from 'lucide-react';
 
 import type { ViewMode } from '../types';
 import { useSlidingIndicator } from '../../components/ui/motion';
@@ -9,10 +9,6 @@ import type { ReviewSiteModel } from './useReviewSiteModel';
 import { formatTimestamp } from '../../lib/format';
 import { useDismiss } from '../../hooks/useDismiss';
 import { memberRoleLabel } from '../../lib/labels';
-
-const ReviewLogsModal = lazy(() =>
-  import('../ReviewLogsModal').then((m) => ({ default: m.ReviewLogsModal }))
-);
 
 const VIEW_TABS: Array<{ id: ViewMode; label: string }> = [
   { id: 'home', label: '首页' },
@@ -87,11 +83,6 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
     apiDocs,
     updateRecords,
     statusHistory,
-    milestones,
-    scopedRequirements,
-    scopedPages,
-    versions,
-    handleSelectTarget,
     activeSnapshot,
     effectiveViewMode,
     canViewStatusLogs,
@@ -100,7 +91,6 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
     handleSwitchMode,
     handleLogout,
   } = m;
-  const [hoverPanel, setHoverPanel] = useState<'updates' | 'status' | 'specs' | null>(null);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const recordsRef = useRef<HTMLDivElement>(null);
   useDismiss(recordsRef, () => setRecordsOpen(false), recordsOpen);
@@ -178,9 +168,9 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
             {isInternalPreview ? (
               <span
                 title="当前为工作台实时预览（读取实时需求、原型与草稿，便于验收与打点）；评审站严格只展示已发布的正式版本"
-                className="hidden items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 lg:inline-flex"
+                className="hidden items-center gap-1.5 rounded-full border border-[#e7e5e0] bg-[#f5f4f0] px-2.5 py-0.5 text-[11px] font-medium text-[#57534e] lg:inline-flex"
               >
-                <Eye className="h-3 w-3 shrink-0" />
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
                 <span>实时预览</span>
               </span>
             ) : activeSnapshot ? (
@@ -198,10 +188,10 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                 ]
                   .filter(Boolean)
                   .join('\n')}
-                className="hidden items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 lg:inline-flex"
+                className="hidden items-center gap-1.5 rounded-full border border-[#e7e5e0] bg-[#f5f4f0] px-2.5 py-0.5 text-[11px] font-medium text-[#57534e] lg:inline-flex"
               >
-                <BadgeCheck className="h-3 w-3 shrink-0" />
-                <span className="max-w-[150px] truncate"><span className="hidden xl:inline">当前</span>正式版 {activeSnapshot.versionLabel}</span>
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                <span className="max-w-[150px] truncate">正式版 {activeSnapshot.versionLabel}</span>
               </span>
             ) : null}
 
@@ -248,112 +238,8 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
               )}
             </button>
 
-            {/* 2a. Update Logs with Hover Preview */}
-            <div
-              className="relative hidden 2xl:block"
-              onMouseEnter={() => hoverIntent(() => {
-                setToolsMenuOpen(false);
-                setAccountMenuOpen(false);
-                setHoverPanel('updates');
-              })}
-              onMouseLeave={() => leaveWithGrace(() => setHoverPanel(p => (p === 'updates' ? null : p)))}
-            >
-              <button
-                type="button"
-                aria-label="更新日志"
-                title="更新日志"
-                onClick={() => {
-                  setHoverPanel(null);
-                  setLogsModalTab('updates');
-                }}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition ${
-                  hoverPanel === 'updates'
-                    ? 'bg-[#f8f5f0] text-[#0f172a]'
-                    : 'text-[#334155] hover:bg-[#f8f5f0] hover:text-[#0f172a]'
-                }`}
-              >
-                <History className="h-4 w-4 text-[#64748b]" />
-                <span>更新日志</span>
-              </button>
-
-              {hoverPanel === 'updates' && (
-                <div className="ui-pop origin-top-right absolute right-0 top-full pt-1.5 z-50">
-                  <Suspense fallback={null}>
-                    <ReviewLogsModal
-                      variant="popover"
-                      open
-                      initialTab="updates"
-                      hideStatusTab={!canViewStatusLogs}
-                      isRestrictedScope={isGuest || Boolean(member?.scopeType && member.scopeType !== 'project')}
-                      onClose={() => setHoverPanel(null)}
-                      updateRecords={updateRecords}
-                      statusHistory={statusHistory}
-                      milestones={milestones}
-                      requirements={scopedRequirements}
-                      pages={scopedPages}
-                      versions={versions}
-                      onSelect={handleSelectTarget}
-                    />
-                  </Suspense>
-                </div>
-              )}
-            </div>
-
-            {/* 2b. Status Logs with Full Hover Popover */}
-            {canViewStatusLogs && (
-              <div
-                className="relative hidden 2xl:block"
-                onMouseEnter={() => hoverIntent(() => {
-                  setToolsMenuOpen(false);
-                  setAccountMenuOpen(false);
-                  setHoverPanel('status');
-                })}
-                onMouseLeave={() => leaveWithGrace(() => setHoverPanel(p => (p === 'status' ? null : p)))}
-              >
-                <button
-                  type="button"
-                aria-label="状态日志"
-                title="状态日志"
-                  onClick={() => {
-                    setHoverPanel(null);
-                    setLogsModalTab('status');
-                  }}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition ${
-                    hoverPanel === 'status'
-                      ? 'bg-[#f8f5f0] text-[#0f172a]'
-                      : 'text-[#334155] hover:bg-[#f8f5f0] hover:text-[#0f172a]'
-                  }`}
-                >
-                  <Activity className="h-4 w-4 text-[#64748b]" />
-                  <span>状态日志</span>
-                </button>
-
-                {hoverPanel === 'status' && (
-                  <div className="ui-pop origin-top-right absolute right-0 top-full pt-1.5 z-50">
-                    <Suspense fallback={null}>
-                      <ReviewLogsModal
-                        variant="popover"
-                        open
-                        initialTab="status"
-                        hideStatusTab={!canViewStatusLogs}
-                        isRestrictedScope={isGuest || Boolean(member?.scopeType && member.scopeType !== 'project')}
-                        onClose={() => setHoverPanel(null)}
-                        updateRecords={updateRecords}
-                        statusHistory={statusHistory}
-                        milestones={milestones}
-                        requirements={scopedRequirements}
-                        pages={scopedPages}
-                        versions={versions}
-                        onSelect={handleSelectTarget}
-                      />
-                    </Suspense>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* v2.14.4: below 2xl the logs and specs live in one labelled menu, for every role and width. */}
-            <div ref={recordsRef} className="relative 2xl:hidden">
+            {/* 2. Consolidated Records & Specs Menu (always folded at all viewport widths) */}
+            <div ref={recordsRef} className="relative">
               <button
                 type="button"
                 aria-expanded={hasRecordMenu ? recordsOpen : undefined}
@@ -365,13 +251,13 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                   if (!hasRecordMenu) setLogsModalTab('updates');
                   else setRecordsOpen((v) => !v);
                 }}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition ${
-                  recordsOpen ? 'bg-[#f8f5f0] text-[#0f172a]' : 'text-[#334155] hover:bg-[#f8f5f0] hover:text-[#0f172a]'
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition cursor-pointer ${
+                  recordsOpen ? 'bg-[#f5f4f0] text-[#1c1917]' : 'text-[#57534e] hover:bg-[#f5f4f0] hover:text-[#1c1917]'
                 }`}
               >
-                <History className="h-4 w-4 text-[#64748b]" />
-                <span className="hidden xl:inline">{recordsLabel}</span>
-                {hasRecordMenu && <ChevronDown className={`h-3.5 w-3.5 text-[#94a3b8] transition-transform ${recordsOpen ? 'rotate-180' : ''}`} />}
+                <History className="h-4 w-4 text-[#78716c]" />
+                <span className="hidden lg:inline">{recordsLabel}</span>
+                {hasRecordMenu && <ChevronDown className={`h-3.5 w-3.5 text-[#a8a29e] transition-transform ${recordsOpen ? 'rotate-180' : ''}`} />}
               </button>
               {hasRecordMenu && recordsOpen && (
                 <div className="ui-pop origin-top-right absolute right-0 top-full z-40 pt-1.5">
@@ -431,92 +317,22 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
             <button
               type="button"
               aria-label="快速跳转" onClick={() => setQuickJumpOpen(true)}
-              className="h-8 items-center gap-1.5 rounded-lg border border-[#e5dfd6] bg-canvas px-2.5 text-xs font-medium text-[#475569] transition hover:border-review-300 hover:bg-white hover:text-review-700 inline-flex cursor-pointer"
+              className="h-8 items-center gap-1.5 rounded-lg border border-[#e2dfd8] bg-[#faf9f6] px-2.5 text-xs font-medium text-[#57534e] transition hover:border-[#d6d3cd] hover:bg-white hover:text-[#1c1917] inline-flex cursor-pointer"
               title="按编号、旧编号或页面名快速跳转（Cmd+K / Ctrl+K）"
             >
-              <Search className="h-3.5 w-3.5 text-[#64748b]" />
+              <Search className="h-3.5 w-3.5 text-[#78716c]" />
               <span className="hidden xl:inline">快速跳转</span>
-              <kbd className="hidden rounded border border-[#dcd5cb] bg-white px-1 py-0.2 font-mono text-[10px] text-[#64748b] xl:inline">
+              <kbd className="hidden rounded border border-[#e2dfd8] bg-white px-1 py-0.2 font-mono text-[10px] text-[#78716c] xl:inline">
                 {IS_MAC ? '⌘K' : 'Ctrl K'}
               </kbd>
             </button>
-
-            {/* Project Global Special Specs with Hover Preview */}
-            {specialSpecs.length > 0 && (
-              <div
-                className="relative hidden 2xl:block"
-                onMouseEnter={() => hoverIntent(() => {
-                  setToolsMenuOpen(false);
-                  setAccountMenuOpen(false);
-                  setHoverPanel('specs');
-                })}
-                onMouseLeave={() => leaveWithGrace(() => setHoverPanel(p => (p === 'specs' ? null : p)))}
-              >
-                <button
-                  type="button"
-                aria-label="全局规范"
-                title="全局规范"
-                  onClick={() => {
-                    setHoverPanel(null);
-                    setSpecialSpecsOpen(true);
-                  }}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition cursor-pointer ${
-                    hoverPanel === 'specs'
-                      ? 'bg-[#f8f5f0] text-review-700'
-                      : 'text-[#334155] hover:bg-[#f8f5f0] hover:text-review-700'
-                  }`}
-                >
-                  <BookMarked className="h-4 w-4 text-review-600" />
-                  <span>全局规范</span>
-                </button>
-
-                {hoverPanel === 'specs' && (
-                  <div className="ui-pop origin-top-right absolute right-0 top-full pt-1.5 z-40">
-                    <div className="w-80 rounded-xl border border-[#e5dfd6] bg-white p-3 shadow-[0_12px_32px_rgba(15,23,42,0.12)]">
-                      <div className="mb-2 flex items-center justify-between border-b border-[#f1ece4] pb-1.5">
-                        <span className="text-xs font-bold text-[#1e293b]">
-                          项目全局专项规范 ({specialSpecs.length})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setHoverPanel(null);
-                            setSpecialSpecsOpen(true);
-                          }}
-                          className="text-[11px] font-semibold text-review-600 hover:underline"
-                        >
-                          查看全文 →
-                        </button>
-                      </div>
-                      <div className="space-y-1.5 max-h-64 overflow-y-auto">
-                        {specialSpecs.slice(0, 6).map((sp) => (
-                          <div
-                            key={sp.id}
-                            className="rounded-lg bg-[#f8fafc] px-2.5 py-1.5 text-xs"
-                          >
-                            <div className="truncate font-semibold text-[#1e293b]">
-                              {sp.label}
-                            </div>
-                            {sp.markdown && (
-                              <p className="mt-0.5 line-clamp-2 text-[11px] text-[#64748b]">
-                                {sp.markdown.replace(/[#*`>\-]/g, '').trim()}
-                              </p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
 
             {/* 3. Engineering Tools Dropdown (Hover + Click) */}
             {(canViewContracts || canViewDevIssues) && (
               <div
                 className="relative"
                 onMouseEnter={() => hoverIntent(() => {
-                  setHoverPanel(null);
+                  setRecordsOpen(false);
                   setAccountMenuOpen(false);
                   setToolsMenuOpen(true);
                 })}
@@ -613,7 +429,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
               className="relative ml-1 border-l border-[#ebe3d8] pl-2"
               onMouseEnter={() => hoverIntent(() => {
                 if (authType === 'member' && member) {
-                  setHoverPanel(null);
+                  setRecordsOpen(false);
                   setToolsMenuOpen(false);
                   setAccountMenuOpen(true);
                 }

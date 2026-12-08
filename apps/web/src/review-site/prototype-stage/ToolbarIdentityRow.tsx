@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, FileText, GitBranch } from 'lucide-react';
-import { ReviewStatusBadge } from '../badges';
 import { CanvasViewControls } from './CanvasViewControls';
 import { FlowStepQuickJump, FlowUpstreamChips } from './FlowPortalCards';
 import { ScreenNavStrip } from './ScreenNavStrip';
@@ -18,19 +17,15 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
     requirement,
     viewMode,
     pinMode,
-    canChangeStatus,
     readOnly,
     canAnnotate,
-    hideStatus,
     onTogglePinMode,
     onOpenRequirementPrd,
     onDownloadPrd,
-    dictionaries,
     breadcrumbSegments,
     copied,
     displayCode,
     handleCopyCode,
-    openPageStatusMenu,
     isQuickSpec,
     showPrdToolbarBtn,
     showPrdDownloadBtn,
@@ -84,17 +79,16 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
 
   const estimatedSingleRowWidth = (() => {
     if (!isFlowStoryboardActive || !activeRequirementFlow) return 0;
-    let w = 300; // code + title + counts
-    if (!hideStatus && !isPagesView) w += 150; // status badge + change-role badge
-    if (showPrd) w += 115;
+    let w = 290; // code + title + counts
+    if (showPrd) w += 105;
     if (showSubViews) w += 160;
-    if (flowGraphLinks.upstreamLinks.length > 0) w += 96 * flowGraphLinks.upstreamLinks.length;
+    if (flowGraphLinks.upstreamLinks.length > 0) w += 116; // single-row dropdown button
     if (flowStepNavItems.length >= 4) w += 42 + 24 * flowStepNavItems.length;
     if (!isPagesView) {
       w += 220;
       if (activeFlowCounts.updatable > 0) w += 150;
     }
-    w += 280; // controls + padding
+    w += 270; // controls + padding
     return w;
   })();
 
@@ -106,9 +100,8 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
 
   const estimatedSubViewsSingleRowWidth = (() => {
     if (!showSubViews || useTwoRowFlowBar) return 0;
-    let w = 280; // code + title
-    if (!hideStatus && !isPagesView) w += 82;
-    if (showPrd) w += 110;
+    let w = 260; // code + title
+    if (showPrd) w += 105;
     if (!isMobile && breadcrumbSegments.length > 0) w += 220;
     w += 240; // pin + spec + controls + padding
     w += 84 + Math.max(2, navItems.length) * 86;
@@ -153,12 +146,12 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
             </button>
           </div>
         )}
-        <div className="flex items-center gap-0.5 rounded-md bg-slate-100 p-0.5 text-[11px]">
+        <div className="flex items-center gap-0.5 rounded-md bg-[#efede8] p-0.5 text-[11px]">
           <button
             type="button"
             onClick={() => setFlowRoleFilter('all')}
-            className={`rounded px-2 py-0.5 font-semibold cursor-pointer ${
-              flowRoleFilter === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+            className={`rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
+              flowRoleFilter === 'all' ? 'bg-white text-[#1c1917] shadow-2xs' : 'text-[#57534e] hover:text-[#1c1917]'
             }`}
           >
             全部 {activeFlowCounts.total}
@@ -166,8 +159,8 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
           <button
             type="button"
             onClick={() => setFlowRoleFilter('new')}
-            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
-              flowRoleFilter === 'new' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-emerald-700/80 hover:text-emerald-800'
+            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
+              flowRoleFilter === 'new' ? 'bg-white text-[#1c1917] shadow-2xs' : 'text-[#57534e] hover:text-[#1c1917]'
             }`}
           >
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -176,8 +169,8 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
           <button
             type="button"
             onClick={() => setFlowRoleFilter('modified')}
-            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
-              flowRoleFilter === 'modified' ? 'bg-white text-amber-700 shadow-2xs' : 'text-amber-700/80 hover:text-amber-800'
+            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
+              flowRoleFilter === 'modified' ? 'bg-white text-[#1c1917] shadow-2xs' : 'text-[#57534e] hover:text-[#1c1917]'
             }`}
           >
             <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
@@ -186,11 +179,11 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
           <button
             type="button"
             onClick={() => setFlowRoleFilter('reused')}
-            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold cursor-pointer ${
-              flowRoleFilter === 'reused' ? 'bg-white text-slate-700 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
+              flowRoleFilter === 'reused' ? 'bg-white text-[#1c1917] shadow-2xs' : 'text-[#57534e] hover:text-[#1c1917]'
             }`}
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#a8a29e]" />
             复用 {activeFlowCounts.reused}
           </button>
         </div>
@@ -198,27 +191,23 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
     ) : null;
 
   return (
-    <div ref={toolbarRef} className="flex w-full flex-col">
+    <div ref={toolbarRef} className="flex w-full flex-col bg-[#faf9f6]">
       <div className="flex min-h-[44px] items-center justify-between gap-2 px-3.5 py-1.5">
-        {/* Left Group: 编号 ｜ 状态 ｜ PRD ｜ 子视图 (单行模式下附带上游与步骤快跳) */}
+        {/* Left Group: 编号 ｜ 标题 ｜ PRD ｜ 上游 / 子视图 */}
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
         {/* 1. 编号（泳道流程页展示流程编号如 F-C-01；单屏展示页面编号） */}
         <button
           type="button"
           onClick={() => void handleCopyCode()}
           title={isFlowStoryboardActive ? '点击复制当前主流程编号' : '点击复制当前页面编号'}
-          className={`inline-flex h-[28px] shrink-0 cursor-copy items-center gap-1.5 rounded-[4px] border px-2.5 font-mono text-xs font-bold transition ${
-            isFlowStoryboardActive
-              ? 'border-slate-800 bg-slate-900 text-white hover:bg-slate-800'
-              : 'border-[#d5dde3] bg-[#f3f6f8] text-[#34444e] hover:border-[#95a8b6] hover:bg-[#eaf0f4]'
-          }`}
+          className="inline-flex h-[28px] shrink-0 cursor-copy items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-2.5 font-mono text-xs font-semibold text-[#1c1917] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0]"
         >
           {copied ? (
-            <Check className="ui-check h-3.5 w-3.5 text-emerald-400" />
+            <Check className="ui-check h-3.5 w-3.5 text-emerald-600" />
           ) : isFlowStoryboardActive ? (
-            <GitBranch className="h-3 w-3 text-amber-300" />
+            <GitBranch className="h-3 w-3 text-[#78716c]" />
           ) : (
-            <Copy className="h-3 w-3 text-[#67757e]" />
+            <Copy className="h-3 w-3 text-[#78716c]" />
           )}
           {/* The same value the click copies (the model resolves the flow version code). */}
           <span>{displayCode}</span>
@@ -227,18 +216,18 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
         {isFlowStoryboardActive && activeRequirementFlow ? (
           <div className="flex min-w-0 shrink items-center gap-1.5">
             <h2
-              className="max-w-[240px] truncate text-xs font-bold text-[#1e293b]"
+              className="max-w-[240px] truncate text-[13px] font-semibold text-[#1c1917]"
               title={activeRequirementFlow.description || activeRequirementFlow.title}
             >
               {activeRequirementFlow.projectFlowTitle || activeRequirementFlow.title}
             </h2>
-            <span className="shrink-0 whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
-              {activeRequirementFlow.nodes.length} 主步骤 · {activeFlowCounts.total} 屏
+            <span className="shrink-0 whitespace-nowrap rounded bg-[#efede8] px-1.5 py-0.5 text-[10.5px] font-medium text-[#78716c]">
+              {activeRequirementFlow.nodes.length} 步 · {activeFlowCounts.total} 屏
             </span>
           </div>
         ) : (
           <h2
-            className="max-w-[220px] truncate text-xs font-bold text-[#1e293b]"
+            className="max-w-[220px] truncate text-[13px] font-semibold text-[#1c1917]"
             title={page.title}
           >
             {page.title}
@@ -290,76 +279,29 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
           </div>
         )}
 
-        {/* 2. 状态（按页面视图为产品资产全景图不展示状态；流程画板绑定主流程状态；PC端绑定单页状态） */}
-        {!hideStatus && !isPagesView && !(isMobile && mobileDisplay === 'single' && activeRequirementFlow) && (
-          <>
-            <div className="h-3.5 w-[1px] shrink-0 bg-[#dfe5e9]" />
-            <div className="flex shrink-0 items-center gap-1.5">
-              <ReviewStatusBadge
-                status={
-                  isFlowStoryboardActive && activeRequirementFlow
-                    ? activeRequirementFlow.reviewStatus || 'ready'
-                    : page.status
-                }
-                kind="page"
-                interactive={canChangeStatus}
-                onClick={openPageStatusMenu}
-              />
-              {page.previewSource === 'draft' && (
-                <span
-                  className="inline-flex h-[22px] shrink-0 items-center rounded-full border border-[#f59e0b] bg-[#fef3c7] px-2 text-[10.5px] font-bold text-[#92400e]"
-                  title="此页面尚未确认定稿，当前为内部草稿，仅内部成员可见"
-                >
-                  草稿
-                </span>
-              )}
-              {!isPagesView && (() => {
-                const rawRole = page.changeRole;
-                if (!rawRole || rawRole === 'new') return null;
-                const customRole = dictionaries?.pageChangeRoles?.find(
-                  r => r.enabled !== false && r.key === rawRole
-                );
-                const roleLabel =
-                  customRole?.label || (rawRole === 'modified' ? '本次改动' : rawRole);
-                return (
-                  <span
-                    className={`hidden shrink-0 xl:inline-flex h-[22px] items-center rounded-full border px-2 text-[10.5px] font-semibold ${
-                      customRole?.isDashed ? 'border-dashed ' : ''
-                    }${
-                      customRole ? '' : 'border-amber-200 bg-amber-50 text-amber-800'
-                    }`}
-                    style={
-                      customRole
-                        ? {
-                            backgroundColor: customRole.bgColor,
-                            color: customRole.textColor,
-                            borderColor: customRole.borderColor,
-                          }
-                        : undefined
-                    }
-                    title={page.changeNote ? `${roleLabel}：${page.changeNote}` : roleLabel}
-                  >
-                    {roleLabel}
-                  </span>
-                );
-              })()}
-            </div>
-          </>
+        {/* 2. 草稿提示（仅内部草稿态显示；去除重复的需求状态与「本次改动」胶囊） */}
+        {!isPagesView && page.previewSource === 'draft' && (
+          <span
+            className="inline-flex h-[22px] shrink-0 items-center rounded-full border border-amber-200 bg-amber-50 px-2 text-[10.5px] font-semibold text-amber-800"
+            title="此页面尚未确认定稿，当前为内部草稿，仅内部成员可见"
+          >
+            草稿
+          </span>
         )}
 
         {/* 3. PRD */}
         {showPrd && requirement && (
           <>
-            <div className="h-3.5 w-[1px] shrink-0 bg-[#dfe5e9]" />
+            <div className="h-3.5 w-[1px] shrink-0 bg-[#e7e5e0]" />
             <div className="flex shrink-0 items-center gap-1">
               {showPrdToolbarBtn && (
                 <button
                   type="button"
                   onClick={() => onOpenRequirementPrd(requirement.id)}
                   title={`查看 ${requirement.code} ${requirement.title} ${isQuickSpec ? '变更说明' : 'PRD'}`}
-                  className="inline-flex h-[28px] items-center gap-1 rounded-[4px] border border-[#c45f0b] bg-[#c45f0b] px-2.5 text-xs font-semibold text-white transition hover:bg-[#ad5207]"
+                  className="inline-flex h-[28px] items-center gap-1.5 rounded-md border border-[#e2dfd8] bg-white px-2.5 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
                 >
-                  <FileText className="h-3.5 w-3.5" />
+                  <FileText className="h-3.5 w-3.5 text-[#78716c]" />
                   <span>{isQuickSpec ? '变更说明' : 'PRD'}</span>
                 </button>
               )}
@@ -368,9 +310,9 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
                   type="button"
                   onClick={() => onDownloadPrd(requirement)}
                   title={`下载 ${requirement.code} ${isQuickSpec ? '变更单' : 'PRD'}`}
-                  className="inline-flex h-[28px] items-center justify-center rounded-[4px] border border-[#d5dde3] bg-white px-2 text-xs font-medium text-[#34444e] transition hover:border-[#95a8b6] hover:bg-[#f8fafc]"
+                  className="inline-flex h-[28px] items-center justify-center rounded-md border border-[#e2dfd8] bg-white px-2 text-xs font-medium text-[#44403c] transition hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917] cursor-pointer"
                 >
-                  <Download className="h-3.5 w-3.5 text-[#67757e]" />
+                  <Download className="h-3.5 w-3.5 text-[#78716c]" />
                 </button>
               )}
             </div>
@@ -459,19 +401,19 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
         {/* 标点 */}
         {canAnnotate && (
           <>
-            <div className="hidden h-3.5 w-[1px] shrink-0 bg-[#dfe5e9] sm:block" />
+            <div className="hidden h-3.5 w-[1px] shrink-0 bg-[#e7e5e0] sm:block" />
             <button
               type="button"
               onClick={() => onTogglePinMode(!pinMode)}
               title={pinMode ? '取消打点' : '在页面上打点添加评论'}
               className={[
-                'inline-flex h-[28px] shrink-0 items-center gap-1 rounded-[4px] border px-2.5 text-xs font-medium transition',
+                'inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition cursor-pointer',
                 pinMode
-                  ? 'border-[var(--review-brand)] bg-review-600 text-white shadow-xs'
-                  : 'border-[#d5dde3] bg-white text-[#34444e] hover:border-[var(--review-brand)] hover:text-review-700',
+                  ? 'border-[#1c1917] bg-[#1c1917] text-white shadow-xs'
+                  : 'border-[#e2dfd8] bg-white text-[#44403c] hover:border-[#d6d3cd] hover:bg-[#f5f4f0] hover:text-[#1c1917]',
               ].join(' ')}
             >
-              <Crosshair className="h-3.5 w-3.5" />
+              <Crosshair className={`h-3.5 w-3.5 ${pinMode ? 'text-white' : 'text-[#78716c]'}`} />
               <span>{pinMode ? '取消打点' : '打点评论'}</span>
             </button>
           </>
