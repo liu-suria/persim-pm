@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, FileText, GitBranch } from 'lucide-react';
 import { CanvasViewControls } from './CanvasViewControls';
-import { FlowStepQuickJump, FlowUpstreamChips } from './FlowPortalCards';
+import type { BoardViewMode } from './FlowBoardToolbar';
+import { FlowUpstreamChips } from './FlowPortalCards';
 import { ScreenNavStrip } from './ScreenNavStrip';
 import type { PrototypeStageModel } from './usePrototypeStageModel';
 
 /**
- * v2.7.28 Single-Row Prototype Toolbar:
- * Left-aligned:  编号 ｜ 状态 ｜ PRD ｜ 子视图
- * Right-aligned: 目录 ｜ 标点 ｜ 交互说明
- * (Removed 适应屏幕, 专注画布, 流转, 分享链接, 新窗口.)
+ * Single-Row Prototype Toolbar:
+ * Left-aligned:  编号 ｜ 标题 ｜ PRD ｜ 上游入口 / 子视图
+ * Right-aligned: 流程筛选(仅流程画板) ｜ 目录(仅PC) ｜ 打点评论 ｜ 视图切换 / 交互说明 ｜ 历史版本
  */
-export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
+export function ToolbarIdentityRow({
+  m,
+  boardViewMode = 'flowchart',
+}: {
+  m: PrototypeStageModel;
+  boardViewMode?: BoardViewMode;
+}) {
   const {
     page,
     requirement,
@@ -42,12 +48,8 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
     openSingleScreen,
     flowRoleFilter,
     setFlowRoleFilter,
-    flowViewLatest,
-    setFlowViewLatest,
     isFlowStoryboardActive,
-    scrollToFlowStep,
     flowGraphLinks,
-    flowStepNavItems,
     onSelectFlow,
     setActiveFlowId,
   } = m;
@@ -55,6 +57,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
   const isPagesView = viewMode === 'pages';
   const showPrd = !isPagesView && !readOnly && Boolean(requirement) && (showPrdToolbarBtn || showPrdDownloadBtn);
   const showSubViews = navItems.length > 1 && !isFlowStoryboardActive;
+  const showFlowRoleFilter = isFlowStoryboardActive && Boolean(activeRequirementFlow) && !isPagesView && boardViewMode === 'flowchart';
 
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [toolbarWidth, setToolbarWidth] = useState<number>(1280);
@@ -75,19 +78,15 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
   const hasFlowNav =
     isFlowStoryboardActive &&
     Boolean(activeRequirementFlow) &&
-    (flowGraphLinks.upstreamLinks.length > 0 || flowStepNavItems.length >= 4);
+    flowGraphLinks.upstreamLinks.length > 0;
 
   const estimatedSingleRowWidth = (() => {
     if (!isFlowStoryboardActive || !activeRequirementFlow) return 0;
-    let w = 290; // code + title + counts
+    let w = 310; // code + title + counts
     if (showPrd) w += 105;
     if (showSubViews) w += 160;
     if (flowGraphLinks.upstreamLinks.length > 0) w += 116; // single-row dropdown button
-    if (flowStepNavItems.length >= 4) w += 42 + 24 * flowStepNavItems.length;
-    if (!isPagesView) {
-      w += 220;
-      if (activeFlowCounts.updatable > 0) w += 150;
-    }
+    if (showFlowRoleFilter) w += 225;
     w += 270; // controls + padding
     return w;
   })();
@@ -95,7 +94,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
   const useTwoRowFlowBar =
     isFlowStoryboardActive &&
     Boolean(activeRequirementFlow) &&
-    (hasFlowNav || !isPagesView) &&
+    (hasFlowNav || showFlowRoleFilter) &&
     toolbarWidth < estimatedSingleRowWidth;
 
   const estimatedSubViewsSingleRowWidth = (() => {
@@ -121,31 +120,8 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
     }
   };
 
-  const flowFilterControls =
-    isFlowStoryboardActive && activeRequirementFlow && !isPagesView ? (
+  const flowFilterControls = showFlowRoleFilter ? (
       <div className="flex shrink-0 items-center gap-1.5">
-        {activeFlowCounts.updatable > 0 && (
-          <div className="flex items-center rounded-md bg-sky-50 p-0.5 ring-1 ring-sky-200 text-[10.5px]">
-            <button
-              type="button"
-              onClick={() => setFlowViewLatest(false)}
-              className={`rounded px-1.5 py-0.5 font-semibold transition-all cursor-pointer ${
-                !flowViewLatest ? 'bg-white text-slate-900 shadow-2xs' : 'text-sky-700 hover:text-sky-900'
-              }`}
-            >
-              本需求版
-            </button>
-            <button
-              type="button"
-              onClick={() => setFlowViewLatest(true)}
-              className={`rounded px-1.5 py-0.5 font-semibold transition-all cursor-pointer ${
-                flowViewLatest ? 'bg-sky-600 text-white shadow-2xs' : 'text-sky-700 hover:text-sky-900'
-              }`}
-            >
-              最新演进 ({activeFlowCounts.updatable})
-            </button>
-          </div>
-        )}
         <div className="flex items-center gap-0.5 rounded-md bg-[#efede8] p-0.5 text-[11px]">
           <button
             type="button"
@@ -327,28 +303,14 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
           </>
         )}
 
-        {/* 单行模式：空间充足时直接把上游与步骤快跳放进第一行 */}
-        {isFlowStoryboardActive && activeRequirementFlow && !useTwoRowFlowBar && (
+        {/* 单行模式：空间充足时直接把上游入口放进第一行 */}
+        {isFlowStoryboardActive && activeRequirementFlow && !useTwoRowFlowBar && flowGraphLinks.upstreamLinks.length > 0 && (
           <>
-            {flowGraphLinks.upstreamLinks.length > 0 && (
-              <>
-                <div className="h-3.5 w-[1px] shrink-0 bg-[#dfe5e9]" />
-                <FlowUpstreamChips
-                  upstreamLinks={flowGraphLinks.upstreamLinks}
-                  onJumpToFlow={handleUpstreamJump}
-                />
-              </>
-            )}
-            {flowStepNavItems.length >= 4 && (
-              <>
-                <div className="h-3.5 w-[1px] shrink-0 bg-[#dfe5e9]" />
-                <FlowStepQuickJump
-                  steps={flowStepNavItems}
-                  showRoleColors={!isPagesView}
-                  onJumpToStep={scrollToFlowStep}
-                />
-              </>
-            )}
+            <div className="h-3.5 w-[1px] shrink-0 bg-[#e7e5e0]" />
+            <FlowUpstreamChips
+              upstreamLinks={flowGraphLinks.upstreamLinks}
+              onJumpToFlow={handleUpstreamJump}
+            />
           </>
         )}
       </div>
@@ -424,7 +386,7 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
       </div>
       </div>
 
-      {/* 双行自适应子栏：一行放不下时自动切换，左导航（上游 + 步骤快跳）、右筛选（全部/新增/改版/复用） */}
+      {/* 双行自适应子栏：一行放不下时自动切换，左上游入口、右筛选（仅流程画板） */}
       {useTwoRowFlowBar && activeRequirementFlow && (
         <div className="flex min-h-[34px] items-center justify-between gap-3 border-t border-[#ece9e2] bg-[#f5f4f0]/80 px-3.5 py-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -432,16 +394,6 @@ export function ToolbarIdentityRow({ m }: { m: PrototypeStageModel }) {
               <FlowUpstreamChips
                 upstreamLinks={flowGraphLinks.upstreamLinks}
                 onJumpToFlow={handleUpstreamJump}
-              />
-            )}
-            {flowGraphLinks.upstreamLinks.length > 0 && flowStepNavItems.length >= 4 && (
-              <div className="h-3.5 w-[1px] shrink-0 bg-[#e2dfd8]" />
-            )}
-            {flowStepNavItems.length >= 4 && (
-              <FlowStepQuickJump
-                steps={flowStepNavItems}
-                showRoleColors={!isPagesView}
-                onJumpToStep={scrollToFlowStep}
               />
             )}
           </div>

@@ -19,7 +19,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode }
 import type { EndpointKind, RequirementFlowEdge, FlowNodeView, RequirementFlowView, FlowNodeRole } from '@persim/shared';
 import { useFlowCanvasEditor } from './useFlowCanvasEditor';
 import { useBackgroundPan } from './useCanvasPointer';
-import { FlowBoardToolbar } from './FlowBoardToolbar';
+import { FlowBoardToolbar, type BoardViewMode } from './FlowBoardToolbar';
 import { useImmersiveBoardMode, useNodePulse, useVersionCompare } from './useStoryboardState';
 import type { PendingPin, ReviewAnnotation } from '../types';
 import { CHANGE_ROLE_META } from '../../lib/flow-roles';
@@ -54,6 +54,7 @@ interface FlowStoryboardCanvasProps {
   onCapturePin?: (pin: PendingPin) => void;
   onOpenAnnotations?: () => void;
   onImmersiveChange?: (immersive: boolean) => void;
+  onBoardViewModeChange?: (mode: BoardViewMode) => void;
   flowBadgeCode?: string;
   flowHeaderTitle?: string;
   buildRenderUrl: (pageId: string, entryFile?: string) => string;
@@ -85,6 +86,7 @@ export function FlowStoryboardCanvas({
   onCapturePin,
   onOpenAnnotations,
   onImmersiveChange,
+  onBoardViewModeChange,
   flowBadgeCode,
   flowHeaderTitle,
   buildRenderUrl,
@@ -102,6 +104,9 @@ export function FlowStoryboardCanvas({
 
   const [selectedFlowId, setSelectedFlowId] = useState<string>(defaultFlowId);
   const { boardViewMode, setBoardViewMode, immersiveMode, setImmersiveMode, handleViewModeChange } = useImmersiveBoardMode(onImmersiveChange);
+  useEffect(() => {
+    onBoardViewModeChange?.(boardViewMode);
+  }, [boardViewMode, onBoardViewModeChange]);
   const [roamStartPageId, setRoamStartPageId] = useState<string | null>(null);
   const annotationMode = 'side' as const;
   const [canvasZoomPct, setCanvasZoomPct] = useState<number>(100);

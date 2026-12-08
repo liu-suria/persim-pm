@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { endpointFormFactor } from '@persim/shared';
 import { DesktopCanvas } from './prototype-stage/DesktopCanvas';
+import type { BoardViewMode } from './prototype-stage/FlowBoardToolbar';
 import { FlowStoryboardCanvas } from './prototype-stage/FlowStoryboardCanvas';
 import { MobileSingleStage } from './prototype-stage/MobileSingleStage';
 import { ToolbarIdentityRow } from './prototype-stage/ToolbarIdentityRow';
@@ -66,6 +67,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
 
   const isTabletEndpoint = Boolean(endpoint && endpointFormFactor(endpoint.kind) === 'tablet');
   const [immersiveBoard, setImmersiveBoard] = useState(false);
+  const [boardViewMode, setBoardViewMode] = useState<BoardViewMode>('flowchart');
   const hasStoryboardCanvas = isMobile && mobileDisplay === 'storyboard' && matchingRequirementFlows.length > 0;
   const isImmersiveBoard = hasStoryboardCanvas && immersiveBoard;
 
@@ -94,7 +96,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
           aria-label="原型工具栏"
           className="z-20 flex shrink-0 flex-col border-b border-[#e7e5e0] bg-[#faf9f6] text-xs font-semibold text-[#78716c]"
         >
-          <ToolbarIdentityRow m={m} />
+          <ToolbarIdentityRow m={m} boardViewMode={boardViewMode} />
         </header>
       )}
 
@@ -144,6 +146,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
                 onCapturePin={onCapturePin}
                 onOpenAnnotations={onOpenAnnotations}
                 onImmersiveChange={setImmersiveBoard}
+                onBoardViewModeChange={setBoardViewMode}
                 flowBadgeCode={m.activeRequirementFlow?.projectFlowCode || m.displayCode}
                 flowHeaderTitle={
                   m.activeRequirementFlow?.projectFlowTitle || m.activeRequirementFlow?.title || page.title
