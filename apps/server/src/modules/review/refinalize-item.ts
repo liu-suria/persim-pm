@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { runTransaction } from '../../db/connection.js';
+import { readLegacyPageSource } from '../drafts/legacy-page-source.js';
 import { confirmMilestoneInTx } from '../drafts/milestones.js';
 import type { SharedPackageFiles } from '../drafts/package-fingerprint.js';
 import { readCurrentDraft, saveWorkingDraft } from '../drafts/service.js';
@@ -33,8 +34,10 @@ function latestMilestoneContent(db: DatabaseSync, projectId: string, entityType:
  * so a refusal anywhere (gate, freeze) leaves nothing of this item behind — no head, no milestone.
  *
  * A page is always frozen from a v2 head. A page without one is converted first, whatever legacy content it
- * still has: its legacy draft (row or page folder) is migration input, else its latest milestone. HTML that
- * fails the atomic gate is refused (422) and the page keeps no head. A PRD without a working draft gets one back.
+ * still has: its legacy draft (row or page folder) is migration input, else its latest milestone, read with the
+ * files the screen loads (readLegacyPageSource). A multi-screen or incomplete source is refused (409), HTML that
+ * fails the atomic gate is refused (422); either way the page keeps no head. A PRD without a working draft gets
+ * one back.
  */
 export function refinalizeReleaseItem(db: DatabaseSync, input: RefinalizeReleaseItemInput) {
   return runTransaction(db, () => {
@@ -44,9 +47,11 @@ export function refinalizeReleaseItem(db: DatabaseSync, input: RefinalizeRelease
       if (!readHead(db, id)) {
         const legacy = readCurrentDraft(db, entityType, id, assetsRootDir)?.content;
         const html = legacy ?? latestMilestoneContent(db, projectId, entityType, id);
-        if (html !== null) {
+        // Blank legacy HTML with nothing else left still goes to the gate, which refuses it.
+        const source = html === null ? undefined : (readLegacyPageSource(db, assetsRootDir, id) ?? { html, assets: undefined });
+        if (source) {
           commitNewPageContent(db, {
-            projectId, pageId: id, html, actor, origin: legacy === undefined ? 'restore' : 'migration',
+            projectId, pageId: id, html: source.html, assets: source.assets, actor, origin: legacy === undefined ? 'restore' : 'migration',
             rejectedPrefix: '旧版页面转换为原子原型 v2 时未通过门禁，未重新定稿：'
           });
         }

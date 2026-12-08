@@ -5,7 +5,10 @@ import { callBuiltinLlmJson } from '../builtin-ai/core.js';
 import { MISSING_LLM_ERROR, loadActiveLlmConfig } from '../builtin-ai/model-config.js';
 import { runTransaction } from '../../db/connection.js';
 import { copyRevision, extractPageCopyBundle, readPageCopyHtml, replacePageCopy } from './page-copy.js';
-import { commitPageHtmlEdit } from '../prototype-v2/new-page-content.js';
+import { readHead } from '../prototype-v2/heads.js';
+import { commitNewPageContent, commitPageHtmlEdit } from '../prototype-v2/new-page-content.js';
+import { CommandError } from '../../utils/command.js';
+import { readLegacyPageSource } from './legacy-page-source.js';
 
 /**
  * A page's interface copy: read it as a bundle, let the built-in model propose plainer wording,
@@ -32,43 +35,47 @@ export function registerPageCopyRoutes(app: FastifyInstance, options: { assetsRo
       replacements?: Array<{ from: string; to: string }>;
     };
   }>('/api/ai-governance/pages/:pageId/apply-copy', async (request, reply) => {
-    const page = app.db
-      .prepare('SELECT p.id, p.project_id, p.spec_md, e.kind FROM pages p LEFT JOIN endpoints e ON e.id=p.endpoint_id WHERE p.id = ? AND p.deleted_at IS NULL')
-      .get(request.params.pageId) as { id: string; project_id: string; spec_md: string; kind: string } | undefined;
-    if (!page) return reply.code(404).send({ error: '页面不存在' });
-
+    const pageId = request.params.pageId;
     const body = request.body ?? {};
-    const html = readPageCopyHtml(app.db, page.id, assetsRootDir);
-    if (body.expectedRevision !== undefined && body.expectedRevision !== copyRevision(html, page.spec_md || '')) {
-      return reply.code(409).send({ error: '页面正文或旁注已更新，请重新读取文案包' });
-    }
     const pairs = body.replacements ?? [];
     if (!Array.isArray(pairs) || pairs.some(p => !p || typeof p.from !== 'string' || typeof p.to !== 'string')) {
       return reply.code(400).send({ error: '文案替换须提供原文与新文案' });
     }
-    const next = replacePageCopy(html, pairs);
-    if (body.preview === true) {
-      return { revision: copyRevision(html, page.spec_md || ''), changes: next.changes, replacedCount: next.count };
+    // The note is sent back whole, so it must say which revision it was read at, or it could replace a note
+    // someone saved meanwhile.
+    if (typeof body.specMd === 'string' && typeof body.expectedRevision !== 'string') {
+      return reply.code(428).send({ error: '请重新读取文案包后再回写页面旁注' });
     }
-    // Replaced copy is new page content: saved as a v2 revision (other package files kept) through the gate,
-    // in the same transaction as the spec update, so a refusal (422) changes neither.
-    runTransaction(app.db, () => {
+    // Read, compare and write in one transaction. Replaced copy is new page content: a v2 revision (other
+    // package files kept) through the gate, or, for a page without a head, its first package carrying the
+    // files the legacy screen loads. A refusal (409 / 422) changes neither the page nor its note.
+    return runTransaction(app.db, () => {
+      const page = app.db
+        .prepare('SELECT id, project_id, spec_md FROM pages WHERE id = ? AND deleted_at IS NULL')
+        .get(pageId) as { id: string; project_id: string; spec_md: string | null } | undefined;
+      if (!page) throw new CommandError('页面不存在', 404);
+      const spec = page.spec_md || '';
+      const html = readPageCopyHtml(app.db, page.id, assetsRootDir);
+      const revision = copyRevision(html, spec);
+      if (body.expectedRevision !== undefined && body.expectedRevision !== revision) {
+        throw new CommandError('页面正文或旁注已更新，请重新读取文案包', 409);
+      }
+      const next = replacePageCopy(html, pairs);
+      if (body.preview === true) return { revision, changes: next.changes, replacedCount: next.count };
       if (next.count > 0) {
-        commitPageHtmlEdit(app.db, {
-          projectId: page.project_id,
-          pageId: page.id,
-          html: next.html,
-          actor: 'copy-advisor',
-          origin: 'editor',
-          rejectedPrefix: '替换后的页面未通过原子原型 v2 门禁，未保存：',
-        });
+        const edit = { projectId: page.project_id, pageId: page.id, actor: 'copy-advisor', origin: 'editor' as const,
+          rejectedPrefix: '替换后的页面未通过原子原型 v2 门禁，未保存：' };
+        if (readHead(app.db, page.id)) commitPageHtmlEdit(app.db, { ...edit, html: next.html });
+        else {
+          const source = readLegacyPageSource(app.db, assetsRootDir, page.id, next.html);
+          commitNewPageContent(app.db, { ...edit, html: source?.html ?? next.html, assets: source?.assets });
+        }
       }
-      if (typeof body.specMd === 'string' && body.specMd.trim() !== page.spec_md) {
-        app.db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?')
-          .run(body.specMd.trim(), nowIso(), page.id);
+      if (typeof body.specMd === 'string' && body.specMd.trim() !== spec) {
+        app.db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?').run(body.specMd.trim(), nowIso(), page.id);
       }
+      return { ok: true, replacedCount: next.count };
     });
-    return { ok: true, replacedCount: next.count };
   });
 
   // 3. POST /api/ai-governance/pages/:pageId/humanize-copy — Built-in AI Page Microcopy Humanizer

@@ -87,10 +87,11 @@ test('legacy draft save and restore are refused on a v2 page and write nothing',
 test('copy replacement on a v2 page is a new head revision that keeps the package, never a legacy draft', async (t) => {
   const f = await fixture(t);
   const before = readHead(f.app.db, f.v2PageId)!;
+  const bundle = (await f.app.inject({ url: '/api/ai-governance/pages/' + f.v2PageId + '/copy-bundle' })).json();
   const res = await f.app.inject({
     method: 'POST',
     url: '/api/ai-governance/pages/' + f.v2PageId + '/apply-copy',
-    payload: { specMd: '改过的旁注', replacements: [{ from: 'v2 正文', to: '新文案' }] }
+    payload: { expectedRevision: bundle.revision, specMd: '改过的旁注', replacements: [{ from: 'v2 正文', to: '新文案' }] }
   });
   assert.equal(res.statusCode, 200, res.body);
   assert.equal(res.json().replacedCount, 1);

@@ -191,4 +191,6 @@ export interface PageCopyBundleResponse {
   };
   specMd: string;
   advisorPrompt: string;
+  /** Identity of the page HTML and note this bundle was read from; apply-copy sends it back as expectedRevision. */
+  revision: string;
 }

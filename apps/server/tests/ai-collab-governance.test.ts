@@ -184,6 +184,7 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
         method: 'POST',
         url: `/api/ai-governance/pages/${legacyPageId}/apply-copy`,
         payload: {
+          expectedRevision: copyBundle.json().revision,
           specMd: '## 校验与文案\n- **未选服务项**：「请先选择报修家电品类」',
           replacements: [{ from: '创建订单', to: '服务预约' }]
         }

@@ -73,16 +73,17 @@ export function commitNewPageContent(db: DatabaseSync, input: NewPageContentInpu
 }
 
 /**
- * Replaces a page's index.html as a new v2 revision, keeping every other file of its current package (for a
- * page without a head this is its first content). The gate decides; a refusal is 422 with the caller's prefix.
- * expectedRevision guards against overwriting a revision the caller did not read.
+ * Replaces a v2 page's index.html as a new revision, keeping every other file of its current package. The gate
+ * decides; a refusal is 422 with the caller's prefix. expectedRevision guards against overwriting a revision the
+ * caller did not read. A page without a head has no package to keep: its HTML alone would drop the files and
+ * screens of its legacy source, so the caller converts it through readLegacyPageSource + commitNewPageContent.
  */
 export function commitPageHtmlEdit(
   db: DatabaseSync,
   input: Omit<NewPageContentInput, 'assets'> & { expectedRevision?: number }
 ): CommitAtomicPageResult {
   const head = readHead(db, input.pageId);
-  if (!head) return commitNewPageContent(db, input);
+  if (!head) throw new Error(`Page "${input.pageId}" has no v2 head; convert its legacy source with readLegacyPageSource first`);
   const assets: Record<string, Uint8Array> = Object.create(null);
   const paths = db
     .prepare("SELECT path FROM page_package_files WHERE package_id = ? AND path <> 'index.html' ORDER BY path")

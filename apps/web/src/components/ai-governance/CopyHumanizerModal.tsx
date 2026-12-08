@@ -74,6 +74,8 @@ export function CopyHumanizerModal({
     try {
       const validPairs = replacements.filter(r => r.from.trim() && r.to.trim());
       const res = await governanceApi.applyPageCopy(pageId, {
+        // The note goes back whole: the revision it was read at stops it replacing a note saved meanwhile.
+        expectedRevision: bundle.revision,
         specMd: draftSpecMd,
         replacements: validPairs,
       });

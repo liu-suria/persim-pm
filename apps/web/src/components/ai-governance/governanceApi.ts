@@ -152,7 +152,7 @@ export const governanceApi = {
 
   applyPageCopy(
     pageId: string,
-    payload: { specMd?: string; replacements?: Array<{ from: string; to: string }> }
+    payload: { expectedRevision: string; specMd?: string; replacements?: Array<{ from: string; to: string }> }
   ) {
     return govFetch<{ ok: boolean; replacedCount: number }>(
       `/api/ai-governance/pages/${encodeURIComponent(pageId)}/apply-copy`,

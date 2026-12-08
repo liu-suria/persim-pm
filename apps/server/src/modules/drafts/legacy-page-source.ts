@@ -98,7 +98,7 @@ function legacyScreens(files: Map<string, Buffer>, entryFile: string): string[] 
  */
 function carryRef(
   ref: string,
-  ctx: { files: Map<string, Buffer>; selfPrefix: RegExp; assets: Record<string, Uint8Array> }
+  ctx: { files: Map<string, Buffer>; selfPrefix: RegExp; assets: Record<string, Uint8Array>; claimed: Map<string, string> }
 ): string | undefined {
   const raw = ref.trim();
   const self = ctx.selfPrefix.test(raw);
@@ -112,7 +112,7 @@ function carryRef(
     rel = bare;
   }
   const gateRefuses = self || rel.startsWith('..') || raw.includes('../');
-  const target = rel.startsWith('assets/') ? rel : 'assets/' + rel;
+  const target = packageAssetPath(rel, ctx.files);
   const bytes = ctx.files.get(rel);
   if (!bytes || !isAllowedAssetPath(target)) {
     if (gateRefuses) return undefined;
@@ -124,8 +124,36 @@ function carryRef(
       SOURCE_INCOMPLETE
     );
   }
+  const owner = ctx.claimed.get(target);
+  if (owner !== undefined && owner !== rel) {
+    throw new CommandError(
+      '来源页面的两个文件 ' + owner + ' 与 ' + rel + ' 会落到同一个原型文件 ' + target + '，请先改名其中一个',
+      409,
+      SOURCE_INCOMPLETE
+    );
+  }
+  ctx.claimed.set(target, rel);
   ctx.assets[target] = bytes;
   return './' + target;
+}
+
+/**
+ * The package path a page file becomes. A file already under assets/ keeps its path; any other file moves
+ * under assets/, unless the folder also holds a file at that very path (`logo.svg` beside `assets/logo.svg`),
+ * in which case it goes under assets/_page/ so neither file's bytes replace the other's.
+ */
+function packageAssetPath(rel: string, files: Map<string, Buffer>): string {
+  if (rel.startsWith('assets/')) return rel;
+  const plain = 'assets/' + rel;
+  return files.has(plain) ? 'assets/_page/' + rel : plain;
+}
+
+/** Page files that still hold something: everything but hidden bookkeeping files and blank files. */
+function leftoverContent(files: Map<string, Buffer>): string[] {
+  return [...files]
+    .filter(([path, bytes]) => !path.split('/').some((part) => part.startsWith('.')) && bytes.toString('utf8').trim() !== '')
+    .map(([path]) => path)
+    .sort();
 }
 
 function rewriteCss(css: string, map: (ref: string) => string | undefined): string {
@@ -141,13 +169,20 @@ function rewriteCss(css: string, map: (ref: string) => string | undefined): stri
 }
 
 /**
- * Collects a headless (legacy) page as migration input for a revised copy: its entry HTML (draft row, page
- * folder, else latest milestone) plus every page file the screen loads, rewritten to `./assets/...` package
- * assets. A multi-screen legacy page cannot be folded into views faithfully here, so it is refused (409), as is
- * a referenced file that is missing or cannot be a package asset. Read-only; nothing is written.
- * Returns undefined when the page has a v2 head (its package is the source) or has no legacy content.
+ * Collects a headless (legacy) page as migration input for its first v2 package (a revised copy, a release
+ * refreeze, a copy edit): its entry HTML (draft row, page folder, else latest milestone) plus every page file
+ * the screen loads, rewritten to `./assets/...` package assets. A multi-screen legacy page cannot be folded into
+ * views faithfully here, so it is refused (409), as is a referenced file that is missing or cannot be a package
+ * asset, and a folder that lost its entry file but still holds other screens or files. Read-only.
+ * `editedHtml` replaces the stored entry HTML (a copy edit of it); its references are carried the same way.
+ * Returns undefined when the page has a v2 head (its package is the source) or has no legacy content at all.
  */
-export function readLegacyPageSource(db: DatabaseSync, assetsRoot: string, pageId: string): LegacyPageSource | undefined {
+export function readLegacyPageSource(
+  db: DatabaseSync,
+  assetsRoot: string,
+  pageId: string,
+  editedHtml?: string
+): LegacyPageSource | undefined {
   if (readHead(db, pageId)) return undefined;
   const page = db
     .prepare('SELECT p.entry_file, j.slug FROM pages p JOIN projects j ON j.id = p.project_id WHERE p.id = ?')
@@ -155,9 +190,18 @@ export function readLegacyPageSource(db: DatabaseSync, assetsRoot: string, pageI
   if (!page || ![page.slug, pageId].every((id) => /^[\w-]+$/.test(id))) {
     throw new CommandError('来源页面目录无效', 409, SOURCE_INCOMPLETE);
   }
-  const html = readLegacyPageHtml(db, pageId, assetsRoot);
-  if (!html?.trim()) return undefined;
+  const html = editedHtml ?? readLegacyPageHtml(db, pageId, assetsRoot);
   const files = legacyPageFiles(db, assetsRoot, page.slug, pageId);
+  if (!html?.trim()) {
+    const left = leftoverContent(files);
+    if (!left.length) return undefined;
+    throw new CommandError(
+      '来源页面的入口文件 ' + (page.entry_file || 'index.html') + ' 缺失或为空，但目录里还有其他内容（' + left.slice(0, 5).join('、') +
+        (left.length > 5 ? ' 等 ' + left.length + ' 个文件' : '') + '），请修复后再创建改版',
+      409,
+      SOURCE_INCOMPLETE
+    );
+  }
   const screens = legacyScreens(files, page.entry_file || 'index.html');
   if (screens.length > 1) {
     throw new CommandError(
@@ -168,7 +212,8 @@ export function readLegacyPageSource(db: DatabaseSync, assetsRoot: string, pageI
   }
   const assets: Record<string, Uint8Array> = Object.create(null);
   const selfPrefix = new RegExp('^(?:https?:)?(?://[^/]+)?/project-assets/' + page.slug + '/pages/' + pageId + '/', 'i');
-  const map = (ref: string) => carryRef(ref, { files, selfPrefix, assets });
+  const claimed = new Map<string, string>();
+  const map = (ref: string) => carryRef(ref, { files, selfPrefix, assets, claimed });
   const doc = parseHtmlDoc(html);
   let changed = false;
   walkHtml(doc, (node) => {
