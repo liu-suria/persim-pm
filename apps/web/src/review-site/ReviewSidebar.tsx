@@ -166,7 +166,12 @@ export function ReviewSidebar({
   );
 
   const requirementStatusGroups = useMemo(
-    () => groupRequirementsByStatus(filteredRequirements, { customStatuses: requirementStatuses, expandPrepByDefault: isInternalPreview }),
+    () =>
+      groupRequirementsByStatus(filteredRequirements, {
+        customStatuses: requirementStatuses,
+        expandPrepByDefault: isInternalPreview,
+        previewMode: isInternalPreview,
+      }),
     [filteredRequirements, requirementStatuses, isInternalPreview],
   );
 

@@ -79,12 +79,18 @@ function classifyStatusTier(key: string): StatusGroupTier {
   return 'active';
 }
 
-function getStatusGroupOrder(key: string): number {
+function getStatusGroupOrder(key: string, prepFirst = false): number {
   const ai = ACTIVE_STATUS_ORDER.indexOf(key as (typeof ACTIVE_STATUS_ORDER)[number]);
-  if (ai !== -1) return ai;
   const pi = PREP_STATUS_ORDER.indexOf(key as (typeof PREP_STATUS_ORDER)[number]);
-  if (pi !== -1) return 100 + pi;
   const ri = ARCHIVE_STATUS_ORDER.indexOf(key as (typeof ARCHIVE_STATUS_ORDER)[number]);
+  if (prepFirst) {
+    if (pi !== -1) return pi;
+    if (ai !== -1) return 100 + ai;
+    if (ri !== -1) return 200 + ri;
+    return 150;
+  }
+  if (ai !== -1) return ai;
+  if (pi !== -1) return 100 + pi;
   if (ri !== -1) return 200 + ri;
   // Custom non-builtin statuses sit at the end of the active tier so they are never hidden
   return 50;
@@ -107,6 +113,8 @@ export function groupRequirementsByStatus<T extends GroupableRequirement>(
     resolveMeta?: (key: string) => { label: string; dotColor: string };
     /** Expand preparation tier (organizing/designing/draft) by default — used in workbench & internal preview. */
     expandPrepByDefault?: boolean;
+    /** Internal preview mode: put preparation tier (organizing) first & expanded, collapse ready & done by default. */
+    previewMode?: boolean;
   }
 ): RequirementStatusGroup<T>[] {
   if (items.length === 0) return [];
@@ -156,18 +164,24 @@ export function groupRequirementsByStatus<T extends GroupableRequirement>(
       return String(a.title ?? '').localeCompare(String(b.title ?? ''), 'zh-CN');
     });
 
+    const defaultExpanded = options?.previewMode
+      ? tier === 'prep' || (tier === 'active' && key !== 'ready')
+      : tier === 'active' || (Boolean(options?.expandPrepByDefault) && tier === 'prep');
+
     return {
       key,
       label,
       dotColor,
       tier,
-      defaultExpanded: tier === 'active' || (Boolean(options?.expandPrepByDefault) && tier === 'prep'),
+      defaultExpanded,
       items: sorted,
     };
   });
 
   groups.sort((a, b) => {
-    const orderDiff = getStatusGroupOrder(a.key) - getStatusGroupOrder(b.key);
+    const orderDiff =
+      getStatusGroupOrder(a.key, Boolean(options?.previewMode)) -
+      getStatusGroupOrder(b.key, Boolean(options?.previewMode));
     if (orderDiff !== 0) return orderDiff;
     return a.key.localeCompare(b.key);
   });
