@@ -93,14 +93,17 @@ function createFields(db: DatabaseSync, projectId: string, body: RequirementInpu
     const priority = checkPriority(db, projectId, requestedPriority.slice(0, 32) || (options.workOrder?.priority ?? 'p1'));
     // Status is human-only: agents and scripts always start a requirement at the project default.
     const reviewStatus = getDefaultProjectStatus(db, projectId, 'requirement');
-    const status = checkStatus(db, projectId, reviewStatus);
+    // requirements.status is the lifecycle column: store the lifecycle the default review status maps to.
+    const status = checkStatus(db, projectId, lifecycleForReviewStatus(reviewStatus));
     const summary = String(body.summary ?? options.workOrder?.goal ?? '').trim();
     const endpointIds = resolveEndpointIds(db, projectId, body, typeof body.endpointId === 'string' ? body.endpointId.trim() : null);
     return { id, code, ts: options.timestamp, priority, status, reviewStatus, summary, endpointIds, endpointId: endpointIds[0] ?? null };
   }
 
   const defaultStatus = getDefaultProjectStatus(db, projectId, 'requirement');
-  const status = body.status === undefined ? defaultStatus : checkStatus(db, projectId, String(body.status).trim());
+  const status = body.status === undefined
+    ? checkStatus(db, projectId, lifecycleForReviewStatus(defaultStatus))
+    : checkStatus(db, projectId, String(body.status).trim());
   let reviewStatus = defaultStatus;
   if (body.reviewStatus !== undefined) reviewStatus = checkReviewStatus(db, projectId, body.reviewStatus);
   else if (body.status !== undefined) reviewStatus = reviewStatusForLifecycle(db, projectId, status) ?? defaultStatus;

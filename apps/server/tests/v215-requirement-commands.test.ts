@@ -70,14 +70,14 @@ for (const source of ['rest-project', 'rest-flat', 'mcp'] as const) {
         ok: true, createdNew: true, docMode: 'prd', revision: null, prdSaved: false, prdScore: null,
         requirement: {
           // Status is human-only: the agent's requested 'draft' is ignored.
-          id: reqId, project_id: projectId, code: 'REQ-001', title: '需求', status: 'ready',
+          id: reqId, project_id: projectId, code: 'REQ-001', title: '需求', status: 'draft',
           priority: 'p1', doc_mode: 'prd', summary: '初稿', docMode: 'prd'
         }
       });
     }
     const expectedReq = {
-      id: reqId, project_id: projectId, code: 'REQ-001', title: '需求', summary: '初稿', status: isMcp ? 'ready' : 'draft',
-      review_status: isMcp ? 'ready' : 'organizing', priority: 'p1', doc_mode: 'prd',
+      id: reqId, project_id: projectId, code: 'REQ-001', title: '需求', summary: '初稿', status: 'draft',
+      review_status: 'organizing', priority: 'p1', doc_mode: 'prd',
       endpoint_id: endpointId, endpoint_ids_json: JSON.stringify([endpointId]), jtbd_json: isMcp ? null : '{}',
       confirmed_version: 0, confirmed_at: null, prd_score: null, pinned: 0, risk_flags_json: '[]', deleted_at: null, deletion_batch: null
     };
@@ -88,8 +88,8 @@ for (const source of ['rest-project', 'rest-flat', 'mcp'] as const) {
     if (isMcp) await mcp(reqTool, { requirementId: reqId, ...reqPatch });
     else await rest('PATCH', reqPath, reqPatch);
     assert.deepEqual(row('requirements', reqId), {
-      ...expectedReq, title: '定稿', status: isMcp ? 'ready' : 'shipped', priority: 'p0', doc_mode: 'quick_spec',
-      review_status: isMcp ? 'ready' : 'done', pinned: isMcp ? 0 : 1
+      ...expectedReq, title: '定稿', status: isMcp ? 'draft' : 'shipped', priority: 'p0', doc_mode: 'quick_spec',
+      review_status: isMcp ? 'organizing' : 'done', pinned: isMcp ? 0 : 1
     });
 
     checkUpdateEffects('requirements', reqId, 'organizing', 'done');
@@ -115,7 +115,7 @@ for (const source of ['rest-project', 'rest-flat', 'mcp'] as const) {
       legacy_code: isFlat ? 'OLD' : '', is_reusable: source === 'rest-project' ? 0 : 1,
       spec_md: source === 'rest-project' ? '' : '描述', change_note: source === 'rest-project' ? '' : '改版',
       change_role: source === 'rest-project' ? 'new' : 'modified', menu_path: '/home', source_page_id: null,
-      review_status: 'ready', confirmed_version: 0, confirmed_at: null, sort_order: 0,
+      review_status: 'organizing', confirmed_version: 0, confirmed_at: null, sort_order: 0,
       deleted_at: null, deletion_batch: null, change_items_json: '[]',
       ui_library_version: 0, ui_components_json: '[]', ui_library_usage_json: '{}'
     };
@@ -128,11 +128,11 @@ for (const source of ['rest-project', 'rest-flat', 'mcp'] as const) {
     if (isMcp) await mcp(pageTool, { requirementId: reqId, code: expectedPage.code, ...pagePatch });
     else await rest('PATCH', '/api/pages/' + pageId, pagePatch);
     assert.deepEqual(row('pages', pageId), {
-      ...expectedPage, title: '更新', change_role: 'context', spec_md: '新版', review_status: isMcp ? 'ready' : 'draft',
+      ...expectedPage, title: '更新', change_role: 'context', spec_md: '新版', review_status: isMcp ? 'organizing' : 'draft',
       endpoint_id: isMcp ? endpointId : null, sort_order: isMcp ? 0 : 4,
       legacy_code: isMcp ? '' : 'V0', base_code: isMcp ? '' : 'V0'
     });
-    checkUpdateEffects('pages', pageId, 'ready', 'draft');
+    checkUpdateEffects('pages', pageId, 'organizing', 'draft');
     const rejected = { title: '拒绝', changeRole: 'unknown' };
     assert.deepEqual(isMcp ? await mcp(pageTool, { pageId, ...rejected }, true)
       : await rest('PATCH', '/api/pages/' + pageId, rejected, 400), { error: '无效的页面变更角色：unknown', ...(isMcp ? { status: 400 } : {}) });
