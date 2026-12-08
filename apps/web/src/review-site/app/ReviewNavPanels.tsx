@@ -61,6 +61,7 @@ export function ReviewNavPanels({
             <aside className="hidden w-[250px] shrink-0 border-r border-[#1b242c] bg-[#26313b] md:flex md:flex-col">
               <ReviewSidebar
                 projectId={project.id}
+                isInternalPreview={m.isInternalPreview}
                 snapshotId={m.isInternalPreview ? null : m.activeSnapshot?.id}
                 pageDirectory={pageDirectory}
                 viewMode={effectiveViewMode}
@@ -94,6 +95,7 @@ export function ReviewNavPanels({
               <aside className="relative z-10 flex h-full w-[264px] max-w-[85vw] flex-col border-r border-[#1b242c] bg-[#26313b] shadow-2xl">
                 <ReviewSidebar
                   projectId={project.id}
+                  isInternalPreview={m.isInternalPreview}
                   snapshotId={m.isInternalPreview ? null : m.activeSnapshot?.id}
                   pageDirectory={pageDirectory}
                   viewMode={effectiveViewMode}
@@ -129,6 +131,7 @@ export function ReviewNavPanels({
               <aside className="relative z-10 flex h-full w-[270px] max-w-[85vw] flex-col bg-[#26313b] shadow-2xl">
                 <ReviewSidebar
                   projectId={project.id}
+                  isInternalPreview={m.isInternalPreview}
                   snapshotId={m.isInternalPreview ? null : m.activeSnapshot?.id}
                   pageDirectory={pageDirectory}
                   viewMode={effectiveViewMode}

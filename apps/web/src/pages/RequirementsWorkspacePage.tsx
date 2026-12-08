@@ -33,6 +33,7 @@ export function RequirementsWorkspacePage(props: RequirementsWorkspacePageProps)
   // Left List Pane (reused in Desktop Master & Mobile List)
   const listPane = (
     <RequirementListPane
+      projectId={props.project.id}
       isMobile={isMobile}
       endpoints={endpoints}
       customReqStatuses={customReqStatuses}

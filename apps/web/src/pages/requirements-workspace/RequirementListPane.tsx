@@ -1,13 +1,12 @@
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import { builtinReviewStatusLabel } from '@persim/shared';
 import { getPrdScoreMeta } from '../../lib/prd-score';
-
-import { usePagedList } from '../../components/ui/usePagedList';
+import { groupRequirementsByStatus, useStatusGroupExpansion } from '../../lib/requirementStatusGroups';
 
 import { useProjectReadonly } from '../../components/workbench-access';
 
-import type { CSSProperties, ReactNode } from 'react';
 import type { EndpointItem, RequirementItem, RequirementStatus, StatusItemConfig } from '@persim/shared';
-import { FileInput, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileInput, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 
 import { Button } from '../../components/ui/Button';
 import { formatTimestamp } from '../../lib/format';
@@ -24,6 +23,7 @@ const ALL_STATUS_FILTERS: Array<{ value: 'all' | RequirementStatus; label: strin
 ];
 
 interface RequirementListPaneProps {
+  projectId: string;
   isMobile: boolean;
   endpoints: EndpointItem[];
   customReqStatuses?: StatusItemConfig[];
@@ -49,6 +49,7 @@ interface RequirementListPaneProps {
 
 /** Left pane of the requirements workspace: create, search, filters and the requirement list. */
 export function RequirementListPane({
+  projectId,
   isMobile,
   endpoints,
   customReqStatuses,
@@ -67,10 +68,26 @@ export function RequirementListPane({
   onOpenIdeaWizard,
   onOpenTrash,
   onSelectRequirement,
-  resolveReqStatus,
 }: RequirementListPaneProps) {
   const readonly = useProjectReadonly();
-  const page = usePagedList(filteredRequirements, JSON.stringify([searchQuery, statusFilter, endpointFilter]));
+  const statusGroups = useMemo(
+    () =>
+      groupRequirementsByStatus(filteredRequirements, {
+        customStatuses: customReqStatuses,
+        // Workbench is the PM workspace: keep "organizing" expanded alongside active delivery, fold archived/done.
+        expandPrepByDefault: true,
+      }),
+    [filteredRequirements, customReqStatuses]
+  );
+  const activeGroupKey = useMemo(() => {
+    if (!selectedReqId) return null;
+    return statusGroups.find((g) => g.items.some((r) => r.id === selectedReqId))?.key ?? null;
+  }, [selectedReqId, statusGroups]);
+
+  const groupExp = useStatusGroupExpansion(`workbench:${projectId}`, statusGroups, {
+    forceExpandAll: searchQuery.trim() !== '' || statusFilter !== 'all',
+    activeGroupKey,
+  });
   return (
   <div
     className={
@@ -166,8 +183,8 @@ export function RequirementListPane({
       </div>
     </div>
 
-    {/* Requirement List */}
-    <div className={isMobile ? 'space-y-2' : 'flex-1 overflow-y-auto py-1'}>
+    {/* Requirement List (Grouped by Status) */}
+    <div className={isMobile ? 'space-y-2' : 'flex-1 overflow-y-auto'}>
       {loadingList ? (
         <div className="py-10 text-center text-xs text-stone-400">加载需求列表...</div>
       ) : listError ? listError : filteredRequirements.length === 0 ? (
@@ -197,93 +214,142 @@ export function RequirementListPane({
           </div>
         </div>
       ) : (
-        page.items.map((req) => {
-          const active = !isMobile && req.id === selectedReqId;
-          const statusInfo = resolveReqStatus(req.reviewStatus || req.status);
-          const p = String(req.priority ?? '').trim().toLowerCase();
-          const pTextCls =
-            p === 'p0' ? 'text-rose-600' : p === 'p1' ? 'text-amber-700' : 'text-stone-400';
-          return (
-            <button
-              key={req.id}
-              type="button"
-              aria-current={active ? 'true' : undefined}
-              onClick={() => onSelectRequirement(req.id)}
-              title={
-                req.confirmedAt
-                  ? `最后定稿：${formatTimestamp(req.confirmedAt)}`
-                  : req.updatedAt
-                    ? `最近更新：${formatTimestamp(req.updatedAt)}`
-                    : req.title
-              }
-              className={`block text-left transition ${
-                active
-                  ? 'mx-1.5 my-1 w-[calc(100%-12px)] rounded-xl border border-brand/70 bg-brand-soft/55 px-2.5 py-2.5 shadow-2xs'
-                  : 'w-full border-b border-stone-100 px-3 py-2.5 hover:bg-stone-50'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1.5 leading-none">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  {req.pinned && (
-                    <span className="rounded bg-amber-100 px-1 py-[1px] text-[9.5px] font-bold text-amber-800 shrink-0">
-                      顶
-                    </span>
-                  )}
-                  <span
-                    className={`font-mono text-[10.5px] font-semibold px-1.5 py-[1px] rounded shrink-0 ${
-                      active
-                        ? 'bg-brand/15 text-brand-ink'
-                        : 'bg-stone-100 text-stone-700'
-                    }`}
-                  >
-                    {req.code || 'REQ'}
-                  </span>
-                  {p && (
-                    <span className={`font-mono text-[10px] font-semibold uppercase shrink-0 ${pTextCls}`}>
-                      {p}
-                    </span>
-                  )}
-                  {(req.confirmedVersion ?? 0) > 0 && (
-                    <span className="font-mono text-[10px] text-stone-400 shrink-0">
-                      v{req.confirmedVersion}
-                    </span>
-                  )}
-                </div>
-                <span
-                  style={statusInfo.style}
-                  className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${statusInfo.cls}`}
-                >
-                  {statusInfo.label}
-                </span>
-              </div>
-
-              <div
-                className={`mt-1.5 text-[12.5px] leading-snug whitespace-normal break-words ${
-                  active ? 'font-bold text-stone-900' : 'font-medium text-stone-800'
-                }`}
+        <>
+          <div className="flex items-center justify-between gap-2 border-b border-stone-100 bg-stone-50/70 px-3 py-1.5 text-[11px] text-stone-500">
+            <span className="font-mono text-[10.5px]">
+              共 {filteredRequirements.length} 项 · 活跃 {groupExp.activeCount}
+            </span>
+            {searchQuery.trim() === '' && statusFilter === 'all' && groupExp.hasCollapsedDefault && (
+              <button
+                type="button"
+                onClick={() =>
+                  groupExp.allExpanded ? groupExp.resetToActiveOnly() : groupExp.expandAll()
+                }
+                className="font-medium text-stone-600 hover:text-stone-900 transition"
               >
-                {req.title}
-              </div>
-
-              <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-stone-400">
-                <span>{req.pageCount ?? 0} 个原型页</span>
-                {req.prdScore != null ? (
-                  <span
-                    className={`font-mono font-medium ${
-                      getPrdScoreMeta(req.prdScore).text
-                    }`}
-                  >
-                    {req.prdScore}分 · {getPrdScoreMeta(req.prdScore).label}
+                {groupExp.allExpanded ? '折叠已完成' : '全部展开'}
+              </button>
+            )}
+          </div>
+          {statusGroups.map((group) => {
+            const expanded = groupExp.isExpanded(group);
+            return (
+              <section key={group.key} className="border-b border-stone-100 last:border-b-0">
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() => groupExp.toggleGroup(group)}
+                  className={`sticky top-0 z-10 flex w-full items-center justify-between gap-2 border-b border-stone-100 px-3 py-1.5 text-left backdrop-blur-xs transition ${
+                    expanded
+                      ? 'bg-stone-50/95 text-stone-800 hover:bg-stone-100/80'
+                      : 'bg-white/95 text-stone-500 hover:bg-stone-50 hover:text-stone-800'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {expanded ? (
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-stone-400" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-stone-400" />
+                    )}
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: group.dotColor }}
+                    />
+                    <span className={`truncate text-[11.5px] ${expanded ? 'font-semibold' : 'font-medium'}`}>
+                      {group.label}
+                    </span>
                   </span>
-                ) : (
-                  <span>待质检</span>
+                  <span className="shrink-0 rounded-full bg-stone-200/70 px-1.5 py-[1px] font-mono text-[10px] font-medium text-stone-600">
+                    {group.items.length}
+                  </span>
+                </button>
+                {expanded && (
+                  <div className="py-0.5">
+                    {group.items.map((req) => {
+                      const active = !isMobile && req.id === selectedReqId;
+                      const p = String(req.priority ?? '').trim().toLowerCase();
+                      const pTextCls =
+                        p === 'p0' ? 'text-rose-600' : p === 'p1' ? 'text-amber-700' : 'text-stone-400';
+                      return (
+                        <button
+                          key={req.id}
+                          type="button"
+                          aria-current={active ? 'true' : undefined}
+                          onClick={() => onSelectRequirement(req.id)}
+                          title={
+                            req.confirmedAt
+                              ? `最后定稿：${formatTimestamp(req.confirmedAt)}`
+                              : req.updatedAt
+                                ? `最近更新：${formatTimestamp(req.updatedAt)}`
+                                : req.title
+                          }
+                          className={`block text-left transition ${
+                            active
+                              ? 'mx-1.5 my-1 w-[calc(100%-12px)] rounded-xl border border-brand/70 bg-brand-soft/55 px-2.5 py-2.5 shadow-2xs'
+                              : 'w-full border-b border-stone-100/80 last:border-b-0 px-3 py-2.5 hover:bg-stone-50'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5 leading-none">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {req.pinned && (
+                                <span className="rounded bg-amber-100 px-1 py-[1px] text-[9.5px] font-bold text-amber-800 shrink-0">
+                                  顶
+                                </span>
+                              )}
+                              <span
+                                className={`font-mono text-[10.5px] font-semibold px-1.5 py-[1px] rounded shrink-0 ${
+                                  active
+                                    ? 'bg-brand/15 text-brand-ink'
+                                    : 'bg-stone-100 text-stone-700'
+                                }`}
+                              >
+                                {req.code || 'REQ'}
+                              </span>
+                              {p && (
+                                <span className={`font-mono text-[10px] font-semibold uppercase shrink-0 ${pTextCls}`}>
+                                  {p}
+                                </span>
+                              )}
+                              {(req.confirmedVersion ?? 0) > 0 && (
+                                <span className="font-mono text-[10px] text-stone-400 shrink-0">
+                                  v{req.confirmedVersion}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[10.5px] text-stone-400 shrink-0">
+                              {req.pageCount ?? 0} 页
+                            </span>
+                          </div>
+
+                          <div
+                            className={`mt-1.5 text-[12.5px] leading-snug whitespace-normal break-words ${
+                              active ? 'font-bold text-stone-900' : 'font-medium text-stone-800'
+                            }`}
+                          >
+                            {req.title}
+                          </div>
+
+                          {req.prdScore != null && (
+                            <div className="mt-1 flex items-center justify-end text-[10.5px]">
+                              <span
+                                className={`font-mono font-medium ${
+                                  getPrdScoreMeta(req.prdScore).text
+                                }`}
+                              >
+                                {req.prdScore}分 · {getPrdScoreMeta(req.prdScore).label}
+                              </span>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
-              </div>
-            </button>
-          );
-        })
+              </section>
+            );
+          })}
+        </>
       )}
-      {!loadingList && !listError && page.controls}
     </div>
   </div>
   );

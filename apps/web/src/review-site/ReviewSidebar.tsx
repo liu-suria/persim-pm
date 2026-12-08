@@ -14,9 +14,11 @@ import { ReviewSidebarFilterBar } from './ReviewSidebarFilterBar';
 import { useSidebarExpansion } from './useSidebarExpansion';
 import { SidebarEndpointHeader, SidebarFlowRow, SidebarMenuTree, SidebarPageRow, SidebarRefPages } from './ReviewSidebarRows';
 import { buildVersionSections, endpointGroupFlows, filterSidebarRequirements, formatMenuPathTag, groupPagesByEndpoint } from './review-sidebar-model';
+import { groupRequirementsByStatus, useStatusGroupExpansion } from '../lib/requirementStatusGroups';
 
 interface ReviewSidebarProps {
   projectId?: string;
+  isInternalPreview?: boolean;
   snapshotId?: string | null;
   viewMode: Exclude<ViewMode, 'home'>;
   endpoints: ReviewEndpoint[];
@@ -41,6 +43,7 @@ interface ReviewSidebarProps {
 
 export function ReviewSidebar({
   projectId,
+  isInternalPreview = false,
   snapshotId,
   viewMode,
   endpoints,
@@ -132,6 +135,45 @@ export function ReviewSidebar({
     [filters.priority, filters.status, pagesByReqId, q, requirements],
   );
 
+  const requirementStatusGroups = useMemo(
+    () =>
+      groupRequirementsByStatus(filteredRequirements, {
+        customStatuses: requirementStatuses,
+        expandPrepByDefault: isInternalPreview,
+      }),
+    [filteredRequirements, requirementStatuses, isInternalPreview],
+  );
+
+  const activeSelectionReqId = useMemo(() => {
+    if (selection.type === 'requirement') return selection.id;
+    if (selection.type === 'page') {
+      if (selection.flowId) {
+        const fl = requirementFlows.find(f => f.id === selection.flowId);
+        if (fl) return fl.requirementId;
+      }
+      return (
+        pageById.get(selection.id)?.requirementId ??
+        requirementPageRefs.find(ref => ref.pageId === selection.id)?.requirementId ??
+        null
+      );
+    }
+    return null;
+  }, [selection, requirementFlows, pageById, requirementPageRefs]);
+
+  const activeStatusGroupKey = useMemo(() => {
+    if (!activeSelectionReqId) return null;
+    return requirementStatusGroups.find(g => g.items.some(r => r.id === activeSelectionReqId))?.key ?? null;
+  }, [activeSelectionReqId, requirementStatusGroups]);
+
+  const statusGroupExp = useStatusGroupExpansion(
+    `review:${isInternalPreview ? 'preview' : 'formal'}:${projectId ?? 'default'}`,
+    requirementStatusGroups,
+    {
+      forceExpandAll: Boolean(q) || filters.status !== 'all',
+      activeGroupKey: activeStatusGroupKey,
+    },
+  );
+
   const renderPageRow = (
     pg: ReviewPage,
     options?: { subtitle?: string; menuPathTag?: string; versionCount?: number; activeOverride?: boolean; indentPx?: number }
@@ -203,7 +245,8 @@ export function ReviewSidebar({
   const renderRequirementBlock = (
     r: ReviewRequirement,
     showVersionTags = false,
-    collapsible = true
+    collapsible = true,
+    groupedByStatus = false
   ) => {
     const reqPages = pagesByReqId.get(r.id) ?? [];
     const reqRefs = refsByReqId.get(r.id) ?? [];
@@ -297,7 +340,7 @@ export function ReviewSidebar({
               </span>
             )}
           </div>
-          {!hideStatus && (
+          {!hideStatus && !groupedByStatus && (
             <span className="shrink-0">
               <ReviewStatusBadge status={r.status} kind="requirement" theme="dark" compact subtle />
             </span>
@@ -643,25 +686,94 @@ export function ReviewSidebar({
               <div className="p-6 text-center text-xs text-[#94a3b8]">暂无匹配的需求</div>
             ) : (
               <>
-                <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-white/10 bg-[#26313b]/95 px-3 py-1.5 text-[11px] backdrop-blur-sm">
+                <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-white/10 bg-[#26313b]/95 px-3 py-1.5 text-[11px] backdrop-blur-sm">
                   <span
                     className="min-w-0 truncate font-mono text-[10.5px] text-[#8fa3b4]"
-                    title={q ? '搜索时匹配的需求自动展开' : `共 ${filteredRequirements.length} 个需求，点击展开单个需求`}
+                    title={q ? '搜索时匹配的需求分组自动展开' : `共 ${filteredRequirements.length} 项需求（活跃 ${statusGroupExp.activeCount} 项）`}
                   >
-                    {q ? `${filteredRequirements.length} 个匹配` : `共 ${filteredRequirements.length} 个需求`}
+                    {q
+                      ? `${filteredRequirements.length} 个匹配`
+                      : `共 ${filteredRequirements.length} 项 · 活跃 ${statusGroupExp.activeCount}`}
                   </span>
-                  {!q && hasExpandedReqInView && (
-                    <button
-                      type="button"
-                      onClick={() => setExpandedReqId(null)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium text-[#f5aa5c] outline-none transition hover:bg-white/10 hover:text-white focus-visible:ring-1 focus-visible:ring-[var(--review-brand)]"
-                    >
-                      <ChevronsDownUp className="h-3 w-3" />
-                      收起
-                    </button>
-                  )}
+                  <div className="flex shrink-0 items-center gap-1">
+                    {!q && filters.status === 'all' && statusGroupExp.hasCollapsedDefault && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          statusGroupExp.allExpanded
+                            ? statusGroupExp.resetToActiveOnly()
+                            : statusGroupExp.expandAll()
+                        }
+                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium text-[#b9c8d6] outline-none transition hover:bg-white/10 hover:text-white focus-visible:ring-1 focus-visible:ring-[var(--review-brand)]"
+                      >
+                        {statusGroupExp.allExpanded
+                          ? (isInternalPreview ? '折叠已完成' : '仅看活跃')
+                          : '全部展开'}
+                      </button>
+                    )}
+                    {!q && hasExpandedReqInView && (
+                      <button
+                        type="button"
+                        onClick={() => setExpandedReqId(null)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium text-[#f5aa5c] outline-none transition hover:bg-white/10 hover:text-white focus-visible:ring-1 focus-visible:ring-[var(--review-brand)]"
+                      >
+                        <ChevronsDownUp className="h-3 w-3" />
+                        收起
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {filteredRequirements.map(r => renderRequirementBlock(r, !isGuest, true))}
+                {requirementStatusGroups.map(group => {
+                  const groupOpen = statusGroupExp.isExpanded(group);
+                  const isCold = group.tier !== 'active';
+                  return (
+                    <section key={group.key} className="border-b border-white/[0.06] last:border-b-0">
+                      <button
+                        type="button"
+                        aria-expanded={groupOpen}
+                        onClick={() => statusGroupExp.toggleGroup(group)}
+                        className={`sticky top-[29px] z-10 flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left transition ${
+                          groupOpen
+                            ? 'bg-[#202a33]/95 text-[#e6edf4] hover:bg-[#1b242d]'
+                            : 'bg-[#232d37]/90 text-[#9db0c2] hover:bg-white/[0.05] hover:text-[#e6edf4]'
+                        } backdrop-blur-sm`}
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {groupOpen ? (
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#7f95a8]" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#7f95a8]" />
+                          )}
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: group.dotColor }}
+                          />
+                          <span
+                            className={`truncate text-[11.5px] ${
+                              isCold && !groupOpen ? 'font-medium' : 'font-semibold'
+                            }`}
+                          >
+                            {group.label}
+                          </span>
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-[1px] font-mono text-[10px] leading-tight ${
+                            groupOpen
+                              ? 'bg-white/10 text-[#d0dde8]'
+                              : 'bg-white/[0.06] text-[#8fa3b4]'
+                          }`}
+                        >
+                          {group.items.length}
+                        </span>
+                      </button>
+                      <Collapse open={groupOpen}>
+                        <div className="bg-[#26313b]">
+                          {group.items.map(r => renderRequirementBlock(r, !isGuest, true, true))}
+                        </div>
+                      </Collapse>
+                    </section>
+                  );
+                })}
               </>
             )}
           </div>
