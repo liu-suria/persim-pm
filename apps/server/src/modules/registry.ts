@@ -151,7 +151,7 @@ export async function registerCoreDomainModules(
   await registerAnnotationClusterRoutes(app, requireAuth);
   registerAnnotationConversionRoutes(app, { requireAuth });
   await registerReviewRoutes(app, { dbPath, requireAuth });
-  registerPrototypeV2Routes(app);
+  registerPrototypeV2Routes(app, { requireAuth });
 }
 
 /**

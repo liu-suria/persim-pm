@@ -2,7 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
 import { readHead } from './heads.js';
 import { readPackage, readPackageFile } from './package-store.js';
-import { renderAtomicDocument, renderDeviceFrameShellHtml } from './render.js';
+import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
+import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
+import { canViewUnconfirmedDrafts, resolveReviewActor } from '../review-access/review-actor.js';
 import { resolveSharedAsset } from './shared-assets.js';
 
 function etagMatches(ifNoneMatch: string | undefined, etag: string): boolean {
@@ -14,10 +16,10 @@ function etagMatches(ifNoneMatch: string | undefined, etag: string): boolean {
 /**
  * Registers Prototype v2 HTTP routes (§6.2):
  * - `GET /api/projects/:id/shared/:version/*` (ETag + `@layer project.shared` wrapping for CSS)
- * - `GET /api/projects/:id/review-pages/:pageId/v2/render` (`?view=&frame=bare|device&pkg=`)
  * - `GET /api/projects/:id/review-pages/:pageId/v2/assets/*` (`?pkg=`)
+ * Pages themselves render through the review render route, whose v2 branch applies the same visibility.
  */
-export function registerPrototypeV2Routes(app: FastifyInstance): void {
+export function registerPrototypeV2Routes(app: FastifyInstance, options: { requireAuth: boolean }): void {
   // 1. Shared asset serving (versioned immutable or 'latest')
   app.get<{
     Params: { id: string; version: string; '*': string };
@@ -70,73 +72,8 @@ export function registerPrototypeV2Routes(app: FastifyInstance): void {
     return reply.send(Buffer.from(resolved.bytes));
   });
 
-  // 2. Atomic v2 page render (?view=&frame=bare|device&pkg=)
-  app.get<{
-    Params: { id: string; pageId: string };
-    Querystring: { view?: string; frame?: string; pkg?: string; frameId?: string };
-  }>('/api/projects/:id/review-pages/:pageId/v2/render', async (request, reply) => {
-    const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).type('text/plain').send(PROJECT_NOT_FOUND);
-
-    const page = app.db
-      .prepare('SELECT id, name FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
-      .get(request.params.pageId, project.id) as { id: string; name: string } | undefined;
-    if (!page) return reply.code(404).type('text/plain').send('页面不存在');
-
-    const head = readHead(app.db, page.id);
-    const requestedPkg = request.query?.pkg?.trim();
-    let packageId: string | null = null;
-    if (requestedPkg) {
-      const pkg = readPackage(app.db, requestedPkg);
-      if (!pkg || pkg.page_id !== page.id || pkg.project_id !== project.id || pkg.format_version !== 2) {
-        return reply.code(404).type('text/plain').send('页面包不存在');
-      }
-      packageId = pkg.id;
-    } else if (head) {
-      packageId = head.draft_package_id;
-    }
-
-    if (!packageId) {
-      return reply.code(404).type('text/plain').send('该页面尚未启用原子原型 v2');
-    }
-
-    const rendered = renderAtomicDocument(app.db, {
-      projectId: project.id,
-      pageId: page.id,
-      packageId,
-      viewKey: request.query?.view,
-      mode: 'draft',
-      frameId: request.query?.frameId,
-    });
-
-    if (request.query?.frame === 'device') {
-      const qs = new URLSearchParams();
-      if (rendered.viewKey) qs.set('view', rendered.viewKey);
-      qs.set('frame', 'bare');
-      if (requestedPkg) qs.set('pkg', requestedPkg);
-      const iframeSrc = `/api/projects/${encodeURIComponent(project.id)}/review-pages/${encodeURIComponent(page.id)}/v2/render?${qs.toString()}`;
-      const shellHtml = renderDeviceFrameShellHtml({
-        title: page.name || page.id,
-        iframeSrc,
-        shell: rendered.shellProfile,
-      });
-      return reply
-        .header('Cache-Control', 'no-store')
-        .header('X-Content-Type-Options', 'nosniff')
-        .type('text/html; charset=utf-8')
-        .send(shellHtml);
-    }
-
-    return reply
-      .header('Content-Security-Policy', rendered.csp)
-      .header('Cache-Control', 'no-store')
-      .header('X-Content-Type-Options', 'nosniff')
-      .header('ETag', `"${rendered.packageHash}"`)
-      .type('text/html; charset=utf-8')
-      .send(rendered.html);
-  });
-
-  // 3. Atomic v2 package-local assets (assets/*)
+  // 2. Atomic v2 package-local assets (assets/*). Same visibility as the page render route:
+  // requirement scope from the review identity, and customers/guests only see confirmed packages.
   app.get<{
     Params: { id: string; pageId: string; '*': string };
     Querystring: { pkg?: string };
@@ -149,16 +86,42 @@ export function registerPrototypeV2Routes(app: FastifyInstance): void {
       return reply.code(400).send({ error: '无效的资源路径' });
     }
 
-    const head = readHead(app.db, request.params.pageId);
+    const page = app.db
+      .prepare('SELECT id, requirement_id FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
+      .get(request.params.pageId, project.id) as { id: string; requirement_id: string } | undefined;
+    if (!page) return reply.code(404).send({ error: '页面不存在' });
+
+    const snapshot = activeReviewSnapshot(app.db, project.id);
+    const actorInfo = resolveReviewActor(app.db, request, project.id, snapshot?.manifest.catalog);
+    if (actorInfo.allowedRequirementIds && !actorInfo.allowedRequirementIds.has(String(page.requirement_id))) {
+      return reply.code(403).send({ error: '无权查看该页面' });
+    }
+    const guestSession = verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], project.id);
+    const draftsAllowed = canViewUnconfirmedDrafts(actorInfo, {
+      requireAuth: options.requireAuth,
+      guestSession,
+      reviewHost: Boolean(request.reviewSiteProjectId),
+    });
+    const confirmed = (app.db
+      .prepare(
+        `SELECT package_id FROM milestones
+         WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND package_id IS NOT NULL
+         ORDER BY version DESC`
+      )
+      .all(project.id, page.id) as Array<{ package_id: string }>).map(r => r.package_id);
+
     const requestedPkg = request.query?.pkg?.trim();
     let packageId: string | null = null;
     if (requestedPkg) {
       const pkg = readPackage(app.db, requestedPkg);
-      if (pkg && pkg.page_id === request.params.pageId && pkg.project_id === project.id) {
+      if (pkg && pkg.page_id === page.id && pkg.project_id === project.id && (draftsAllowed || confirmed.includes(pkg.id))) {
         packageId = pkg.id;
       }
-    } else if (head && head.project_id === project.id) {
-      packageId = head.draft_package_id;
+    } else if (draftsAllowed) {
+      const head = readHead(app.db, page.id);
+      packageId = head && head.project_id === project.id ? head.draft_package_id : null;
+    } else {
+      packageId = confirmed[0] ?? null;
     }
 
     if (!packageId) {
@@ -177,7 +140,7 @@ export function registerPrototypeV2Routes(app: FastifyInstance): void {
 
     return reply
       .header('ETag', etag)
-      .header('Cache-Control', 'public, max-age=31536000, immutable')
+      .header('Cache-Control', draftsAllowed ? 'private, max-age=31536000, immutable' : 'public, max-age=31536000, immutable')
       .header('X-Content-Type-Options', 'nosniff')
       .type(file.mime)
       .send(Buffer.from(file.bytes));

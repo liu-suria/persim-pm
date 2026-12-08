@@ -1,10 +1,23 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { ensurePageSpecRevisionsAndFts } from '../page-storage-index.js';
 import { ensureFlowVersionNumbers } from '../flow-version-numbers.js';
-import { ATOMIC_PROTOTYPE_DDL } from '../schema/atomic-prototype.js';
+import { ATOMIC_PROTOTYPE_TABLES_DDL, ATOMIC_PROTOTYPE_TRIGGERS_DDL } from '../schema/atomic-prototype.js';
 import { hasColumn, getTableSql, type SchemaMigrationStep } from './helpers.js';
 
 const SECURE_DELETE = ['OFF', 'ON', 'FAST'] as const;
+
+/**
+ * Creates each trigger only when its table exists, so a partial legacy database (one without a
+ * milestones table, say) still upgrades. initSchema creates every base table before migrations run,
+ * so a complete database always gets every trigger.
+ */
+function execTriggersOnExistingTables(db: DatabaseSync, ddl: string): void {
+  for (const statement of ddl.split(/(?=CREATE TRIGGER)/)) {
+    const target = /\b(?:BEFORE|AFTER|INSTEAD OF)\s+(?:INSERT|DELETE|UPDATE(?:\s+OF\s+[\w\s,]+?)?)\s+ON\s+(\w+)/i.exec(statement)?.[1];
+    if (!target) continue;
+    if (getTableSql(db, target)) db.exec(statement);
+  }
+}
 
 /** Whether an older backup database still holds a full guest link token in the retired share_token column. */
 export function holdsPlainGuestTokens(db: DatabaseSync): boolean {
@@ -424,7 +437,8 @@ export const STEPS_2026_12: SchemaMigrationStep[] = [
       addColumnIfMissing('annotations', 'view_key', "TEXT NOT NULL DEFAULT ''");
       addColumnIfMissing('annotations', 'anchor_v2', "TEXT NOT NULL DEFAULT ''");
       addColumnIfMissing('annotations', 'remap_status', "TEXT NOT NULL DEFAULT '' CHECK (remap_status IN ('','mapped','page_level','unmapped'))");
-      db.exec(ATOMIC_PROTOTYPE_DDL);
+      db.exec(ATOMIC_PROTOTYPE_TABLES_DDL);
+      execTriggersOnExistingTables(db, ATOMIC_PROTOTYPE_TRIGGERS_DDL);
     }
   },
 ];

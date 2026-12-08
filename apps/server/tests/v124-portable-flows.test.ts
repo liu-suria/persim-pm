@@ -60,6 +60,8 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
     ],
   });
   await request('POST', base + '/project-flows', { title: '未绑定蓝图' }, 201);
+  // Audit 2026-12-08: an archived blueprint and a step's v2 view survive the copy.
+  app.db.prepare("UPDATE project_flows SET status = 'archived' WHERE project_id = 'p' AND title = '未绑定蓝图'").run();
   const { flow: standalone } = await request('POST', base + '/requirements/b/flows', { title: '独立画板' }, 201);
   // A step of the standalone board that jumps into the checkout board.
   app.db.prepare(`INSERT INTO requirement_flow_nodes(id,flow_id,page_id,node_role,target_flow_id,sort_order,created_at,updated_at)
@@ -71,6 +73,7 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   app.db.prepare(`INSERT INTO requirement_flow_edges(id,flow_id,source_node_id,target_node_id,edge_type,condition_label,trigger_label,sort_order,created_at,updated_at)
     VALUES('edge1',?,'entry1',?,'main','已登录','扫码',0,?,?)`).run(flow.id, firstStep, at, at);
   app.db.prepare("UPDATE requirement_flows SET layout_direction = 'vertical' WHERE id = ?").run(flow.id);
+  app.db.prepare("UPDATE requirement_flow_nodes SET view_key = 'paid' WHERE id = ?").run(firstStep);
   // As if earlier versions had been deleted: the copy keeps the stored number.
   app.db.prepare('UPDATE requirement_flows SET version_no = 5 WHERE id = ?').run(flow.id);
   app.db.prepare(`UPDATE pages SET change_role = 'modified', change_note = '改为国美红', change_items_json = '[{"tag":"视觉","text":"按钮换色"}]' WHERE id = 'pga'`).run();
@@ -105,6 +108,8 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
   const bp = projectFlows.find((r: { title: string }) => r.title === '结账');
   const board = flows.find((r: { projectFlowId: string }) => r.projectFlowId === bp.id);
   assert.deepEqual(projectFlows.find((r: { title: string }) => r.title === '未绑定蓝图').bindings, []);
+  assert.equal(app.db.prepare("SELECT status FROM project_flows WHERE project_id = ? AND title = '未绑定蓝图'").get(copy.projectId)?.status, 'archived');
+  assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id = n.flow_id WHERE f.project_id = ? AND n.view_key = 'paid'").get(copy.projectId)?.n, 1);
   assert.equal(flows.find((r: { title: string }) => r.title === '独立画板').projectFlowId, null);
   assert.notEqual(bp.id, projectFlow.id);
   assert.notEqual(board.id, flow.id);

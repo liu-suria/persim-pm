@@ -5,7 +5,6 @@ import {
   endpointFormFactor,
   escapeHtml,
   resolveViewTarget,
-  shellContentSize,
   shellCssVars,
   type EndpointKind,
   type ShellProfile,
@@ -43,23 +42,10 @@ export interface RenderAtomicDocumentOptions {
 
 export interface RenderedAtomicDocument {
   html: string;
-  csp: string;
   viewKey: string;
   shellProfile: ShellProfile;
   packageHash: string;
 }
-
-const DEFAULT_V2_CSP = [
-  "default-src 'self' data: blob:",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self' data:",
-  "media-src 'self' data: blob:",
-  "connect-src 'none'",
-  "object-src 'none'",
-  "base-uri 'none'",
-].join('; ');
 
 function resolveShellProfile(
   endpointKind: EndpointKind,
@@ -328,72 +314,8 @@ export function renderAtomicDocument(
 
   return {
     html,
-    csp: DEFAULT_V2_CSP,
     viewKey: activeView,
     shellProfile,
     packageHash: pkg.package_hash,
   };
-}
-
-/**
- * Minimal standalone device shell host page for `?frame=device` (§2.1).
- * Renders bezel, status bar, optional miniprogram capsule, content iframe, and home indicator outside the iframe.
- */
-export function renderDeviceFrameShellHtml(opts: {
-  title: string;
-  iframeSrc: string;
-  shell: ShellProfile;
-}): string {
-  const { shell } = opts;
-  const content = shellContentSize(shell);
-  const isLight = shell.statusbar === 'light';
-  const fg = isLight ? '#ffffff' : '#0f172a';
-  const bg = isLight ? '#0f172a' : '#ffffff';
-  const showCapsule = shell.kind === 'miniprogram' && shell.capsule;
-
-  const statusBarHtml =
-    shell.safeTop > 0
-      ? `<div class="persim-shell-status" style="height:${shell.safeTop}px;color:${fg};background:${bg};">
-          <span class="time">9:41</span>
-          <span class="indicators">5G · 100%</span>
-        </div>`
-      : '';
-
-  const capsuleHtml = showCapsule
-    ? `<div class="persim-shell-capsule" style="top:${shell.safeTop + 6}px;right:8px;width:${shell.capsuleInset - 12}px;height:${shell.capsuleHeight}px;" aria-hidden="true">
-        <span>•••</span><span class="sep"></span><span>◎</span>
-      </div>`
-    : '';
-
-  const homeHtml =
-    shell.homeIndicator && shell.safeBottom > 0
-      ? `<div class="persim-shell-home" style="height:${shell.safeBottom}px;background:${bg};"><span style="background:${fg};"></span></div>`
-      : '';
-
-  return `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(opts.title)}</title>
-<style>
-  html,body{margin:0;padding:0;min-height:100vh;background:#e2e8f0;display:grid;place-items:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
-  .persim-device{position:relative;width:${shell.width}px;height:${shell.height}px;border-radius:${shell.safeTop > 0 ? 44 : 8}px;overflow:hidden;background:${bg};box-shadow:0 24px 60px rgba(15,23,42,.24),0 0 0 10px #0f172a;display:flex;flex-direction:column;}
-  .persim-shell-status{display:flex;align-items:flex-end;justify-content:space-between;padding:0 24px 8px;font-size:13px;font-weight:600;flex:none;user-select:none;}
-  .persim-shell-capsule{position:absolute;z-index:20;display:flex;align-items:center;justify-content:space-evenly;border-radius:999px;border:1px solid rgba(15,23,42,.14);background:rgba(255,255,255,.82);color:#0f172a;font-size:12px;backdrop-filter:blur(8px);pointer-events:none;}
-  .persim-shell-capsule .sep{width:1px;height:14px;background:rgba(15,23,42,.18);}
-  .persim-shell-iframe{width:${content.width}px;height:${content.height}px;border:0;flex:1 1 auto;display:block;background:#fff;}
-  .persim-shell-home{display:flex;align-items:center;justify-content:center;flex:none;}
-  .persim-shell-home span{width:134px;height:5px;border-radius:999px;opacity:.85;}
-</style>
-</head>
-<body>
-  <div class="persim-device" data-shell-kind="${escapeHtml(shell.kind)}">
-    ${statusBarHtml}
-    ${capsuleHtml}
-    <iframe class="persim-shell-iframe" src="${escapeHtml(opts.iframeSrc)}" sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe>
-    ${homeHtml}
-  </div>
-</body>
-</html>`;
 }

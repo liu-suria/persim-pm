@@ -105,8 +105,8 @@ function purgeProject(
   expectedDeletedAt: string | undefined,
   sessionId: string | null
 ): void {
-  app.db.exec('BEGIN');
-  try {
+  // runTransaction (BEGIN IMMEDIATE) holds afterCommit effects until the purge has committed.
+  runTransaction(app.db, () => {
     const current = app.db.prepare('SELECT deleted_at FROM projects WHERE id=?').get(existing.id);
     const observed = expectedDeletedAt ?? app.db.prepare(
       'SELECT deleted_at FROM project_trash_views WHERE session_id=? AND project_id=?'
@@ -172,11 +172,7 @@ function purgeProject(
     });
 
     collectUnreferencedData(app.db);
-    app.db.exec('COMMIT');
-  } catch (err) {
-    app.db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
 export async function registerProjectRoutes(app: FastifyInstance): Promise<void> {

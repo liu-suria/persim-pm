@@ -360,8 +360,6 @@ WHEN NEW.package_id IS NOT NULL AND NOT EXISTS (
 BEGIN SELECT RAISE(ABORT, 'milestone must lock a sealed v2 package'); END;
 `;
 
-export const ATOMIC_PROTOTYPE_DDL = `${ATOMIC_PROTOTYPE_TABLES_DDL}\n${ATOMIC_PROTOTYPE_TRIGGERS_DDL}`;
-
 export const ATOMIC_PROTOTYPE_TRIGGER_NAMES = [
   'trg_content_blobs_immutable',
   'trg_page_packages_sealed_immutable',

@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { MAX_FLOW_VERSION_NO } from '../../db/flow-version-numbers.js';
 import { createId } from '../../utils/ids.js';
 import { CommandError } from '../../utils/command.js';
+import { VIEW_KEY_RE } from '@persim/shared';
 
 type Row = Record<string, unknown>;
 export interface PortableFlows {
@@ -22,7 +23,7 @@ export function exportFlows(
 ) {
   const projectFlows = db
     .prepare(
-      'SELECT id, endpoint_id, code, title, description, sort_order, created_at, updated_at FROM project_flows WHERE project_id=? ORDER BY sort_order, created_at, id',
+      'SELECT id, endpoint_id, code, title, description, status, sort_order, created_at, updated_at FROM project_flows WHERE project_id=? ORDER BY sort_order, created_at, id',
     )
     .all(projectId);
   const requirementFlows = db
@@ -34,7 +35,7 @@ export function exportFlows(
   const liveFlows = new Set(requirementFlows.map((r) => r.id));
   const nodes = db
     .prepare(
-      'SELECT n.id, n.flow_id, n.page_id, n.parent_node_id, n.node_kind, n.node_label, n.node_role, n.trigger_label, n.target_flow_id, n.lane_id, n.lane_label, n.pos_x, n.pos_y, n.is_terminal, n.sort_order, n.created_at, n.updated_at FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id=n.flow_id WHERE f.project_id=? ORDER BY n.sort_order, n.created_at, n.id',
+      'SELECT n.id, n.flow_id, n.page_id, n.parent_node_id, n.node_kind, n.node_label, n.node_role, n.trigger_label, n.target_flow_id, n.lane_id, n.lane_label, n.pos_x, n.pos_y, n.is_terminal, n.view_key, n.sort_order, n.created_at, n.updated_at FROM requirement_flow_nodes n JOIN requirement_flows f ON f.id=n.flow_id WHERE f.project_id=? ORDER BY n.sort_order, n.created_at, n.id',
     )
     .all(projectId)
     // Entry and decision nodes carry no page; page nodes travel only with their page.
@@ -72,6 +73,13 @@ function optionalText(value: unknown): string | null {
 
 function optionalNumber(value: unknown): number | null {
   return value == null ? null : order(value);
+}
+
+function viewKey(value: unknown): string {
+  if (value == null || value === '') return '';
+  const key = text(value);
+  if (!VIEW_KEY_RE.test(key)) invalid();
+  return key;
 }
 
 function order(value: unknown): number {
@@ -146,7 +154,7 @@ export function importFlows(
   const boards = mapIds(flows, 'flow');
   const steps = mapIds(nodes, 'fn');
   const insertProject = db.prepare(
-    'INSERT INTO project_flows(id,project_id,endpoint_id,code,title,description,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
+    'INSERT INTO project_flows(id,project_id,endpoint_id,code,title,description,status,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
   );
   for (const r of projects) {
     insertProject.run(
@@ -156,6 +164,8 @@ export function importFlows(
       text(r.code),
       text(r.title),
       text(r.description),
+      // Older bundles carry no status; an archived blueprint stays archived in the copy.
+      r.status === 'archived' ? 'archived' : 'active',
       order(r.sort_order),
       text(r.created_at),
       text(r.updated_at),
@@ -194,7 +204,7 @@ export function importFlows(
   const roots = nodes.filter((r) => r.parent_node_id === null);
   const parents = new Map(roots.map((r) => [r.id, r.flow_id]));
   const insertNode = db.prepare(
-    'INSERT INTO requirement_flow_nodes(id,flow_id,page_id,parent_node_id,node_kind,node_label,node_role,trigger_label,target_flow_id,lane_id,lane_label,pos_x,pos_y,is_terminal,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    'INSERT INTO requirement_flow_nodes(id,flow_id,page_id,parent_node_id,node_kind,node_label,node_role,trigger_label,target_flow_id,lane_id,lane_label,pos_x,pos_y,is_terminal,view_key,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
   );
   for (const r of [...roots, ...nodes.filter((r) => r.parent_node_id !== null)]) {
     if (r.parent_node_id !== null && parents.get(r.parent_node_id) !== r.flow_id) invalid();
@@ -219,6 +229,8 @@ export function importFlows(
       optionalNumber(r.pos_x),
       optionalNumber(r.pos_y),
       r.is_terminal ? 1 : 0,
+      // The v2 view a step points at; bundles from before v1.3 have none.
+      viewKey(r.view_key),
       order(r.sort_order),
       text(r.created_at),
       text(r.updated_at),
