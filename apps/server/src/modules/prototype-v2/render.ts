@@ -6,6 +6,7 @@ import {
   escapeHtml,
   resolveViewTarget,
   shellCssVars,
+  pageEndpointKind,
   type EndpointKind,
   type ShellProfile,
 } from '@persim/shared';
@@ -220,7 +221,7 @@ export function renderAtomicDocument(
     | undefined;
 
   const endpointId = pageRow?.endpoint_id ?? null;
-  const endpointKind = (pageRow?.endpoint_kind ?? 'desktop') as EndpointKind;
+  const endpointKind = pageEndpointKind(pageRow?.endpoint_kind);
   const shellProfile = resolveShellProfile(endpointKind, pageRow?.shell_profile_json);
 
   const viewRows = listPackageViews(db, opts.packageId);

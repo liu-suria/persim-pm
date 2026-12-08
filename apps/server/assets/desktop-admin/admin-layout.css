@@ -1,0 +1,494 @@
+/* Persim Desktop Admin UI — Module 2/3: Full-Width Canvas, 9-Type Filter Control Library, Standard Data Table & Form Alignment */
+
+/* 1. Full-Width Canvas (Excludes modals/dialogs & login) */
+html body {
+  background: #F8F7F4;
+  color: #1C1917;
+  margin: 0;
+}
+html body:not([data-view="login"]) [data-view-outlet] > :not(dialog):not(.modal):not(.modal-mask):not(.rc-modal-mask):not([role="dialog"]),
+html body:not([data-view="login"]) main:not(.login-main):not(.auth-main),
+html body:not([data-view="login"]) .page:not(.login-page),
+html body:not([data-view="login"]) .container:not(.login-container),
+html body:not([data-view="login"]) .wrap:not(.login-wrap),
+html body:not([data-view="login"]) .shell:not(.login-shell),
+html body:not([data-view="login"]) .workspace {
+  max-width: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* 2. Master-Detail & Table Toolbar */
+html body .rc-layout,
+html body .rc-shell { gap: 16px; }
+html body .rc-tree-panel { padding: 16px; box-sizing: border-box; }
+html body .rc-detail-panel { padding: 20px 24px; box-sizing: border-box; }
+html body .persim-tb-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+html body .persim-tb-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* 3. Enterprise 9-Type Fixed-Width Filter Control Library (Uniform 36px height, horizontal flex-wrap) */
+html body [data-ctrl="filter-bar"].persim-protable-filter,
+html body [data-ctrl="filter-bar"] > [data-slot="row"],
+html body [data-ctrl="filter-bar"] > [data-slot="more"],
+html body .persim-protable-filter.persim-protable-filter,
+html body form#filter.persim-protable-filter.persim-protable-filter,
+html body form#search.persim-protable-filter.persim-protable-filter {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+html body [data-ctrl="filter-bar"] [data-slot="field"],
+html body .persim-protable-filter.persim-protable-filter > .persim-filter-field.persim-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 0 0 auto;
+  width: 200px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+html body form#search.persim-protable-filter > .persim-filter-field,
+html body form#filter.persim-protable-filter > .persim-filter-field {
+  flex: 0 0 auto;
+}
+html body [data-ctrl="filter-bar"] [data-filter-type="select-sm"],
+html body .persim-protable-filter.persim-protable-filter > .persim-filter-field[data-filter-type="select-sm"] { width: 140px; }
+html body [data-ctrl="filter-bar"] [data-filter-type="date"],
+html body .persim-protable-filter.persim-protable-filter > .persim-filter-field[data-filter-type="date"] { width: 160px; }
+html body [data-ctrl="filter-bar"] [data-filter-type="select"],
+html body .persim-protable-filter.persim-protable-filter > .persim-filter-field[data-filter-type="select"] { width: 180px; }
+html body [data-ctrl="filter-bar"] [data-filter-type="input-code"],
+html body .persim-protable-filter.persim-protable-filter > .persim-filter-field[data-filter-type="input-code"] { width: 200px; }
+html body [data-ctrl="filter-bar"] [data-filter-type="number-range"],
+html body .persim-protable-filter.persim-protable-filter > .persim-filter-field[data-filter-type="number-range"] { width: 220px; }
+html body [data-ctrl="filter-bar"] [data-filter-type="input-keyword"],
+html body [data-ctrl="filter-bar"] [data-filter-type="cascader"],
+html body [data-ctrl="filter-bar"] [data-filter-type="select-multi"],
+html body .persim-protable-filter.persim-protable-filter > .persim-filter-field[data-filter-type="input-keyword"],
+html body .persim-protable-filter.persim-protable-filter > .persim-filter-field[data-filter-type="cascader"],
+html body .persim-protable-filter.persim-protable-filter > .persim-filter-field[data-filter-type="select-multi"] { width: 240px; }
+html body [data-ctrl="filter-bar"] [data-filter-type="date-range"],
+html body .persim-protable-filter.persim-protable-filter > .persim-filter-field[data-filter-type="date-range"] { width: 280px; }
+
+html body [data-filter-type] .ui-range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+html body .persim-protable-filter.persim-protable-filter .ui-filter-field { margin-bottom: 0; }
+html body .persim-protable-filter.persim-protable-filter > .persim-extra-field.persim-extra-field[hidden],
+html body .persim-protable-filter.persim-protable-filter:not(.persim-expanded) > .persim-extra-field.persim-extra-field,
+html body form#search.persim-protable-filter > .persim-extra-field[hidden],
+html body form#search.persim-protable-filter:not(.persim-expanded) > .persim-extra-field {
+  display: none;
+}
+html body .persim-protable-filter > .persim-filter-field :is(input:not([type=checkbox]):not([type=radio]), select),
+html body [data-ctrl="filter-bar"] [data-slot="field"] :is(input:not([type=checkbox]):not([type=radio]), select) {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid #D6D3D1;
+  border-radius: 8px;
+  background-color: #FFFFFF;
+  box-sizing: border-box;
+}
+html body .persim-protable-filter > .persim-filter-actions,
+html body [data-ctrl="filter-bar"] [data-slot="actions"] {
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  white-space: nowrap;
+  margin: 0;
+  padding: 0;
+}
+
+/* 4. Unified Global Form Control Baseline (Covers ALL filters, forms, create/edit pages & modals — zero borderless inputs) */
+html body input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=button]):not([type=submit]):not([type=reset]),
+html body select,
+html body :is(.field, label, .form-item, .dialog-body, .modal-body, .persim-modal-bd, .persim-dialog-spec-left) select,
+html body textarea {
+  border: 1px solid #D6D3D1;
+  border-radius: 8px;
+  background-color: #FFFFFF;
+  color: #1C1917;
+  font-size: 13px;
+  font-family: inherit;
+  box-sizing: border-box;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+html body input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=button]):not([type=submit]):not([type=reset]),
+html body select {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+}
+html body textarea {
+  padding: 8px 10px;
+  min-height: 76px;
+  line-height: 1.5;
+}
+html body input:not([type=checkbox]):not([type=radio]):focus,
+html body select:focus,
+html body textarea:focus {
+  outline: none;
+  border-color: #B45309;
+  box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.12);
+}
+html body input:disabled,
+html body input[readonly],
+html body select:disabled,
+html body textarea:disabled {
+  background-color: #F5F5F4;
+  color: #78716C;
+}
+html body #persimRuntimeModalMask .persim-modal-bd :is(.field, label, .form-item) :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 5. Standard Data Table & Fixed-Floor 168px Right-Pinned Operations Column */
+html body .table-wrap.ui-table-wrap { width: 100%; max-width: none; }
+html body table { table-layout: auto; }
+html body table thead th {
+  background: #FAFAF9;
+  color: #57534E;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  padding: 10px 12px;
+  line-height: 1.4;
+  border-bottom: 1px solid #E7E5E4;
+}
+html body table tbody td {
+  padding: 10px 12px;
+  line-height: 1.45;
+  vertical-align: middle;
+}
+html body table tbody td small,
+html body table tbody td .sub {
+  line-height: 1.35;
+  margin-top: 2px;
+}
+html body table thead th:last-child,
+html body table tbody td:last-child {
+  width: 168px;
+  min-width: 168px;
+  max-width: none;
+  padding-left: 16px;
+  padding-right: 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+html body table tbody td:last-child :is(.actions, .row-actions, .rc-row-actions, .op-actions, .ops, .table-actions, .actioncell, .dp-ops) {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: center;
+  white-space: nowrap;
+  max-width: none;
+}
+
+
+/* OP-012 & v2-filter-card normalization */
+html body table tbody td:last-child > div,
+html body table tbody td:last-child > span {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+html body .v2-filter-card [data-filter-type="select-sm"] { width: 140px; flex: 0 0 140px; }
+html body .v2-filter-card [data-filter-type="select"] { width: 180px; flex: 0 0 180px; }
+html body .v2-filter-card [data-filter-type="input-code"] { width: 200px; flex: 0 0 200px; }
+html body .v2-filter-card [data-filter-type="input-keyword"] { width: 240px; flex: 0 0 240px; }
+
+/* Opaque solid sticky operations column (zero hover bleed-through across ALL 44 pages) */
+html body table thead th:last-child,
+html body .table-wrap table thead th:last-child,
+html body .ui-table-wrap table thead th:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 6;
+  background: #FAFAF9;
+  background-color: #FAFAF9;
+  border-left: 1px solid #E7E5E4;
+  box-shadow: -6px 0 10px -8px rgba(28, 25, 23, 0.12);
+}
+html body table tbody td:last-child,
+html body .table-wrap table tbody td:last-child,
+html body .ui-table-wrap table tbody td:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 5;
+  background: #FFFFFF;
+  background-color: #FFFFFF;
+  border-left: 1px solid #F0EEEA;
+  box-shadow: -6px 0 10px -8px rgba(28, 25, 23, 0.12);
+}
+html body table tbody tr:hover td:last-child,
+html body .table-wrap table tbody tr:hover td:last-child,
+html body .ui-table-wrap table tbody tr:hover td:last-child {
+  background: #FAF8F5;
+  background-color: #FAF8F5;
+}
+
+/* === Unified Executive Filter Card & Table Toolbar Polish (v22) === */
+html body .page,
+html body .wrap,
+html body .ui-page,
+html body .content,
+html body main {
+  padding-top: 14px;
+}
+
+/* Beautified unified filter card across all 44 desktop admin pages */
+html body .filter-card,
+html body .v2-filter-card,
+html body .ui-filter,
+html body .filter-bar,
+html body .search-card,
+html body .query-card,
+html body .filters-card,
+html body section.filters,
+html body form.filters {
+  background: #FFFFFF;
+  border: 1px solid #EAE6DF;
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 14px;
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+}
+
+html body .filter-card .filter-row,
+html body .v2-filter-card .filter-row,
+html body .ui-filter-row,
+html body .filter-grid,
+html body form.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 16px;
+}
+
+html body .filter-card label,
+html body .v2-filter-card label,
+html body .ui-filter label,
+html body .filter-bar label,
+html body .filters label,
+html body .field > span,
+html body .ui-filter-item > label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #57534E;
+  line-height: 1.4;
+  margin-bottom: 6px;
+}
+
+html body .filter-card input:not([type="checkbox"]):not([type="radio"]),
+html body .filter-card select,
+html body .v2-filter-card input:not([type="checkbox"]):not([type="radio"]),
+html body .v2-filter-card select,
+html body .ui-filter input:not([type="checkbox"]):not([type="radio"]),
+html body .ui-filter select,
+html body .filter-bar input:not([type="checkbox"]):not([type="radio"]),
+html body .filter-bar select,
+html body .filters input:not([type="checkbox"]):not([type="radio"]),
+html body .filters select {
+  height: 36px;
+  min-height: 36px;
+  border: 1px solid #D6D3D1;
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: #1C1917;
+  background-color: #FFFFFF;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+html body .filter-card input:focus,
+html body .filter-card select:focus,
+html body .v2-filter-card input:focus,
+html body .v2-filter-card select:focus,
+html body .ui-filter input:focus,
+html body .ui-filter select:focus,
+html body .filters input:focus,
+html body .filters select:focus {
+  outline: none;
+  border-color: #B45309;
+  box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.10);
+}
+
+html body .filter-card button,
+html body .v2-filter-card button,
+html body .ui-filter button,
+html body .filter-bar button,
+html body .filters button {
+  height: 36px;
+  min-height: 36px;
+  border-radius: 8px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Unified table card & relocated CTA toolbar */
+html body .table-card,
+html body .list-card,
+html body .ui-table-card {
+  background: #FFFFFF;
+  border: 1px solid #EAE6DF;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+  overflow: hidden;
+}
+
+.persim-relocated-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 20px;
+  background: #FFFFFF;
+  border: 1px solid #EAE6DF;
+  border-bottom: 1px solid #F0EEEA;
+  border-radius: 12px 12px 0 0;
+}
+.persim-relocated-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+/* Universal filter surface tagged by admin-table.js (covers OP-018 and any custom filter container) */
+html body .persim-filter-surface {
+  background: #FFFFFF;
+  border: 1px solid #EAE6DF;
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 14px;
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+}
+html body .persim-filter-surface label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #57534E;
+  line-height: 1.4;
+  margin-bottom: 6px;
+}
+html body .persim-filter-surface input:not([type="checkbox"]):not([type="radio"]),
+html body .persim-filter-surface select {
+  height: 36px;
+  min-height: 36px;
+  border: 1px solid #D6D3D1;
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+html body .persim-filter-surface button {
+  height: 36px;
+  min-height: 36px;
+  border-radius: 8px;
+  padding: 0 16px;
+}
+
+/* Cover panel > .persim-protable-filter / [data-ctrl="filter-bar"] pages (e.g. OP-018) */
+html body .panel:has(> .persim-protable-filter),
+html body .panel:has(> [data-ctrl="filter-bar"]),
+html body section.panel:has(> .filters) {
+  background: #FFFFFF;
+  border: 1px solid #EAE6DF;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+  margin-bottom: 14px;
+  padding: 0;
+}
+html body .panel > .persim-protable-filter,
+html body .panel > [data-ctrl="filter-bar"],
+html body section.panel > .filters,
+html body .persim-protable-filter.persim-filter-surface {
+  padding: 18px 20px;
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 16px;
+}
+
+/* === Unified 10px Filter-to-Table Gap & Split Card Polish === */
+html body .filter-card,
+html body .v2-filter-card,
+html body .ui-filter,
+html body .filter-bar,
+html body .search-card,
+html body .query-card,
+html body .filters-card,
+html body section.filters,
+html body form.filters,
+html body .persim-filter-surface,
+html body .panel:has(> .persim-protable-filter),
+html body .panel:has(> [data-ctrl="filter-bar"]),
+html body section.panel:has(> .filters) {
+  margin-bottom: 10px;
+}
+
+html body .persim-filter-surface.persim-protable-filter,
+html body form.persim-filter-surface,
+html body div.persim-filter-surface {
+  background: #FFFFFF;
+  border: 1px solid #EAE6DF;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 10px;
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+html body .persim-filter-surface + section.panel,
+html body .persim-filter-surface + .panel,
+html body .persim-filter-surface + .table-card,
+html body .persim-filter-surface + .list-card,
+html body .persim-filter-surface + .ui-table-card,
+html body .filter-card + .table-card,
+html body .v2-filter-card + .table-card,
+html body .panel:has(> .persim-protable-filter) + .panel,
+html body .panel:has(> .filters) + .panel {
+  margin-top: 0;
+  border-radius: 12px;
+  border: 1px solid #EAE6DF;
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+  overflow: hidden;
+}

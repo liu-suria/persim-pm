@@ -1,4 +1,4 @@
-import type { UiLibraryComponentDoc, UiLibraryFamily, UiLibrarySceneDoc } from '@persim/shared';
+import { desktopAdminAssetTags, type UiLibraryComponentDoc, type UiLibraryFamily, type UiLibrarySceneDoc } from '@persim/shared';
 
 /**
  * Built-in starter components and scenes. They only use the platform `.ui-*` kit and `--ui-*`
@@ -348,13 +348,7 @@ const ADMIN_SCENES: UiLibrarySceneDoc[] = [
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>列表管理</title>
 <meta name="persim:statusbar" content="dark" />
-<link rel="stylesheet" href="persim:shared/desktop/admin-tokens.css" />
-<link rel="stylesheet" href="persim:shared/desktop/admin-layout.css" />
-<link rel="stylesheet" href="persim:shared/desktop/admin-components.css" />
-<script src="persim:shared/desktop/admin-core.js" defer></script>
-<script src="persim:shared/desktop/admin-picker.js" defer></script>
-<script src="persim:shared/desktop/admin-table.js" defer></script>
-<script src="persim:shared/desktop/admin-modal.js" defer></script>
+${desktopAdminAssetTags()}
 </head>
 <body data-ui-scene="admin.list">
 <div data-view-outlet="" data-active-view="list"></div>

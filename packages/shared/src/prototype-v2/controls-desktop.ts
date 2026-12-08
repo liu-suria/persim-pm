@@ -233,7 +233,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
     ],
     htmlSnippet: `<header data-ctrl="page-header" data-variant="subpage">
   <div>
-    <a data-slot="back" href="?entry=list">← 返回列表</a>
+    <a data-slot="back" data-nav="view:list">← 返回列表</a>
     <h1 data-slot="title">服务商详情 <span data-ctrl="badge" data-variant="success">合作中</span></h1>
   </div>
   <div data-slot="actions">
@@ -345,7 +345,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
     <label>规则名称 *<input type="text" placeholder="请输入规则名称" /></label>
   </section>
   <footer data-slot="footer">
-    <a data-ctrl="button" href="?entry=list">取消</a>
+    <a data-ctrl="button" data-nav="view:list">取消</a>
     <button type="submit" data-ctrl="button" data-variant="primary">保存并生效</button>
   </footer>
 </form>`,

@@ -1,4 +1,4 @@
-# PC 管理后台原型页面开发规范与标准工作流（v3.0）
+# PC 管理后台原型页面开发规范与标准工作流（ProTable v3.1）
 
 > 本文档为 `persim-pm` 平台 PC 管理后台（运营平台 `OP-*` / 服务商后台 `SP-*`）的**唯一权威页面生成规范与验收工作流**。所有新建与改版页面必须从源码层面严格遵守，**严禁在运行期用补丁脚本修补页面结构或样式**。
 
@@ -6,7 +6,7 @@
 
 ## 一、目录与 7 模块共享资产架构（强制引用，严禁私建哈希旧样式）
 
-每个桌面管理后台页面仅引用以下 7 个解耦共享模块（按加载顺序）：
+每个桌面管理后台页面仅引用以下 7 个解耦共享模块（按加载顺序）。模块源文件统一维护在仓库 `apps/server/assets/desktop-admin/`，清单以 `@persim/shared` 的 `DESKTOP_ADMIN_SHARED_ASSETS` 为唯一来源；v2 项目新建 PC 管理后台端时自动发布到项目共享资源：
 
 ### 1.1 样式模块（3 个，全部位于 `@layer project.shared`）
 1. `persim:shared/desktop/admin-tokens.css`：设计 Token（方案 B 焦糖琥珀棕 `#B45309`、暖炭石 `#44403C`、语义状态色、圆角、间距）。
@@ -14,7 +14,7 @@
 3. `persim:shared/desktop/admin-components.css`：按钮权重分层、4 色语义操作链接、内容自适应三段式弹窗壳层、`dialog::backdrop`、双栏 303 项选择器。
 
 ### 1.2 脚本模块（4 个，全部 `defer`）
-1. `persim:shared/desktop/admin-core.js`：`PersimAdmin.syncBodyView()`、`PersimAdmin.navigate(entry, params)`、跨页路由、金额/手机号格式化、`showToast()`。
+1. `persim:shared/desktop/admin-core.js`：`PersimAdmin.syncBodyView()`（随 `persim:view-enter` 同步）、`PersimAdmin.activeView()`、`PersimAdmin.navigate(viewKey)`（内部调用 `window.persim.nav('view:<viewKey>')`）、金额/手机号格式化、`showToast()`。
 2. `persim:shared/desktop/admin-picker.js`：`PersimAdmin.mountRepairPicker(el, opts)`（显式挂载双栏检索选择器，零 `MutationObserver`）。
 3. `persim:shared/desktop/admin-table.js`：统一查询/重置过滤、`toggleMoreFilters()`（无边框「更多条件 ▾ / 收起条件 ▴」）。
 4. `persim:shared/desktop/admin-modal.js`：唯一三段式弹窗引擎 `PersimAdmin.renderModalShell({ title, body, footer, size })`。
@@ -25,7 +25,7 @@
 
 ## 二、标准视图命名与路由参数契约
 
-### 2.1 多视图键名与固定顺序（`entries.json` / `<template data-view>`）
+### 2.1 多视图键名与固定顺序（`<template data-view>`）
 仅允许使用语义短键，严禁拼接页面编号或旧模块前缀，并严格按以下顺序排列（默认首开列表）：
 1. `list`（列表页，默认视图）
 2. `detail`（详情页）
@@ -34,14 +34,11 @@
 5. `config` / `workspace`（配置或工作台子视图，按需）
 6. `dialogs`（弹窗汇总与交互规范页）
 
-### 2.2 跨视图与跨页跳转规范（免疫 `<base href>` 劫持）
-- **同页跨视图跳转**：
-  - `<a>` 标签统一使用相对查询串：`href="?entry=detail&id=ORD202608010001"`（由平台 `frameRuntime` 与服务端 `prototype-runtime.ts` 双层保障解析至 `/render`，绝不落入 `/__prototype-assets/`）；
-  - JS 跳转统一调用 `PersimAdmin.navigate('detail', { id: 'ORD202608010001' })`，**严禁**写死 `detail.html`、`edit.html`、`list.html` 或 `/data/projects/...`。
-- **标准查询参数命名**：
-  - 主键：`id`（或明确实体编号：`orderNo`、`spuCode`、`skuCode`、`providerId`、`packageCode`）
-  - 视图键：`entry`
-  - 来源模式：`source`（由路由框架自动透传）
+### 2.2 跨视图与跨页跳转规范（纯 v2 唯一导航协议）
+- **同页跨视图跳转**：`<a data-nav="view:detail">` / `<button type="button" data-nav="view:edit">`；JS 中统一调用 `window.persim.nav('view:detail')` 或 `PersimAdmin.navigate('detail')`。
+- **跨页跳转**：`data-nav="page:<page_key>"`；返回上一页：`data-nav="back"`。
+- **严禁**：`?entry=...` 查询串视图、`*.html` 链接、`location.href` 直接跳页、旧版 v1 `postMessage`；原型门禁会拒绝保存。
+- **样例主键**：详情等视图里展示的主键使用明确实体编号（`orderNo`、`spuCode`、`skuCode`、`providerId`、`packageCode`），写在样例数据中，不经由 URL 传参。
 
 ---
 

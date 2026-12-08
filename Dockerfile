@@ -38,6 +38,8 @@ RUN npm ci --omit=dev --workspace @persim/server --workspace @persim/shared --in
 COPY --from=builder --chown=node:node /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder --chown=node:node /app/apps/server/dist ./apps/server/dist
 COPY --from=builder --chown=node:node /app/apps/web/dist ./apps/web/dist
+# ProTable v3.1 PC admin kit, read at runtime when a v2 project gets a desktop endpoint.
+COPY --chown=node:node apps/server/assets ./apps/server/assets
 
 USER node
 EXPOSE 4200

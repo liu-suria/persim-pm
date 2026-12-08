@@ -34,6 +34,15 @@ export function endpointFormFactor(kind: string | null | undefined): EndpointFor
   return 'phone';
 }
 
+/**
+ * The kind a prototype page is gated and rendered as. A page bound to no endpoint is treated as a
+ * desktop page everywhere (save gate and render shell alike), so both agree on its rules and frame.
+ */
+export function pageEndpointKind(kind: string | null | undefined): EndpointKind {
+  const value = typeof kind === 'string' ? kind.trim() : '';
+  return value || 'desktop';
+}
+
 /** Which UI library family an endpoint's starter kit, component codes and package endpoints use. */
 export type UiLibraryFamily = 'app' | 'admin';
 

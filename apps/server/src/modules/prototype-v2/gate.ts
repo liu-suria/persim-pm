@@ -85,6 +85,10 @@ const HEADER_CLASS_RE = /\b(?:nav-bar|navbar|top-bar|topbar|page-header|app-head
 const VERSIONED_SUFFIX_RE = /-v\d+$/i;
 const HTML_FILE_HREF_RE = /(?:^|\/)[^/\s?#]+\.html?(?:[?#].*)?$/i;
 const INLINE_EVENT_RE = /^on[a-z]+$/i;
+// Pure v2: views switch through data-nav / window.persim.nav, never a ?entry= query or a location jump.
+const QUERY_VIEW_RE = /(?:^|[?&])entry=/i;
+const LOCATION_NAV_RE = /\blocation\s*(?:\.\s*(?:href\s*=(?!=)|assign\s*\(|replace\s*\()|=(?!=))/;
+const SCRIPT_QUERY_VIEW_RE = /[?&]entry=|\.\s*(?:get|set|has)\s*\(\s*["']entry["']/;
 const ABS_PATH_RE = /(?:^\/project-assets\/|[?&]v=[^&#\s]+|\.\.\/)/i;
 
 function addIssue(
@@ -241,6 +245,9 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
       if (attrName === 'href' && tag === 'a' && HTML_FILE_HREF_RE.test(val) && !/^https?:\/\//i.test(val)) {
         emit('P2_NO_FILE_NAV', `File-based navigation href="${val}" is forbidden`, loc);
       }
+      if (attrName === 'href' && QUERY_VIEW_RE.test(val.split('#')[0]!) && !/^https?:\/\//i.test(val)) {
+        emit('P2_NO_FILE_NAV', `Query-string view navigation href="${val}" is forbidden; use data-nav="view:<key>"`, loc);
+      }
       if (val.startsWith('./assets/') || val.startsWith('assets/')) {
         localAssetRefs.push({ ref: val.replace(/^\.\//, ''), loc });
       }
@@ -250,6 +257,9 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
     for (const attr of node.attrs) {
       if (INLINE_EVENT_RE.test(attr.name) && /\.html?\b/i.test(attr.value)) {
         emit('P2_NO_FILE_NAV', `Inline handler ${attr.name} references .html file`, loc);
+      }
+      if (INLINE_EVENT_RE.test(attr.name) && (LOCATION_NAV_RE.test(attr.value) || SCRIPT_QUERY_VIEW_RE.test(attr.value))) {
+        emit('P2_NO_FILE_NAV', `Inline handler ${attr.name} navigates via location or ?entry=; use window.persim.nav`, loc);
       }
     }
 
@@ -333,6 +343,10 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
         const jsCheck = inspectJs(textContent(node));
         for (const fn of jsCheck.fileNavRefs) {
           emit('P2_NO_FILE_NAV', `Script navigates to HTML file "${fn.value}"`, loc);
+        }
+        const scriptText = textContent(node);
+        if (LOCATION_NAV_RE.test(scriptText) || SCRIPT_QUERY_VIEW_RE.test(scriptText)) {
+          emit('P2_NO_FILE_NAV', 'Script navigates via location or ?entry=; use window.persim.nav(\'view:<key>\')', loc);
         }
         for (const ap of jsCheck.absProjectPaths) {
           emit('P2_NO_ABS_PROJECT_PATH', `Script references forbidden path "${ap.value}"`, loc);

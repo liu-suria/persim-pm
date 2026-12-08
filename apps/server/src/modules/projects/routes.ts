@@ -20,6 +20,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { isWorkbenchHost, normalizeHostname } from '../isolation/host-guard.js';
 import { resolveAnyProject, parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError, commandTransaction } from '../../utils/command.js';
+import { ensureDesktopAdminKitForEndpoint } from '../prototype-v2/desktop-admin-kit.js';
 
 /** Another live project already serving this review domain (compared after host normalisation). */
 function reviewDomainOwner(db: FastifyInstance['db'], domain: string, exceptProjectId: string | null) {
@@ -679,38 +680,41 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     );
     const ts = nowIso();
 
-    app.db
-      .prepare(
-        `INSERT INTO endpoints (
-           id, project_id, code, name, kind, code_prefix, viewport_width, viewport_height, device_frame,
-           logo_url, brand_color, tech_stack, template_id,
-           description, target_users_json, supported_features, navigation_notes, menu_paths_json,
-           status, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`
-      )
-      .run(
-        id,
-        project.id,
-        code,
-        name,
-        kind,
-        codePrefix,
-        viewportWidth,
-        viewportHeight,
-        deviceFrame,
-        body.logoUrl ?? null,
-        body.brandColor && /^#[0-9a-fA-F]{6}$/.test(body.brandColor)
-          ? body.brandColor
-          : project.brand_color,
-        String(body.techStack ?? '').trim(),
-        templateId,
-        description,
-        targetUsersJson,
-        supportedFeatures,
-        navigationNotes,
-        menuPathsJson,
-        ts
-      );
+    runTransaction(app.db, () => {
+      app.db
+        .prepare(
+          `INSERT INTO endpoints (
+             id, project_id, code, name, kind, code_prefix, viewport_width, viewport_height, device_frame,
+             logo_url, brand_color, tech_stack, template_id,
+             description, target_users_json, supported_features, navigation_notes, menu_paths_json,
+             status, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`
+        )
+        .run(
+          id,
+          project.id,
+          code,
+          name,
+          kind,
+          codePrefix,
+          viewportWidth,
+          viewportHeight,
+          deviceFrame,
+          body.logoUrl ?? null,
+          body.brandColor && /^#[0-9a-fA-F]{6}$/.test(body.brandColor)
+            ? body.brandColor
+            : project.brand_color,
+          String(body.techStack ?? '').trim(),
+          templateId,
+          description,
+          targetUsersJson,
+          supportedFeatures,
+          navigationNotes,
+          menuPathsJson,
+          ts
+        );
+      ensureDesktopAdminKitForEndpoint(app.db, project.id, kind, workbenchActor(request));
+    });
 
     const row = app.db
       .prepare('SELECT * FROM endpoints WHERE id = ?')

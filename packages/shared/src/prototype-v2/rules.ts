@@ -118,8 +118,8 @@ export const ATOMIC_RULES: readonly AtomicRuleSpec[] = [
     severity: 'error',
     stages: ['save', 'confirm', 'publish'],
     autoFixable: true,
-    message: 'File-based HTML navigation (href="*.html", location.href="*.html", or inline event handlers targeting .html) is forbidden.',
-    fixHint: 'Use data-nav="page:<family-key>" or data-nav="view:<view-key>" instead of referencing .html filenames.',
+    message: 'File-based or legacy navigation (href="*.html", ?entry= query views, location.href / location.assign / location.replace jumps, or inline handlers doing so) is forbidden.',
+    fixHint: 'Use data-nav="view:<view-key>", data-nav="page:<family-key>", data-nav="back" or window.persim.nav(...) instead.',
   },
   {
     id: 'P2_NO_META_REFRESH',

@@ -14,7 +14,7 @@ import {
 import { recordWorkOrderOutput, type WorkOrderRow, loadWorkOrder } from '../../work-order-model/work-order-pipeline.js';
 import { workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveActiveProject } from '../../../utils/primitives.js';
-import type { EndpointKind, PrototypeMode } from '@persim/shared';
+import { pageEndpointKind, type PrototypeMode } from '@persim/shared';
 import { readHead } from '../../prototype-v2/heads.js';
 import { prepareAtomicPage } from '../../prototype-v2/prepare.js';
 import { commitAtomicPage } from '../../prototype-v2/commit.js';
@@ -391,7 +391,7 @@ export function handleSavePageDraft(
       }
     }
   }
-  const kind = (pageRow?.endpoint_kind || 'mobile') as EndpointKind;
+  const kind = pageEndpointKind(pageRow?.endpoint_kind);
   const prepared = prepareAtomicPage(db, {
     projectId,
     pageId,
