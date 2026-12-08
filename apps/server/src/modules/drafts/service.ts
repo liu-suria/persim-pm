@@ -7,6 +7,7 @@ import { recordPageLibraryUsage } from '../ai-governance/ui-library-lint.js';
 import { readHead } from '../prototype-v2/heads.js';
 import { readPackageFile } from '../prototype-v2/package-store.js';
 import { CommandError } from '../../utils/command.js';
+import { assertLegacyPageWritable } from '../prototype-v2/legacy-write-guard.js';
 
 interface WorkingDraftRow {
   id: string;
@@ -193,6 +194,7 @@ export function saveWorkingDraft(
   let grade: PrdGradeResult | null = null;
 
   const writeDraft = () => {
+    if (entityType === 'page_html') assertLegacyPageWritable(db, entityId, updatedBy);
     const assetDraft = assertDraftRevision(db, entityType, entityId, input);
     const existingCurrent = db
       .prepare(
@@ -315,6 +317,7 @@ export function restorePreviousDraft(
   let grade: PrdGradeResult | null = null;
 
   const restore = () => {
+    if (entityType === 'page_html') assertLegacyPageWritable(db, entityId, updatedBy);
     assertDraftRevision(db, entityType, entityId, input);
     const rows = db
       .prepare(

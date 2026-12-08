@@ -28,34 +28,56 @@ export function openDatabase(dbPath: string): DatabaseSync {
   return db;
 }
 
-const commitEffects = new WeakMap<DatabaseSync, Array<() => void>>();
+const transactionEffects = new WeakMap<DatabaseSync, {
+  committed: Array<() => void>;
+  finished: Array<() => void>;
+}>();
 
 /** External delivery must see the state committed by the enclosing command or batch. */
 export function afterCommit(db: DatabaseSync, effect: () => void) {
-  const pending = commitEffects.get(db);
+  const pending = transactionEffects.get(db)?.committed;
   if (pending) pending.push(effect);
   else effect();
 }
 
-export function runTransaction<T>(db: DatabaseSync, fn: () => T): T {
+/** Runs once the enclosing transaction has ended, committed or rolled back (e.g. a refusal audit). */
+export function afterTransaction(db: DatabaseSync, effect: () => void) {
+  const pending = transactionEffects.get(db)?.finished;
+  if (pending) pending.push(effect);
+  else effect();
+}
+
+export function runTransaction<T>(db: DatabaseSync, fn: () => T, beforeRollback?: () => void): T {
   db.exec('BEGIN IMMEDIATE');
-  const effects: Array<() => void> = [];
-  commitEffects.set(db, effects);
+  const committed: Array<() => void> = [];
+  const finished: Array<() => void> = [];
+  transactionEffects.set(db, { committed, finished });
   let result: T;
   try {
     result = fn();
     db.exec('COMMIT');
   } catch (err) {
     try {
-      db.exec('ROLLBACK');
-    } catch {
-      // ignore rollback errors if connection already rolled back
+      beforeRollback?.();
+    } finally {
+      try {
+        if (db.isTransaction) db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback errors if connection already rolled back
+      }
     }
     throw err;
   } finally {
-    commitEffects.delete(db);
+    transactionEffects.delete(db);
+    for (const effect of finished) {
+      try {
+        effect();
+      } catch (error) {
+        process.emitWarning('事务结束后的记录写入失败：' + String(error));
+      }
+    }
   }
-  for (const effect of effects) effect();
+  for (const effect of committed) effect();
   return result;
 }
 

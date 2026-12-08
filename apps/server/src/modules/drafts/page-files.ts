@@ -1,3 +1,4 @@
+import { assertLegacyPageWritable } from '../prototype-v2/legacy-write-guard.js';
 import { relocatePageCopy } from './relocate-page.js';
 import { isPageStaticAsset, writePageStaticAsset } from '../../utils/project-assets.js';
 import { readRootFile } from '../../utils/safe-file.js';
@@ -25,6 +26,7 @@ import { pageResourceValidator } from './page-resources.js';
 import { CommandError } from '../../utils/command.js';
 
 interface PackageInput {
+  actor?: string;
   pageId: string;
   projectId: string;
   entryFile?: string;
@@ -348,9 +350,8 @@ export function withPageFileTransaction<T>(
   const history = join(root, 'previous');
   let installed = false;
   let result: T;
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    result = operation((input) => {
+  function stageAndInstall() {
+    const value = operation((input) => {
       const row = db
         .prepare(
           `SELECT p.id,p.entry_file,j.slug FROM pages p JOIN projects j ON j.id=p.project_id
@@ -361,6 +362,7 @@ export function withPageFileTransaction<T>(
       const slug = String(row.slug),
         pageId = String(row.id);
       if (![slug, pageId].every((s) => /^[a-zA-Z0-9_-]+$/.test(s))) throw new CommandError('无效页面目录', 400);
+      assertLegacyPageWritable(db, pageId, input.actor);
       const relativePath = slug + '/pages/' + pageId;
       const live = join(assetsRoot, relativePath);
       const next = join(journal, 'next-' + swaps.length);
@@ -483,15 +485,15 @@ export function withPageFileTransaction<T>(
       for (const projectId of changedProjects) bump.run(projectId);
       db.prepare('INSERT INTO page_file_commits(id) VALUES(?)').run(id);
     }
-    db.exec('COMMIT');
-  } catch (error) {
-    try {
+    return value;
+  }
+  try {
+    result = runTransaction(db, stageAndInstall, () => {
       if (installed) undo(assetsRoot, journal, swaps);
       for (const dir of newGenerations) rmSync(dir, { recursive: true, force: true });
       rmSync(journal, { recursive: true, force: true });
-    } finally {
-      if (db.isTransaction) db.exec('ROLLBACK');
-    }
+    });
+  } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (
       code &&

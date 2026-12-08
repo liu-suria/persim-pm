@@ -173,7 +173,7 @@ export async function registerDraftRoutes(
       return reply.code(201).send(milestone satisfies MilestoneResponse);
     } catch (err) {
       if (err instanceof CommandError) {
-        return reply.code(err.statusCode).send({ error: err.message });
+        return reply.code(err.statusCode).send({ error: err.message, code: err.code });
       }
       throw err;
     }
@@ -245,7 +245,7 @@ export async function registerDraftRoutes(
       } satisfies DraftSaveResponse;
     } catch (err) {
       if (err instanceof CommandError) {
-        return reply.code(err.statusCode).send({ error: err.message });
+        return reply.code(err.statusCode).send({ error: err.message, code: err.code });
       }
       throw err;
     }
@@ -293,7 +293,7 @@ export async function registerDraftRoutes(
         return { ...result.draft, grade: result.grade } satisfies DraftRestoreResponse;
       } catch (err) {
         if (err instanceof CommandError) {
-          return reply.code(err.statusCode).send({ error: err.message });
+          return reply.code(err.statusCode).send({ error: err.message, code: err.code });
         }
         throw err;
       }
@@ -374,7 +374,7 @@ export async function registerDraftRoutes(
     } catch (err) {
       if (err instanceof ChecklistConflict) return reply.code(409).send({ error: err.message, changes: err.changes });
       if (err instanceof CommandError) {
-        return reply.code(err.statusCode).send({ error: err.message });
+        return reply.code(err.statusCode).send({ error: err.message, code: err.code });
       }
       throw err;
     }

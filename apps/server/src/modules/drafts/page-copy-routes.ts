@@ -7,6 +7,7 @@ import { syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
 import { lintPageHtmlDraft } from './lint.js';
 import { withPageFileTransaction } from './page-files.js';
 import { copyRevision, extractPageCopyBundle, readPageCopyHtml, replacePageCopy } from './page-copy.js';
+import { assertLegacyPageWritable } from '../prototype-v2/legacy-write-guard.js';
 import { saveWorkingDraft } from './service.js';
 
 /**
@@ -52,7 +53,9 @@ export function registerPageCopyRoutes(app: FastifyInstance, options: { assetsRo
     if (body.preview === true) {
       return { revision: copyRevision(html, page.spec_md || ''), changes: next.changes, replacedCount: next.count };
     }
+    // Rejected before any spec or draft write: a v2 page never reads the legacy draft or folder.
     const lint = withPageFileTransaction(app.db, assetsRootDir, stage => {
+      if (pairs.length) assertLegacyPageWritable(app.db, page.id, 'copy-advisor');
       if (typeof body.specMd === 'string' && body.specMd.trim() !== page.spec_md) {
         app.db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?')
           .run(body.specMd.trim(), nowIso(), page.id);
