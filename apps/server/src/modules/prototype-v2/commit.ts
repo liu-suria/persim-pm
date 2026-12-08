@@ -4,7 +4,7 @@ import { runTransaction } from '../../db/connection.js';
 import { CommandError } from '../../utils/command.js';
 import { nowIso } from '../../utils/ids.js';
 import { HeadConflictError, readHead, type PageHeadRow } from './heads.js';
-import { createPackage, readPackage, sealPackage } from './package-store.js';
+import { createPackage, listPackageViews, readPackage, sealPackage, type NewPackageViewInput } from './package-store.js';
 import type { PreparedAtomicPage } from './prepare.js';
 
 export class GateRejectedError extends CommandError {
@@ -63,6 +63,20 @@ export interface CommitAtomicPageResult {
  * short-circuits idempotently when `package_hash` matches current draft, otherwise creates/seals
  * the package and rotates `page_heads`.
  */
+/**
+ * The old *.html entry a migrated page mapped to a view is package metadata the HTML cannot express; a new
+ * package of the same page keeps it for every view key it still has, so links naming that file keep opening
+ * the same screen after an edit.
+ */
+function inheritLegacyFiles(db: DatabaseSync, parentPackageId: string | null, views: NewPackageViewInput[]) {
+  if (!parentPackageId) return views;
+  const legacy = new Map(
+    listPackageViews(db, parentPackageId).filter((v) => v.legacy_file).map((v) => [v.view_key, v.legacy_file])
+  );
+  if (!legacy.size) return views;
+  return views.map((v) => (v.legacyFile || !legacy.has(v.viewKey) ? v : { ...v, legacyFile: legacy.get(v.viewKey) }));
+}
+
 export function commitAtomicPage(
   db: DatabaseSync,
   prepared: PreparedAtomicPage,
@@ -134,7 +148,7 @@ export function commitAtomicPage(
       parentPackageId: head?.draft_package_id ?? null,
       createdBy: opts.actor,
       files: prepared.packageFiles,
-      views: prepared.views,
+      views: inheritLegacyFiles(db, head?.draft_package_id ?? null, prepared.views),
       navRefs: prepared.navRefs,
       sharedRefs: prepared.sharedRefs,
       packageHash: prepared.packageHash,

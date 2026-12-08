@@ -118,6 +118,17 @@ test('cloning a v2 page copies the whole current package into a new atomic head'
   assert.ok(cloned.length > 0);
   assert.deepEqual(cloned, views(sourcePkg));
   assert.ok(cloned.every((v) => v.legacy_file === 'receipt-detail.html'));
+
+  // A later ordinary edit of the copy keeps the mapping for the view keys it still has.
+  const copyId = res.page.id as string;
+  const edited = prepareAtomicPage(f.app.db, {
+    projectId: f.project, pageId: copyId, html: SOURCE_HTML.replace('当前 v2 正文', '改过的文案'), assets: SOURCE_ASSETS, endpointKind: 'mobile'
+  });
+  assert.equal(edited.ok, true, JSON.stringify(edited.report.errors));
+  commitAtomicPage(f.app.db, edited, { projectId: f.project, pageId: copyId, actor: 'test', origin: 'editor', expectedRevision: 1 });
+  const head2 = readHead(f.app.db, copyId)!;
+  assert.equal(head2.revision, 2);
+  assert.deepEqual(views(head2.draft_package_id), cloned);
 });
 
 test('cloning a page without a v2 head keeps the legacy draft copy', async (t) => {
