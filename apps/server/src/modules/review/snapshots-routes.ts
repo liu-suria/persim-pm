@@ -367,7 +367,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
           try {
             refinalizeReleaseItem(app.db, {
               projectId: project.id, type: item.type, id: item.id, note: confirmNote, actor, assetsRootDir,
-              sharedFiles, preferPrdText: true,
+              sharedFiles,
             });
             confirmed += 1;
             confirmedIds.push(item.id);

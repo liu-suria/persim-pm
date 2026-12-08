@@ -15,8 +15,6 @@ export interface RefinalizeReleaseItemInput {
   actor: string;
   assetsRootDir: string;
   sharedFiles?: SharedPackageFiles;
-  /** A requirement without a working draft restarts from its PRD text before its latest milestone. */
-  preferPrdText?: boolean;
 }
 
 function latestMilestoneContent(db: DatabaseSync, projectId: string, entityType: string, entityId: string) {
@@ -57,14 +55,9 @@ export function refinalizeReleaseItem(db: DatabaseSync, input: RefinalizeRelease
         }
       }
     } else if (!readCurrentDraft(db, entityType, id, assetsRootDir)) {
-      let content: string | null = null;
-      if (input.preferPrdText) {
-        const row = db.prepare('SELECT prd_md FROM requirements WHERE id = ? AND project_id = ?').get(id, projectId) as
-          | { prd_md: string | null }
-          | undefined;
-        if (typeof row?.prd_md === 'string') content = row.prd_md;
-      }
-      content ??= latestMilestoneContent(db, projectId, entityType, id);
+      // A requirement keeps its PRD only in drafts and milestones (there is no PRD column), so a missing
+      // working draft is restored from the latest milestone.
+      const content = latestMilestoneContent(db, projectId, entityType, id);
       if (content !== null) saveWorkingDraft(db, { projectId, entityType, entityId: id, content, note, updatedBy: actor });
     }
     return confirmMilestoneInTx(

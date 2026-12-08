@@ -232,3 +232,13 @@ test('a folder whose entry file is gone but still holds screens or files is refu
   const upgraded = await f.call(upgradeUrl, { expectedSourcePageId: f.page, requestId: 'empty' });
   assert.equal(upgraded.statusCode, 201, upgraded.body);
 });
+
+test('confirm-pending with a requirement that has no PRD draft does not fail on a missing PRD column', async (t) => {
+  // It used to read requirements.prd_md, a column that does not exist, and answered 500.
+  const f = await fixture(t);
+  writeLegacyBundle(f.app.db, f.assetsRoot, { projectId: f.project, pageId: f.page }, { content: '<main><h1>首页</h1></main>' });
+  const res = await f.call(f.base + '/review-snapshots/confirm-pending', { scope: 'all' });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().confirmedCount, 1, 'the page is confirmed');
+  assert.equal(f.app.db.prepare("SELECT count(*) n FROM milestones WHERE entity_type='requirement_prd'").get()?.n, 0);
+});
