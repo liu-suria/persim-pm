@@ -1,6 +1,8 @@
-import { defaultShellProfile, type EndpointKind } from '@persim/shared';
+import { useMemo } from 'react';
+import { defaultShellProfile, familyKey, type EndpointKind, type NavContext } from '@persim/shared';
 import { DeviceShell } from '../../components/DeviceShell';
 import { FrameContent } from './FrameContent';
+import { useNavigateBridge } from './useNavigateBridge';
 import { MobilePageSpecPanel } from '../MobilePageSpecPanel';
 import type { PrototypeStageModel } from './usePrototypeStageModel';
 
@@ -32,6 +34,64 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
     relatedPageVersions,
     setVersionModalOpen,
   } = m;
+
+  // Enable live prototype click-through navigation inside the single-screen phone shell
+  const navCatalog = useMemo(() => {
+    const pages = (allPages ?? []).map(p => ({
+      pageId: p.id,
+      code: p.code,
+      baseCode: p.baseCode ?? null,
+      title: p.title,
+      endpointId: p.endpointId ?? null,
+      requirementId: p.requirementId ?? null,
+      versionNumber: p.confirmedVersion ?? 1,
+      confirmed: true,
+      familyKey: familyKey({ base_code: p.baseCode, code: p.code }),
+    }));
+    const byCode = new Map<string, (typeof allPages)[number]>();
+    const byEntry = new Map<string, (typeof allPages)[number]>();
+    for (const p of allPages ?? []) {
+      if (p.code) byCode.set(p.code.trim().toUpperCase(), p);
+      if (p.baseCode) byCode.set(p.baseCode.trim().toUpperCase(), p);
+      if (p.entryFile) byEntry.set(p.entryFile.trim().toLowerCase(), p);
+    }
+    const context: NavContext = {
+      mode: 'draft',
+      sourcePageId: page.id,
+      requirementId: page.requirementId ?? null,
+      catalog: { pages },
+    };
+    return { context, byCode, byEntry };
+  }, [allPages, page.id, page.requirementId]);
+
+  useNavigateBridge({
+    pageId: page.id,
+    context: navCatalog.context,
+    resolveLegacy: msg => {
+      const rawCode = typeof msg.pageCode === 'string' ? msg.pageCode.trim().toUpperCase() : '';
+      const rawHref = typeof msg.href === 'string' ? msg.href.trim() : '';
+      const cleanHref = rawHref.split(/[?#]/)[0].replace(/^\.\//, '').toLowerCase();
+      let target = rawCode ? navCatalog.byCode.get(rawCode) : undefined;
+      if (!target && cleanHref) target = navCatalog.byEntry.get(cleanHref);
+      if (!target && rawHref) {
+        const match = rawHref.match(/([A-Z]{1,4}-\d+(?:-v\d+)?)/i);
+        if (match) target = navCatalog.byCode.get(match[1].toUpperCase());
+      }
+      if (!target) return null;
+      const params: Record<string, string> = {};
+      if (msg.orderNo) params.orderNo = msg.orderNo;
+      return {
+        kind: 'page',
+        pageKey: familyKey({ base_code: target.baseCode, code: target.code }),
+        params,
+      };
+    },
+    onResolved: res => {
+      if (res.ok && res.pageId !== page.id) {
+        onSelectPage(res.pageId);
+      }
+    },
+  });
 
   return (
     <div className="box-border flex min-h-full w-full flex-col px-4 py-3">

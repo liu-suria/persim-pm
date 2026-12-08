@@ -110,7 +110,7 @@ export function FlowStoryboardCanvas({
     boardViewModeProp,
     onBoardViewModeChange,
   );
-  const [roamStartPageId, setRoamStartPageId] = useState<string | null>(null);
+  const roamStartPageId: string | null = null;
   const annotationMode = 'side' as const;
   const [canvasZoomPct, setCanvasZoomPct] = useState<number>(100);
   const [fitWidthCounter, setFitWidthCounter] = useState<number>(0);
@@ -550,10 +550,13 @@ export function FlowStoryboardCanvas({
           assetMapMode={assetMapMode}
           buildRenderUrl={buildRenderUrl}
           onRoamPage={pageId => {
-            setRoamStartPageId(pageId);
-            setBoardViewMode('roam');
+            setBoardViewMode('flowchart');
+            onOpenSingle(pageId);
           }}
-          onOpenSingle={onOpenSingle}
+          onOpenSingle={pageId => {
+            setBoardViewMode('flowchart');
+            onOpenSingle(pageId);
+          }}
           onSelectFlow={targetFlow => {
             handleJumpToFlow(targetFlow);
             setBoardViewMode('flowchart');

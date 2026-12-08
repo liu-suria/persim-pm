@@ -1,4 +1,4 @@
-import { BookOpen, History, LayoutGrid, Network, Palette, Smartphone, Square } from 'lucide-react';
+import { BookOpen, History, LayoutGrid, Network, Palette, Smartphone } from 'lucide-react';
 import type { BoardViewMode } from './FlowBoardToolbar';
 import type { PrototypeStageModel } from './usePrototypeStageModel';
 
@@ -28,8 +28,7 @@ export function CanvasViewControls({
     setHeroCompareOpen,
   } = m;
   const hasFlowBoard = matchingRequirementFlows.length > 0;
-  const isFlowchart = mobileDisplay === 'storyboard' && boardViewMode === 'flowchart';
-  const isRoam = mobileDisplay === 'storyboard' && boardViewMode === 'roam';
+  const isFlowchart = mobileDisplay === 'storyboard' && boardViewMode !== 'panorama';
   const isPanorama = mobileDisplay === 'storyboard' && boardViewMode === 'panorama';
   const isSingle = mobileDisplay === 'single';
 
@@ -50,7 +49,7 @@ export function CanvasViewControls({
                     setMobileDisplay('storyboard');
                     onSelectBoardViewMode?.('flowchart');
                   }}
-                  className={`inline-flex h-full items-center gap-1 rounded px-2 font-medium transition cursor-pointer ${
+                  className={`inline-flex h-full items-center gap-1 rounded px-2.5 font-medium transition cursor-pointer ${
                     isFlowchart
                       ? 'bg-[#1c1917] text-white shadow-2xs'
                       : 'text-[#57534e] hover:text-[#1c1917]'
@@ -62,29 +61,18 @@ export function CanvasViewControls({
                 <button
                   type="button"
                   onClick={() => {
-                    setMobileDisplay('storyboard');
-                    onSelectBoardViewMode?.('roam');
+                    onSelectBoardViewMode?.('flowchart');
+                    setMobileDisplay('single');
                   }}
-                  className={`inline-flex h-full items-center gap-1 rounded px-2 font-medium transition cursor-pointer ${
-                    isRoam
-                      ? 'bg-[#1c1917] text-white shadow-2xs'
-                      : 'text-[#57534e] hover:text-[#1c1917]'
-                  }`}
-                >
-                  <Smartphone className="h-3 w-3 shrink-0" />
-                  <span>交互演示</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobileDisplay('single')}
-                  className={`inline-flex h-full items-center gap-1 rounded px-2 font-medium transition cursor-pointer ${
+                  title="单屏高清原型（支持直接点击交互跳转）+ 右侧完整交互说明"
+                  className={`inline-flex h-full items-center gap-1 rounded px-2.5 font-medium transition cursor-pointer ${
                     isSingle
                       ? 'bg-[#1c1917] text-white shadow-2xs'
                       : 'text-[#57534e] hover:text-[#1c1917]'
                   }`}
                 >
-                  <Square className="h-3 w-3 shrink-0" />
-                  <span>单屏详情</span>
+                  <Smartphone className="h-3 w-3 shrink-0" />
+                  <span>单屏交互</span>
                 </button>
               </div>
               <button
@@ -110,11 +98,11 @@ export function CanvasViewControls({
               onClick={() =>
                 setMobileDisplay(mobileDisplay === 'storyboard' ? 'single' : 'storyboard')
               }
-              title={mobileDisplay === 'storyboard' ? '切换为单屏详情视图' : '切换为流程画板视图'}
+              title={mobileDisplay === 'storyboard' ? '切换为单屏交互视图' : '切换为流程画板视图'}
               className="inline-flex h-[28px] items-center gap-1.5 rounded-md border border-[#1c1917] bg-[#1c1917] px-2.5 text-xs font-medium text-white transition hover:bg-[#292524] cursor-pointer"
             >
               <Network className="h-3.5 w-3.5 shrink-0" />
-              <span>{mobileDisplay === 'storyboard' ? '单屏详情' : '流程画板'}</span>
+              <span>{mobileDisplay === 'storyboard' ? '单屏交互' : '流程画板'}</span>
             </button>
           )}
         </div>

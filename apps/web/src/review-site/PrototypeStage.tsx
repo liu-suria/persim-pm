@@ -77,6 +77,11 @@ export function PrototypeStage(props: PrototypeStageProps) {
     }
   }, [hasStoryboardCanvas]);
 
+  // Switching to another page/flow from the sidebar always exits panorama back to flowchart
+  useEffect(() => {
+    setBoardViewMode(prev => (prev === 'panorama' ? 'flowchart' : prev));
+  }, [page.id, activeFlowId]);
+
   const storyboardViewportW = isTabletEndpoint
     ? rawInnerW
     : endpoint?.viewportWidth && endpoint.viewportWidth > 0

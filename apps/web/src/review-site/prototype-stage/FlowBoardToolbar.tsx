@@ -1,5 +1,5 @@
 import type { FlowNodeView } from '@persim/shared';
-import { Crosshair, LayoutGrid, Maximize2, Menu, Minimize2, Minus, Network, Plus, RotateCcw, Smartphone } from 'lucide-react';
+import { Crosshair, LayoutGrid, Maximize2, Menu, Minimize2, Minus, Network, Plus, RotateCcw } from 'lucide-react';
 
 export type BoardViewMode = 'roam' | 'panorama' | 'flowchart' | 'gallery' | 'classic';
 
@@ -56,18 +56,6 @@ export function FlowBoardToolbar({
       >
         <Network className="h-3 w-3" />
         <span>流程画板</span>
-      </button>
-      <button
-        type="button"
-        onClick={() => onViewMode('roam')}
-        className={`inline-flex h-[24px] items-center gap-1 rounded-md px-2.5 text-[11.5px] font-medium transition cursor-pointer ${
-          viewMode === 'roam'
-            ? 'bg-[#1c1917] text-white shadow-2xs'
-            : 'text-[#57534e] hover:text-[#1c1917]'
-        }`}
-      >
-        <Smartphone className="h-3 w-3" />
-        <span>交互演示</span>
       </button>
       <button
         type="button"
