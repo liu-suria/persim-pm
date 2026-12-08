@@ -204,8 +204,8 @@ export function registerReviewContentRoutes(
     if (snapshot) {
       const pid = String(page.id);
       const snapPage = snapshot.manifest.pages.find(p => p.id === pid);
-      let snapPkgId: string | null = null;
-      if (snapPage?.confirmedVersion) {
+      let snapPkgId: string | null = snapPage?.packageId ?? null;
+      if (!snapPkgId && snapPage?.confirmedVersion) {
         const msPkg = app.db
           .prepare(
             `SELECT package_id FROM milestones
@@ -238,6 +238,7 @@ export function registerReviewContentRoutes(
           packageId: snapPkgId,
           viewKey: requestedEntry || undefined,
           mode: 'snapshot',
+          pins: snapshot.manifest.sharedAssetPins,
           inlineSharedAssets: true,
         });
         return sendPrototypeHtml(reply, renderedV2.html, bootstrap);

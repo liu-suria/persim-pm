@@ -124,15 +124,13 @@ function resolveSharedVersionMap(
   for (const ref of refs) {
     const lp = ref.logical_path.toLowerCase();
     if (map.has(lp)) continue;
-    if (mode === 'draft') {
-      const row = db
-        .prepare(
-          `SELECT latest_version FROM shared_assets
-           WHERE project_id = ? AND logical_path = ? AND status = 'active' AND latest_version >= 1`
-        )
-        .get(projectId, lp) as { latest_version: number } | undefined;
-      if (row) map.set(lp, row.latest_version);
-    }
+    const row = db
+      .prepare(
+        `SELECT latest_version FROM shared_assets
+         WHERE project_id = ? AND logical_path = ? AND status = 'active' AND latest_version >= 1`
+      )
+      .get(projectId, lp) as { latest_version: number } | undefined;
+    if (row) map.set(lp, row.latest_version);
   }
   return map;
 }

@@ -27,6 +27,7 @@ export type SnapshotItem = {
   entryFile?: string;
   entry_file?: string;
   bundleHash?: string;
+  packageId?: string | null;
   requirementId?: string;
   requirement_id?: string;
   endpointId?: string | null;
@@ -104,6 +105,7 @@ export interface Manifest {
   capturedAt: string;
   confirmedOnly?: boolean;
   sharedAssetHash?: string;
+  sharedAssetPins?: Record<string, { version: number; hash?: string }>;
   /** Project-level files read from disk at publish time (listed once, not per page). */
   sharedPaths?: string[];
   pages: SnapshotItem[];

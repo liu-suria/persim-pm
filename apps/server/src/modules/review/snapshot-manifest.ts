@@ -67,6 +67,8 @@ export interface SnapshotPageItem {
   confirmedAt?: string | null;
   contentHash: string;
   bundleHash?: string;
+  /** Atomic v2 immutable package ID frozen into this snapshot (absent on legacy v1 pages). */
+  packageId?: string | null;
   /** v2.13.3: hash of the page's own flow rules, outgoing links and notifications (absent in older releases). */
   relationsHash?: string;
   /** v2.13.4: normalised structured 改版要点 (also compared against older releases' frozen catalog). */
@@ -77,6 +79,8 @@ export interface SnapshotPageItem {
 export interface SnapshotManifest {
   capturedAt: string;
   sharedAssetHash?: string;
+  /** Immutable logicalPath -> { version, hash } pins for Atomic v2 shared assets frozen at snapshot time. */
+  sharedAssetPins?: Record<string, { version: number; hash?: string }>;
   endpointStyleHashes?: Record<string, string>;
   requirements: SnapshotRequirementItem[];
   pages: SnapshotPageItem[];

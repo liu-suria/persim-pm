@@ -89,6 +89,9 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
         item.contentHash = ms.content_hash;
         item.confirmedVersion = ms.version;
         item.confirmedAt = ms.confirmed_at;
+        if (page) {
+          (item as { packageId?: string | null }).packageId = ms.package_id ?? v2Head?.draft_package_id ?? null;
+        }
       }
       if (reason) {
         const reqId = page ? ('requirementId' in item && item.requirementId ? String(item.requirementId) : undefined) : item.id;
@@ -105,6 +108,25 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
         });
       }
     }
+  }
+  const sharedPinRows = db
+    .prepare(
+      `SELECT sa.logical_path, sa.latest_version, sav.blob_hash
+       FROM shared_assets sa
+       LEFT JOIN shared_asset_versions sav
+         ON sav.asset_id = sa.id AND sav.version = sa.latest_version
+       WHERE sa.project_id = ? AND sa.status = 'active' AND sa.latest_version >= 1`
+    )
+    .all(projectId) as Array<{ logical_path: string; latest_version: number; blob_hash: string | null }>;
+  if (sharedPinRows.length > 0) {
+    const pins: Record<string, { version: number; hash?: string }> = {};
+    for (const r of sharedPinRows) {
+      pins[r.logical_path.toLowerCase()] = {
+        version: Number(r.latest_version),
+        ...(r.blob_hash ? { hash: r.blob_hash } : {}),
+      };
+    }
+    manifest.sharedAssetPins = pins;
   }
   manifest.requirements = manifest.requirements.filter(item => milestones.has(item.id));
   manifest.pages = manifest.pages.filter(item => milestones.has(item.id));
