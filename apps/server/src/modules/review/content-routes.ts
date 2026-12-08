@@ -188,10 +188,46 @@ export function registerReviewContentRoutes(
 
     if (snapshot) {
       const pid = String(page.id);
+      const snapPage = snapshot.manifest.pages.find(p => p.id === pid);
+      let snapPkgId: string | null = null;
+      if (snapPage?.confirmedVersion) {
+        const msPkg = app.db
+          .prepare(
+            `SELECT package_id FROM milestones
+             WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND version = ? AND package_id IS NOT NULL
+             LIMIT 1`
+          )
+          .get(project.id, pid, snapPage.confirmedVersion) as { package_id?: string | null } | undefined;
+        snapPkgId = msPkg?.package_id ?? null;
+      }
       let html: string | undefined;
       if (effectiveEntry === defaultEntry)
         html = snapshotDocument(app.db, project.id, snapshot, 'pages', pid);
       else html = snapshotFile(app.db, snapshot.id, `assets/pages/${pid}/${effectiveEntry}`)?.toString();
+
+      if (!snapPkgId && html !== undefined && readHead(app.db, pid)) {
+        const matchPkg = app.db
+          .prepare(
+            `SELECT f.package_id FROM page_package_files f
+             JOIN page_packages p ON p.id = f.package_id
+             WHERE p.project_id = ? AND p.page_id = ? AND f.path = 'index.html' AND f.blob_hash = ?
+             ORDER BY p.created_at DESC LIMIT 1`
+          )
+          .get(project.id, pid, sha256(html)) as { package_id?: string | null } | undefined;
+        snapPkgId = matchPkg?.package_id ?? null;
+      }
+      if (snapPkgId) {
+        const renderedV2 = renderAtomicDocument(app.db, {
+          projectId: project.id,
+          pageId: pid,
+          packageId: snapPkgId,
+          viewKey: requestedEntry || undefined,
+          mode: 'snapshot',
+          inlineSharedAssets: true,
+        });
+        return sendPrototypeHtml(reply, renderedV2.html, bootstrap);
+      }
+
       if (html === undefined) return reply.code(404).send({ error: '此分屏不在该快照中' });
       const rendered = buildRenderedPageHtml(
         withLibraryRuntime(

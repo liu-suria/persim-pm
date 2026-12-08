@@ -168,8 +168,11 @@ export function SnapshotsTab({
         onNotify('请填写快照版本标签（例如 v2.1.0-rc1）', 'error');
         return;
       }
-      // Check again right before publishing: someone may have edited since the page loaded.
-      const preflight = await api.getReleasePreflight(projectId);
+      // Reuse fresh zero-unconfirmed preflight to avoid a redundant scan; server still enforces preflight on publish.
+      const preflight =
+        unconfirmed !== null && unconfirmed.length === 0 && !preflightLoading
+          ? { unconfirmed }
+          : await api.getReleasePreflight(projectId);
       if (!mounted.current) return;
       setUnconfirmed(preflight.unconfirmed);
       const blocking = preflight.unconfirmed.filter(i => i.reason === 'milestone_missing' || i.reason === 'package_unavailable');

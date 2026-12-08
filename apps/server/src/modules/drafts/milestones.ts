@@ -12,6 +12,7 @@ import type { SharedPackageFiles } from './package-fingerprint.js';
 import { readMilestone, type MilestoneWithContent } from './milestone-history.js';
 import { inspectMilestone } from './milestone-preview.js';
 import { freezeMilestonePackage } from './milestone-packages.js';
+import { readHead } from '../prototype-v2/heads.js';
 import { CommandError } from '../../utils/command.js';
 
 export interface ConfirmMilestoneInput extends DraftPrecondition {
@@ -89,7 +90,11 @@ export function confirmMilestoneInTx(
   if (input.expectedFinalizationRevision !== undefined && input.expectedFinalizationRevision !== basis.revision) {
     throw new CommandError('页面包已变化，请重新核对后定稿', 409);
   }
+  const v2PackageId = entityType === 'page_html' ? (readHead(db, entityId)?.draft_package_id ?? null) : null;
   if (latest && decision.action === 'reuse') {
+    if (v2PackageId) {
+      db.prepare('UPDATE milestones SET package_id = ? WHERE id = ? AND package_id IS NULL').run(v2PackageId, latest.id);
+    }
     if (entityType==='page_html') freezeMilestonePackage(db,projectId,latest.id,input.assetsRootDir,basis);
     return {...readMilestone(db,latest.id),reused:true};
   }
@@ -113,8 +118,8 @@ export function confirmMilestoneInTx(
   db.prepare(
     `INSERT INTO milestones (
        id, project_id, entity_type, entity_id, version, label, note,
-       content, content_hash, summary_json, confirmed_by, confirmed_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       content, content_hash, summary_json, confirmed_by, confirmed_at, package_id
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     milestoneId,
     projectId,
@@ -127,7 +132,8 @@ export function confirmMilestoneInTx(
     currentRow.content_hash,
     JSON.stringify(summaryObj),
     confirmedBy,
-    ts
+    ts,
+    v2PackageId
   );
 
   if (entityType === 'page_html') freezeMilestonePackage(db,projectId,milestoneId,input.assetsRootDir,basis);

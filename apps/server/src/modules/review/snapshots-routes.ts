@@ -266,11 +266,8 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     try {
-      return await runSnapshotWorker<{ unconfirmed: unknown[] }>(app.db, {
-        op: 'preflight',
-        projectId: project.id,
-        assetsRootDir,
-      });
+      const { unconfirmed } = selectConfirmedRelease(app.db, project.id, assetsRootDir);
+      return { unconfirmed };
     } catch (error) {
       return sendWorkerError(reply, error);
     }
