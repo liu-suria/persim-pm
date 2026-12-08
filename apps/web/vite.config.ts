@@ -30,6 +30,13 @@ function resolveBackendPort(): number {
 const apiTarget = process.env.SURIA_API_TARGET ?? `http://127.0.0.1:${resolveBackendPort()}`;
 
 export default defineConfig({
+  resolve: {
+    dedupe: ['react', 'react-dom'],
+    alias: {
+      react: resolve(import.meta.dirname, '../../node_modules/react'),
+      'react-dom': resolve(import.meta.dirname, '../../node_modules/react-dom'),
+    },
+  },
   build: {
     manifest: true,
     rollupOptions: {
