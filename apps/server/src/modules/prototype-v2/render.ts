@@ -85,7 +85,7 @@ function buildLayerStyleBlock(
 
   const chunks: string[] = [
     '@layer persim.reset, persim.tokens, persim.library, project.shared;',
-    `@layer persim.reset {\n:root {\n${varDecls}\n}\n*, *::before, *::after { box-sizing: border-box; }\nhtml, body { margin: 0; padding: 0; }\n}`,
+    `@layer persim.reset {\n:root {\n${varDecls}\n}\n*, *::before, *::after { box-sizing: border-box; }\nhtml, body { margin: 0; padding: 0; }${isTouchShell ? '' : `\n${scrollbarCss}`}\n}`,
   ];
 
   if (endpointId) {
@@ -103,7 +103,9 @@ function buildLayerStyleBlock(
     }
   }
 
-  chunks.push(scrollbarCss);
+  if (isTouchShell) {
+    chunks.push(scrollbarCss);
+  }
   return `<style data-persim-layers="v2">\n${chunks.join('\n')}\n</style>`;
 }
 
@@ -248,13 +250,14 @@ export function renderAtomicDocument(
     rawHtml = rawHtml.replace(
       /<link\b[^>]*\bhref=(["'])persim:shared\/([^"']+)\1[^>]*>/gi,
       (full, _q: string, lp: string) => {
-        const ver = sharedVersions.get(lp);
+        const key = lp.toLowerCase();
+        const ver = sharedVersions.get(key);
         if (!ver) return full;
-        const resolved = resolveSharedAsset(db, opts.projectId, lp, ver);
+        const resolved = resolveSharedAsset(db, opts.projectId, key, ver);
         if (!resolved || resolved.asset.kind !== 'css') return full;
         const css = new TextDecoder().decode(resolved.bytes).replace(/<\/style/gi, '<\\/style');
         inlinedSharedStyles.push(
-          `<style data-shared-asset="${escapeHtml(lp)}" data-version="${ver}">\n@layer project.shared {\n${css}\n}\n</style>`
+          `<style data-shared-asset="${escapeHtml(key)}" data-version="${ver}">\n@layer project.shared {\n${css}\n}\n</style>`
         );
         return '';
       }
@@ -263,12 +266,36 @@ export function renderAtomicDocument(
     rawHtml = rawHtml.replace(
       /<script\b[^>]*\bsrc=(["'])persim:shared\/([^"']+)\1[^>]*>\s*<\/script>/gi,
       (full, _q: string, lp: string) => {
-        const ver = sharedVersions.get(lp);
+        const key = lp.toLowerCase();
+        const ver = sharedVersions.get(key);
         if (!ver) return full;
-        const resolved = resolveSharedAsset(db, opts.projectId, lp, ver);
+        const resolved = resolveSharedAsset(db, opts.projectId, key, ver);
         if (!resolved || resolved.asset.kind !== 'js') return full;
         const js = new TextDecoder().decode(resolved.bytes).replace(/<\/script/gi, '<\\/script');
-        deferredSharedScripts.push(`<script data-shared-asset="${escapeHtml(lp)}" data-version="${ver}">\n${js}\n</script>`);
+        deferredSharedScripts.push(`<script data-shared-asset="${escapeHtml(key)}" data-version="${ver}">\n${js}\n</script>`);
+        return '';
+      }
+    );
+  } else {
+    // External mode: preserve identical cascade priority with inline mode by wrapping shared CSS
+    // `<link>` tags into `@import url(...) layer(project.shared);` hoisted before page `<style>`.
+    const sharedBase = (opts.sharedBaseUrl ?? `/api/projects/${encodeURIComponent(opts.projectId)}/shared`).replace(
+      /\/$/,
+      ''
+    );
+    rawHtml = rawHtml.replace(
+      /<link\b[^>]*\bhref=(["'])persim:shared\/([^"']+)\1[^>]*>/gi,
+      (full, _q: string, lp: string) => {
+        const key = lp.toLowerCase();
+        const isStylesheet =
+          /\brel\s*=\s*(?:["']stylesheet["']|stylesheet(?=[\s/>]))/i.test(full) ||
+          (!/\brel\s*=/i.test(full) && key.endsWith('.css'));
+        if (!isStylesheet) return full;
+        const ver = sharedVersions.get(key);
+        const resolvedUrl = `${sharedBase}/${ver ?? 'latest'}/${key}`;
+        inlinedSharedStyles.push(
+          `<style data-persim-shared="${escapeHtml(key)}">@import url("${resolvedUrl.replace(/["\\\r\n]/g, '')}") layer(project.shared);</style>`
+        );
         return '';
       }
     );

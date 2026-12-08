@@ -62,9 +62,10 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 44px;
-  height: 44px;
-  padding: 0 calc(12px + var(--persim-capsule-inset, 0px)) 0 12px;
+  box-sizing: border-box;
+  min-height: calc(44px + var(--persim-safe-top, 0px));
+  height: calc(44px + var(--persim-safe-top, 0px));
+  padding: var(--persim-safe-top, 0px) calc(12px + var(--persim-capsule-inset, 0px)) 0 12px;
   background: var(--ui-header-bg, var(--ui-card-bg, #ffffff));
   border-bottom: 1px solid var(--ui-border, #eef0f3);
   flex: none;
@@ -86,7 +87,7 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
 [data-ctrl="navbar"] > [data-slot="title"] {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: calc(var(--persim-safe-top, 0px) + 22px);
   transform: translate(-50%, -50%);
   margin: 0;
   max-width: calc(100% - 140px);
@@ -226,8 +227,8 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
     name: '标准按钮',
     category: 'action',
     scope: 'all',
-    summary: '统一圆角、留白与 5 种语义变体，彻底杜绝直角贴边与原生灰按钮。',
-    variants: ['primary', 'secondary', 'outline', 'ghost', 'danger'],
+    summary: '统一圆角、留白与 6 种语义变体，彻底杜绝直角贴边与原生灰按钮。',
+    variants: ['primary', 'query', 'secondary', 'outline', 'ghost', 'danger'],
     slots: ['label'],
     rules: [
       '主按钮统一 10~12px 圆角与端主色 var(--ui-primary)，禁止直角贴边',
@@ -267,6 +268,15 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   background: var(--ui-primary, #c8161d);
   border-color: var(--ui-primary, #c8161d);
   color: var(--ui-on-primary, #ffffff);
+}
+[data-ctrl="button"][data-variant="query"] {
+  background: var(--ui-query-bg, #44403c);
+  border: 1px solid var(--ui-query-bg, #44403c);
+  color: #ffffff;
+}
+[data-ctrl="button"][data-variant="query"]:hover {
+  background: #292524;
+  border-color: #292524;
 }
 [data-ctrl="button"][data-variant="secondary"] {
   background: var(--ui-primary-soft, #fff5f5);
@@ -499,7 +509,7 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  padding: 10px 16px calc(10px + var(--persim-safe-bottom, env(safe-area-inset-bottom, 0px)));
   background: var(--ui-card-bg, #ffffff);
   border-top: 1px solid var(--ui-border, #eef0f3);
   flex: none;
@@ -537,7 +547,7 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   align-items: center;
   justify-content: space-around;
   min-height: 54px;
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 8px calc(6px + var(--persim-safe-bottom, env(safe-area-inset-bottom, 0px)));
   background: var(--ui-card-bg, #ffffff);
   border-top: 1px solid var(--ui-border, #eef0f3);
   flex: none;

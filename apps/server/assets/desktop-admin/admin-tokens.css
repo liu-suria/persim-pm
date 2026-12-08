@@ -1,134 +1,60 @@
 /* Persim Desktop Admin UI — Module 1/3: Design Tokens & Base Reset */
 /* ==========================================================================
-   Persim Desktop Admin Design System v2.0 (Zero-Patch Production Release)
-   Theme: Caramel Amber (#B45309) + Warm Stone (#44403C) + Semantic Red/Green
+   Persim Desktop Admin Design System v3.1
+   Respects endpoint-configured --ui-* tokens with Warm Stone & Amber fallbacks
    ========================================================================== */
 
-/* 1. Design Tokens & Legacy Variable Bridge */
-:root, html, body {
-  --ui-primary: #B45309;
-  --ui-primary-hover: #92400E;
-  --ui-primary-active: #78350F;
-  --ui-primary-soft: #FFFBEB;
-  --ui-primary-border: #FCD34D;
-  --ui-query: #44403C;
-  --ui-query-hover: #292524;
-  --ui-bg: #F5F5F4;
-  --ui-surface: #FFFFFF;
-  --ui-surface-alt: #FAFAF9;
-  --ui-border: #E7E5E4;
-  --ui-border-strong: #D6D3D1;
-  --ui-text: #1C1917;
-  --ui-text-secondary: #57534E;
-  --ui-muted: #78716C;
-  --ui-success: #15803D;
-  --ui-success-soft: #ECFDF5;
-  --ui-danger: #DC2626;
-  --ui-danger-soft: #FEF2F2;
-  --ui-radius: 10px;
-  --ui-control-radius: 6px;
-  --ui-control-h: 36px;
-
-  /* Bridge legacy dialect tokens cleanly */
-  --brand: var(--ui-primary);
-  --primary: var(--ui-primary);
-  --primary-hover: var(--ui-primary-hover);
-  --primary-active: var(--ui-primary-active);
-  --primary-soft: var(--ui-primary-soft);
-  --primary-text: var(--ui-primary-hover);
-  --primary-border: var(--ui-primary-border);
-  --accent: var(--ui-primary);
-  --accent-soft: var(--ui-primary-soft);
-  --border: var(--ui-border-strong);
-  --surface: var(--ui-surface);
-  --surface-2: var(--ui-surface-alt);
-  --bg: var(--ui-bg);
-  --text: var(--ui-text);
-  --muted: var(--ui-muted);
+/* 1. Legacy Variable Bridge (reads FROM endpoint --ui-* tokens; never overrides them) */
+:root {
+  --brand: var(--ui-primary, #B45309);
+  --primary: var(--ui-primary, #B45309);
+  --primary-hover: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
+  --primary-active: color-mix(in srgb, var(--ui-primary, #B45309) 68%, #000000);
+  --primary-soft: color-mix(in srgb, var(--ui-primary, #B45309) 8%, var(--ui-card-bg, #FFFFFF));
+  --primary-text: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
+  --primary-border: color-mix(in srgb, var(--ui-primary, #B45309) 35%, var(--ui-card-bg, #FFFFFF));
+  --accent: var(--ui-primary, #B45309);
+  --accent-soft: color-mix(in srgb, var(--ui-primary, #B45309) 8%, var(--ui-card-bg, #FFFFFF));
+  --bg: var(--ui-bg, #F5F5F4);
+  --card: var(--ui-card-bg, #FFFFFF);
+  --surface: var(--ui-card-bg, #FFFFFF);
+  --surface-2: var(--ui-fill, #FAFAF9);
+  --border: var(--ui-border, #E7E5E4);
+  --text: var(--ui-text, #1C1917);
+  --muted: var(--ui-text-secondary, #78716C);
 }
 
-/* 2. Global Canvas, Cards & Prototype Chrome Removal */
+/* 2. Global Canvas & Prototype Chrome Removal */
 *, *::before, *::after { box-sizing: border-box; }
 body {
   margin: 0;
-  background: var(--ui-bg);
-  color: var(--ui-text);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--ui-bg, #F5F5F4);
+  color: var(--ui-text, #1C1917);
+  font-family: var(--ui-font, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
   -webkit-font-smoothing: antialiased;
 }
 nav.preview-nav, nav.subpage-tabs, .subpage-tabs, header.ds-header { display: none; }
-[inert] { opacity: 1; }
-[inert] *, button:disabled, input:disabled, select:disabled { opacity: 1; }
+[inert], [inert] * { opacity: 1; }
 
 .rc-layout, .category-layout, .split-layout {
   min-height: calc(100vh - 148px);
   align-items: stretch;
 }
-.card > .filters, .panel > .filters {
-  border: 0;
-  padding: 0;
-  box-shadow: none;
-  margin-bottom: 0;
-}
 
-/* 3. Filter Bar, Inputs & Unified Controls */
-.filters, .box.filters, .ui-filter-bar, .filter-bar, .rc-filter {
-  background: var(--ui-surface);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius);
-  padding: 16px 20px;
-  margin-bottom: 16px;
-}
-.filter-grid, .ui-filter-bar, .filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 16px;
-}
-.filters input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
-.filters select,
-.filter-bar input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
-.filter-bar select,
-.rc-filter input,
-.rc-filter select,
-.filter-grid input,
-.filter-grid select {
-  min-width: 120px;
-  min-height: var(--ui-control-h);
-  height: var(--ui-control-h);
-  padding: 0 10px;
-  border: 1px solid var(--ui-border-strong);
-  border-radius: var(--ui-control-radius);
-  background: var(--ui-surface);
-  color: var(--ui-text);
-  font-size: 13px;
-}
-.filters input:focus, .filters select:focus, .filter-grid input:focus, .filter-grid select:focus {
-  outline: none;
-  border-color: var(--ui-primary);
-  box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.14);
-}
-.filters .filter-actions, .filters .actions, .filter-bar .actions, .rc-filter .actions {
-  margin-left: 0;
-  justify-self: start;
-  align-self: end;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
+/* 3. File Input Controls */
 input[type="file"] {
   font-size: 13px;
-  color: var(--ui-text-secondary);
+  color: var(--ui-text-secondary, #57534E);
   padding: 6px;
-  border: 1px dashed var(--ui-border-strong);
+  border: 1px dashed color-mix(in srgb, var(--ui-border, #E7E5E4) 85%, var(--ui-text, #1C1917));
   border-radius: 8px;
-  background: var(--ui-surface-alt);
+  background: var(--ui-fill, #FAFAF9);
   width: 100%;
 }
 input[type="file"]::file-selector-button {
-  background: var(--ui-primary-soft);
-  color: var(--ui-primary-hover);
-  border: 1px solid var(--ui-primary-border);
+  background: color-mix(in srgb, var(--ui-primary, #B45309) 8%, var(--ui-card-bg, #FFFFFF));
+  color: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
+  border: 1px solid color-mix(in srgb, var(--ui-primary, #B45309) 35%, var(--ui-card-bg, #FFFFFF));
   border-radius: 6px;
   padding: 5px 12px;
   margin-right: 10px;
@@ -142,7 +68,7 @@ input[type="file"]::file-selector-button {
   display: flex;
   align-items: center;
   gap: 24px;
-  border-bottom: 1px solid var(--ui-border);
+  border-bottom: 1px solid var(--ui-border, #E7E5E4);
   margin: 0 0 16px;
   padding: 0 4px;
 }
@@ -153,23 +79,23 @@ input[type="file"]::file-selector-button {
   border-bottom: 2px solid transparent;
   padding: 10px 2px;
   margin-bottom: -1px;
-  color: var(--ui-muted);
+  color: var(--ui-text-secondary, #78716C);
   font-size: 13px;
   font-weight: 500;
   height: auto;
   cursor: pointer;
 }
 .filter-tabs button.selected, .filter-tabs button.active, .filter-tabs button[aria-selected="true"] {
-  color: var(--ui-primary);
-  border-bottom-color: var(--ui-primary);
+  color: var(--ui-primary, #B45309);
+  border-bottom-color: var(--ui-primary, #B45309);
   font-weight: 600;
 }
 .filter-tabs button.selected b, .filter-tabs button.active b {
-  background: var(--ui-primary-soft);
-  color: var(--ui-primary-hover);
+  background: color-mix(in srgb, var(--ui-primary, #B45309) 8%, var(--ui-card-bg, #FFFFFF));
+  color: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
 }
 
-/* 5. Data Tables, Sticky Action Column & Pagination */
+/* 5. Base Data Tables & Pagination */
 .table-wrap, .table-container, .table-scroll, .ds-table-wrap, .card-table {
   overflow-x: auto;
   max-width: 100%;
@@ -179,33 +105,23 @@ table {
   border-collapse: collapse;
 }
 table thead th {
-  background: var(--ui-surface-alt);
-  color: var(--ui-text-secondary);
+  background: var(--ui-fill, #FAFAF9);
+  color: var(--ui-text-secondary, #57534E);
   font-size: 12px;
   font-weight: 600;
   text-align: left;
-  padding: 11px 12px;
-  border-bottom: 1px solid var(--ui-border);
+  padding: 10px 12px;
+  line-height: 1.4;
+  border-bottom: 1px solid var(--ui-border, #E7E5E4);
   white-space: nowrap;
 }
 table tbody td {
-  padding: 11px 12px;
+  padding: 10px 12px;
   font-size: 13px;
-  color: var(--ui-text);
-  border-bottom: 1px solid #F5F5F4;
+  line-height: 1.45;
+  color: var(--ui-text, #1C1917);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 60%, var(--ui-card-bg, #FFFFFF));
   vertical-align: middle;
-}
-table th.sticky, table td.sticky, table th[style*="sticky"], table td[style*="sticky"] {
-  position: sticky;
-  right: 0;
-  background: var(--ui-surface);
-  z-index: 3;
-  box-shadow: -8px 0 12px -6px rgba(15, 23, 42, 0.1);
-  white-space: nowrap;
-}
-table thead th.sticky, table thead th[style*="sticky"] {
-  background: var(--ui-surface-alt);
-  z-index: 4;
 }
 .actioncell {
   display: inline-flex;
@@ -216,19 +132,19 @@ table thead th.sticky, table thead th[style*="sticky"] {
 }
 .card .pagination, .panel .pagination {
   padding: 12px 16px;
-  border-top: 1px solid #F5F5F4;
+  border-top: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 60%, var(--ui-card-bg, #FFFFFF));
   margin-top: 0;
-  background: var(--ui-surface-alt);
+  background: var(--ui-fill, #FAFAF9);
 }
 
-/* 6. Warm-Earth Semantic Buttons & Badges */
+/* 6. Semantic Buttons & Badges */
 button, a.btn, a.button, .btn, .button, .rc-button, .provider-button, .cms003-button, .ui-btn, .ds-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   vertical-align: middle;
   line-height: 1.25;
-  border-radius: var(--ui-control-radius);
+  border-radius: 6px;
   cursor: pointer;
 }
 .tag, .badge, .pill, .status-badge, .status-pill, .dir-badge {
@@ -240,17 +156,25 @@ button, a.btn, a.button, .btn, .button, .rc-button, .provider-button, .cms003-bu
   font-weight: 500;
   white-space: nowrap;
 }
-.dir-badge.in { background: var(--ui-success-soft); color: var(--ui-success); border: 1px solid #BBF7D0; }
-.dir-badge.out { background: var(--ui-danger-soft); color: var(--ui-danger); border: 1px solid #FECACA; }
-.amt-neg { color: var(--ui-danger); font-weight: 600; font-variant-numeric: tabular-nums; }
-.amt-pos { color: var(--ui-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dir-badge.in {
+  background: color-mix(in srgb, var(--ui-success, #15803D) 10%, var(--ui-card-bg, #FFFFFF));
+  color: var(--ui-success, #15803D);
+  border: 1px solid color-mix(in srgb, var(--ui-success, #15803D) 30%, var(--ui-card-bg, #FFFFFF));
+}
+.dir-badge.out {
+  background: color-mix(in srgb, var(--ui-danger, #DC2626) 8%, var(--ui-card-bg, #FFFFFF));
+  color: var(--ui-danger, #DC2626);
+  border: 1px solid color-mix(in srgb, var(--ui-danger, #DC2626) 30%, var(--ui-card-bg, #FFFFFF));
+}
+.amt-neg { color: var(--ui-danger, #DC2626); font-weight: 600; font-variant-numeric: tabular-nums; }
+.amt-pos { color: var(--ui-text, #1C1917); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* 7. Detail Meta Alignment, Back Links & Sticky Form Footer */
 .unified-back-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--ui-primary-hover);
+  color: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
@@ -274,9 +198,9 @@ footer.actions, .form-actions-spaced, .sticky-footer, .form-footer, .unified-for
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
-  background: var(--ui-surface);
-  border-top: 1px solid var(--ui-border);
-  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+  background: var(--ui-card-bg, #FFFFFF);
+  border-top: 1px solid var(--ui-border, #E7E5E4);
+  box-shadow: 0 -2px 10px rgba(28, 25, 23, 0.06);
   position: sticky;
   bottom: 0;
   z-index: 25;

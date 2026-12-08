@@ -115,7 +115,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   width: 100%;
   overflow-x: auto;
   background: var(--ui-card-bg, #ffffff);
-  border: 1px solid var(--ui-border, #e5e7eb);
+  border: 1px solid var(--ui-border, #e7e5e4);
   border-radius: var(--ui-radius, 8px);
 }
 [data-ctrl="data-table"] > table {
@@ -128,20 +128,20 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   text-align: left;
   font-size: 12px;
   font-weight: 600;
-  color: var(--ui-text-secondary, #64748b);
-  background: var(--ui-fill, #f8fafc);
-  border-bottom: 1px solid var(--ui-border, #e5e7eb);
+  color: var(--ui-text-secondary, #78716c);
+  background: var(--ui-fill, #fafaf9);
+  border-bottom: 1px solid var(--ui-border, #e7e5e4);
   white-space: nowrap;
 }
 [data-ctrl="data-table"] td {
   padding: var(--ui-cell-pad, 10px 12px);
   color: var(--ui-text, #1f2430);
-  border-bottom: 1px solid var(--ui-border, #f1f5f9);
+  border-bottom: 1px solid var(--ui-border, #e7e5e4);
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
 }
 [data-ctrl="data-table"] tbody tr:last-child td { border-bottom: 0; }
-[data-ctrl="data-table"] tbody tr:hover { background: var(--ui-primary-soft, #f8fafc); }`,
+[data-ctrl="data-table"] tbody tr:hover { background: var(--ui-primary-soft, var(--ui-fill, #fafaf9)); }`,
   },
   {
     id: 'kpi-grid',
@@ -170,13 +170,13 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   gap: 4px;
   padding: 14px 16px;
   background: var(--ui-card-bg, #ffffff);
-  border: 1px solid var(--ui-border, #e5e7eb);
+  border: 1px solid var(--ui-border, #e7e5e4);
   border-radius: var(--ui-radius, 8px);
 }
-[data-ctrl="kpi-grid"] [data-slot="label"] { font-size: 12px; color: var(--ui-text-secondary, #64748b); }
+[data-ctrl="kpi-grid"] [data-slot="label"] { font-size: 12px; color: var(--ui-text-secondary, #78716c); }
 [data-ctrl="kpi-grid"] [data-slot="value"] { font-size: 22px; font-weight: 700; color: var(--ui-text, #1f2430); font-variant-numeric: tabular-nums; }
-[data-ctrl="kpi-grid"] [data-slot="value"][data-accent="brand"] { color: var(--ui-primary, #c8161d); }
-[data-ctrl="kpi-grid"] [data-slot="meta"] { font-size: 11px; color: var(--ui-text-secondary, #94a3b8); }`,
+[data-ctrl="kpi-grid"] [data-slot="value"][data-accent="brand"] { color: var(--ui-primary, #b45309); }
+[data-ctrl="kpi-grid"] [data-slot="meta"] { font-size: 11px; color: var(--ui-text-secondary, #78716c); }`,
   },
   {
     id: 'pagination',
@@ -201,7 +201,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   gap: 12px;
   padding-top: 12px;
   font-size: 12px;
-  color: var(--ui-text-secondary, #64748b);
+  color: var(--ui-text-secondary, #78716c);
 }
 [data-ctrl="pagination"] > [data-slot="pages"] {
   display: inline-flex;
@@ -213,15 +213,15 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   height: 28px;
   padding: 0 8px;
   border-radius: 6px;
-  border: 1px solid var(--ui-border, #e5e7eb);
+  border: 1px solid var(--ui-border, #e7e5e4);
   background: var(--ui-card-bg, #ffffff);
   color: var(--ui-text, #334155);
   font-size: 12px;
   cursor: pointer;
 }
 [data-ctrl="pagination"] > [data-slot="pages"] > button.is-active {
-  background: var(--ui-primary, #c8161d);
-  border-color: var(--ui-primary, #c8161d);
+  background: var(--ui-primary, #b45309);
+  border-color: var(--ui-primary, #b45309);
   color: var(--ui-on-primary, #ffffff);
   font-weight: 600;
 }`,
@@ -263,7 +263,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   margin-bottom: 4px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--ui-primary, #ea6a00);
+  color: var(--ui-primary, #b45309);
   text-decoration: none;
 }
 [data-ctrl="page-header"] [data-slot="title"] {
@@ -303,7 +303,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
 </section>`,
     css: `[data-ctrl="detail-kv-card"] {
   background: var(--ui-card-bg, #ffffff);
-  border: 1px solid var(--ui-border, #e5e7eb);
+  border: 1px solid var(--ui-border, #e7e5e4);
   border-radius: var(--ui-radius, 8px);
   padding: 18px 20px;
   margin-bottom: 16px;
@@ -322,7 +322,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
 }
 [data-ctrl="detail-kv-card"] [data-slot="label"] {
   font-size: 12px;
-  color: var(--ui-text-secondary, #64748b);
+  color: var(--ui-text-secondary, #78716c);
   margin-bottom: 4px;
 }
 [data-ctrl="detail-kv-card"] [data-slot="value"] {
@@ -363,7 +363,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
 }
 [data-ctrl="form-section-footer"] > [data-slot="section"] {
   background: var(--ui-card-bg, #ffffff);
-  border: 1px solid var(--ui-border, #e5e7eb);
+  border: 1px solid var(--ui-border, #e7e5e4);
   border-radius: var(--ui-radius, 8px);
   padding: 20px 24px;
   margin-bottom: 16px;
@@ -377,8 +377,8 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   justify-content: flex-end;
   gap: 12px;
   padding: 14px 24px;
-  background: #ffffff;
-  border-top: 1px solid var(--ui-border, #e5e7eb);
+  background: var(--ui-card-bg, #ffffff);
+  border-top: 1px solid var(--ui-border, #e7e5e4);
   box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
 }`,
   },
@@ -404,8 +404,8 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   </footer>
 </section>`,
     css: `[data-ctrl="modal-specimen"] {
-  background: #ffffff;
-  border: 1px solid var(--ui-border, #e5e7eb);
+  background: var(--ui-card-bg, #ffffff);
+  border: 1px solid var(--ui-border, #e7e5e4);
   border-radius: 10px;
   box-shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
   overflow: hidden;
@@ -415,7 +415,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   align-items: center;
   justify-content: space-between;
   padding: 14px 20px;
-  border-bottom: 1px solid var(--ui-border, #f1f5f9);
+  border-bottom: 1px solid var(--ui-border, #e7e5e4);
 }
 [data-ctrl="modal-specimen"] > [data-slot="body"] {
   padding: 18px 20px;
@@ -428,8 +428,8 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   justify-content: flex-end;
   gap: 10px;
   padding: 12px 20px;
-  background: #f8fafc;
-  border-top: 1px solid var(--ui-border, #f1f5f9);
+  background: var(--ui-fill, #fafaf9);
+  border-top: 1px solid var(--ui-border, #e7e5e4);
 }`,
   },
 ];

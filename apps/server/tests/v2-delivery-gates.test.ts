@@ -5,7 +5,8 @@ import { initSchema } from '../src/db/schema.js';
 import { prepareAtomicPage } from '../src/modules/prototype-v2/prepare.js';
 import { commitAtomicPage } from '../src/modules/prototype-v2/commit.js';
 import { renderAtomicDocument } from '../src/modules/prototype-v2/render.js';
-import { createSharedAsset, saveSharedDraft, publishSharedAsset } from '../src/modules/prototype-v2/shared-assets.js';
+import { createSharedAsset, saveSharedDraft, publishSharedAsset, resolveSharedAsset } from '../src/modules/prototype-v2/shared-assets.js';
+import { ensureDesktopAdminKit, readDesktopAdminAsset } from '../src/modules/prototype-v2/desktop-admin-kit.js';
 import { createRequirement, ensureRequirementEndpoint } from '../src/modules/requirements/requirement-commands.js';
 import { createPage } from '../src/modules/requirements/page-commands.js';
 import { handleSaveRequirementFlow } from '../src/modules/mcp/handlers/requirement-flows-handlers.js';
@@ -231,6 +232,194 @@ describe('Delivery quality gates: mobile single-view, auto dead-link check, and 
         /<style data-shared-asset="desktop\/admin-tokens\.css"[^>]*>\s*@layer project\.shared \{/,
         'desktop admin shell CSS must be wrapped in @layer project.shared, never unlayered'
       );
+      assert.match(
+        rendered.html,
+        /@layer persim\.reset \{[\s\S]*scrollbar-width:\s*thin;[\s\S]*\}/,
+        'desktop scrollbarCss must live inside @layer persim.reset'
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it('resolves and inlines uppercase persim:shared/Desktop/Admin-Tokens.css cleanly', () => {
+    const { db, ts } = setupDb();
+    try {
+      const reqId = createRequirement(
+        db,
+        'proj_gate',
+        { title: 'Case Insensitive Shared', code: 'GT-004', endpointIds: ['ep_admin'] },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+      const pageId = createPage(
+        db,
+        { id: reqId, project_id: 'proj_gate', endpoint_id: 'ep_admin' },
+        { code: 'OP-012-v1', title: '大小写共享资产', endpointId: 'ep_admin' },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+      const tokens = createSharedAsset(db, {
+        projectId: 'proj_gate',
+        logicalPath: 'desktop/admin-tokens.css',
+        endpointKind: 'desktop',
+        kind: 'css',
+        title: 'Admin Tokens',
+        content: ':root { --brand: #1677ff; }',
+      });
+      publishSharedAsset(db, tokens.id, 'tester');
+
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>Case</title>
+<style data-page="">body { color: var(--brand); }</style>
+<link rel="stylesheet" href="persim:shared/Desktop/Admin-Tokens.css">
+</head><body><main id="persim-root"></main><template data-view="list"><div>ok</div></template></body></html>`;
+
+      const prepared = prepareAtomicPage(db, {
+        projectId: 'proj_gate',
+        pageId,
+        endpointKind: 'desktop',
+        html,
+      });
+      assert.equal(prepared.report.errors.length, 0);
+      const committed = commitAtomicPage(db, prepared, {
+        projectId: 'proj_gate',
+        pageId,
+        actor: 'tester',
+        origin: 'mcp',
+      });
+      const rendered = renderAtomicDocument(db, {
+        projectId: 'proj_gate',
+        pageId,
+        packageId: committed.packageId,
+        mode: 'draft',
+        inlineSharedAssets: true,
+      });
+
+      assert.doesNotMatch(rendered.html, /<link[^>]+persim:shared/i, 'uppercase shared link must be inlined, not left as <link>');
+      assert.match(
+        rendered.html,
+        /<style data-shared-asset="desktop\/admin-tokens\.css" data-version="1">\s*@layer project\.shared \{\s*:root \{ --brand: #1677ff; \}\s*\}\s*<\/style>/
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it('hoists external shared CSS as @import url(...) layer(project.shared) before <style data-page>', () => {
+    const { db, ts } = setupDb();
+    try {
+      const reqId = createRequirement(
+        db,
+        'proj_gate',
+        { title: 'External Shared Cascade', code: 'GT-005', endpointIds: ['ep_admin'] },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+      const pageId = createPage(
+        db,
+        { id: reqId, project_id: 'proj_gate', endpoint_id: 'ep_admin' },
+        { code: 'OP-013-v1', title: '外链层叠顺序', endpointId: 'ep_admin' },
+        { source: 'mcp', timestamp: ts, actor: 'tester', assetsRootDir: '/tmp' }
+      );
+      const tokens = createSharedAsset(db, {
+        projectId: 'proj_gate',
+        logicalPath: 'desktop/admin-tokens.css',
+        endpointKind: 'desktop',
+        kind: 'css',
+        title: 'Admin Tokens',
+        content: ':root { --brand: #1677ff; }',
+      });
+      publishSharedAsset(db, tokens.id, 'tester');
+
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>External</title>
+<style data-page="">.btn { color: red; }</style>
+<link rel="stylesheet" href="persim:shared/Desktop/Admin-Tokens.css">
+</head><body><main id="persim-root"></main><template data-view="list"><div>ok</div></template></body></html>`;
+
+      const prepared = prepareAtomicPage(db, {
+        projectId: 'proj_gate',
+        pageId,
+        endpointKind: 'desktop',
+        html,
+      });
+      assert.equal(prepared.report.errors.length, 0);
+      const committed = commitAtomicPage(db, prepared, {
+        projectId: 'proj_gate',
+        pageId,
+        actor: 'tester',
+        origin: 'mcp',
+      });
+      const rendered = renderAtomicDocument(db, {
+        projectId: 'proj_gate',
+        pageId,
+        packageId: committed.packageId,
+        mode: 'draft',
+        inlineSharedAssets: false,
+      });
+
+      const expectedImport =
+        '<style data-persim-shared="desktop/admin-tokens.css">@import url("/api/projects/proj_gate/shared/1/desktop/admin-tokens.css") layer(project.shared);</style>';
+      const sharedIdx = rendered.html.indexOf(expectedImport);
+      const pageStyleIdx = rendered.html.indexOf('<style data-page');
+      assert.ok(sharedIdx > 0, `expected external @import layer(project.shared) tag in rendered HTML`);
+      assert.ok(pageStyleIdx > 0, 'page <style data-page> must be present');
+      assert.ok(sharedIdx < pageStyleIdx, 'external shared CSS @import must be hoisted BEFORE <style data-page>');
+      assert.doesNotMatch(rendered.html, /<link[^>]+admin-tokens\.css/i, 'original <link> tag must be replaced');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('ensureDesktopAdminKit auto-upgrades unmodified canonical assets and skips user-customized assets', () => {
+    const { db } = setupDb();
+    try {
+      // Seed one canonical asset with outdated v1 content
+      const canonicalTokens = createSharedAsset(db, {
+        projectId: 'proj_gate',
+        logicalPath: 'desktop/admin-tokens.css',
+        endpointKind: 'desktop',
+        kind: 'css',
+        title: 'Admin Tokens',
+        content: ':root { --legacy-canonical: 1; }',
+      });
+      publishSharedAsset(db, canonicalTokens.id, 'system', { note: 'ProTable v3.1 标准资产' });
+
+      // Seed another kit asset that the user has customized (non-canonical note)
+      const customLayoutCss = '.custom-user-override { padding: 24px; }';
+      const customLayout = createSharedAsset(db, {
+        projectId: 'proj_gate',
+        logicalPath: 'desktop/admin-layout.css',
+        endpointKind: 'desktop',
+        kind: 'css',
+        title: 'Admin Layout',
+        content: customLayoutCss,
+      });
+      publishSharedAsset(db, customLayout.id, 'designer', { note: '品牌定制布局' });
+
+      const synced = ensureDesktopAdminKit(db, 'proj_gate', 'system');
+      assert.ok(synced.includes('desktop/admin-tokens.css'), 'outdated canonical asset should be auto-upgraded');
+      assert.equal(synced.includes('desktop/admin-layout.css'), false, 'user-customized asset must be skipped');
+
+      // Canonical asset bumped to v2 with current on-disk content & auto-sync note; v1 stays immutable
+      const latestTokens = resolveSharedAsset(db, 'proj_gate', 'desktop/admin-tokens.css', 'latest');
+      assert.ok(latestTokens);
+      assert.equal(latestTokens.version, 2);
+      assert.equal(new TextDecoder().decode(latestTokens.bytes), readDesktopAdminAsset('desktop/admin-tokens.css'));
+      const v2Row = db
+        .prepare('SELECT note FROM shared_asset_versions WHERE asset_id = ? AND version = 2')
+        .get(canonicalTokens.id) as { note: string } | undefined;
+      assert.equal(v2Row?.note, 'ProTable v3.1 标准资产（自动同步）');
+
+      const v1Tokens = resolveSharedAsset(db, 'proj_gate', 'desktop/admin-tokens.css', 1);
+      assert.ok(v1Tokens);
+      assert.equal(new TextDecoder().decode(v1Tokens.bytes), ':root { --legacy-canonical: 1; }');
+
+      // User-customized asset stays untouched at v1
+      const latestLayout = resolveSharedAsset(db, 'proj_gate', 'desktop/admin-layout.css', 'latest');
+      assert.ok(latestLayout);
+      assert.equal(latestLayout.version, 1);
+      assert.equal(new TextDecoder().decode(latestLayout.bytes), customLayoutCss);
+
+      // Re-running ensureDesktopAdminKit is idempotent once hashes match
+      const secondSync = ensureDesktopAdminKit(db, 'proj_gate', 'system');
+      assert.deepEqual(secondSync, []);
     } finally {
       db.close();
     }

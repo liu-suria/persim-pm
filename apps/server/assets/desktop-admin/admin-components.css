@@ -1,50 +1,71 @@
-/* Persim Desktop Admin UI — Module 3/3: Semantic Buttons, Dialog Spec Cards & Dual-Pane Repair Picker */
-/* 8. Side-by-Side Dialog + Field Constraint Spec Panel */
-.persim-dialog-spec-stack { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: none; }
-.persim-dialog-spec-card {
+/* Persim Desktop Admin UI — Module 3/3: Semantic Buttons, Dialog Spec Cards, Modals & Dual-Pane Repair Picker */
+
+/* 1. Side-by-Side Dialog + Field Constraint Spec Panel */
+html body .persim-dialog-spec-stack,
+html body main.persim-dialog-spec-stack,
+html body .summary-grid.persim-dialog-spec-stack,
+html body .dialog-board.persim-dialog-spec-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: none;
+}
+html body .persim-dialog-spec-card {
   width: 100%;
   max-width: none;
   box-sizing: border-box;
-  background: var(--ui-surface);
-  border: 1px solid var(--ui-border);
-  border-radius: 12px;
+  background: var(--ui-card-bg, #FFFFFF);
+  border: 1px solid var(--ui-border, #E7E5E4);
+  border-radius: calc(var(--ui-radius, 10px) + 2px);
   padding: 18px 20px 20px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
 }
 .persim-dialog-spec-hd {
   font-size: 14px;
   font-weight: 600;
-  color: var(--ui-text);
+  color: var(--ui-text, #1C1917);
   margin: 0 0 14px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #F5F5F4;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 60%, var(--ui-card-bg, #FFFFFF));
 }
-.persim-dialog-spec-row {
+html body .persim-dialog-spec-row {
   display: grid;
-  grid-template-columns: minmax(520px, 1.45fr) minmax(360px, 1fr);
+  grid-template-columns: minmax(520px, 1.45fr) minmax(420px, 1fr);
   gap: 20px;
   align-items: start;
   width: 100%;
 }
 .persim-dialog-spec-left { min-width: 0; overflow-x: auto; }
-.persim-dialog-spec-aside {
+html body .persim-dialog-spec-left > * {
   width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+}
+html body .persim-dialog-spec-left label:has(input:not([type=checkbox]):not([type=radio]), select) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+html body .persim-dialog-spec-aside {
+  width: 100%;
+  max-width: none;
   min-width: 0;
   box-sizing: border-box;
-  background: var(--ui-surface-alt);
-  border: 1px solid var(--ui-border);
-  border-left: 3px solid var(--ui-primary);
+  background: var(--ui-fill, #FAFAF9);
+  border: 1px solid var(--ui-border, #E7E5E4);
+  border-left: 3px solid var(--ui-primary, #B45309);
   border-radius: 8px;
   padding: 14px 16px;
   font-size: 12px;
-  color: var(--ui-text-secondary);
+  color: var(--ui-text-secondary, #57534E);
   line-height: 1.55;
 }
 .persim-dialog-spec-aside h4 {
   margin: 0 0 10px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--ui-text);
+  color: var(--ui-text, #1C1917);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -52,28 +73,47 @@
 .persim-dialog-spec-aside h4 span {
   font-size: 11px;
   font-weight: 500;
-  color: var(--ui-primary-hover);
-  background: var(--ui-primary-soft);
+  color: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
+  background: color-mix(in srgb, var(--ui-primary, #B45309) 8%, var(--ui-card-bg, #FFFFFF));
   padding: 1px 7px;
   border-radius: 999px;
 }
 .persim-spec-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.persim-spec-item { background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: 6px; padding: 7px 10px; }
-.persim-spec-item-hd { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 600; color: var(--ui-text); }
-.persim-spec-req { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--ui-danger-soft); color: var(--ui-danger); font-weight: 600; }
-.persim-spec-opt { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: #F5F5F4; color: var(--ui-muted); font-weight: 500; }
-.persim-spec-meta { margin-top: 3px; font-size: 11px; color: var(--ui-text-secondary); word-break: break-word; }
-.persim-spec-actions { border-top: 1px dashed var(--ui-border-strong); padding-top: 8px; font-size: 11px; color: var(--ui-text-secondary); }
-.persim-spec-actions b { color: var(--ui-text); }
+.persim-spec-item { background: var(--ui-card-bg, #FFFFFF); border: 1px solid var(--ui-border, #E7E5E4); border-radius: 6px; padding: 7px 10px; }
+.persim-spec-item-hd { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 600; color: var(--ui-text, #1C1917); }
+.persim-spec-req {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ui-danger, #DC2626) 8%, var(--ui-card-bg, #FFFFFF));
+  color: var(--ui-danger, #DC2626);
+  font-weight: 600;
+}
+.persim-spec-opt {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ui-bg, #F5F5F4);
+  color: var(--ui-text-secondary, #78716C);
+  font-weight: 500;
+}
+.persim-spec-meta { margin-top: 3px; font-size: 11px; color: var(--ui-text-secondary, #57534E); word-break: break-word; }
+.persim-spec-actions {
+  border-top: 1px dashed color-mix(in srgb, var(--ui-border, #E7E5E4) 85%, var(--ui-text, #1C1917));
+  padding-top: 8px;
+  font-size: 11px;
+  color: var(--ui-text-secondary, #57534E);
+}
+.persim-spec-actions b { color: var(--ui-text, #1C1917); }
 
-/* 8. Scalable Dual-Pane Searchable Repair Category -> Item Picker (300+ items ready) */
-.persim-item-picker {
-  border: 1px solid #D6D3D1;
+/* 2. Scalable Dual-Pane Searchable Repair Category -> Item Picker (300+ items ready) */
+html body .persim-item-picker {
+  border: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 85%, var(--ui-text, #1C1917));
   border-radius: 8px;
-  background: #FFFFFF;
+  background: var(--ui-card-bg, #FFFFFF);
   overflow: hidden;
   font-size: 13px;
-  color: #1C1917;
+  color: var(--ui-text, #1C1917);
 }
 .persim-picker-top {
   display: flex;
@@ -81,47 +121,52 @@
   justify-content: space-between;
   gap: 10px;
   padding: 8px 10px;
-  border-bottom: 1px solid #E7E5E4;
-  background: #FAFAF9;
+  border-bottom: 1px solid var(--ui-border, #E7E5E4);
+  background: var(--ui-fill, #FAFAF9);
 }
 .persim-picker-search {
   flex: 1;
   min-width: 140px;
   height: 30px;
   padding: 0 10px;
-  border: 1px solid #D6D3D1;
+  border: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 85%, var(--ui-text, #1C1917));
   border-radius: 6px;
-  background: #FFFFFF;
+  background: var(--ui-card-bg, #FFFFFF);
   font-size: 12px;
-  color: #1C1917;
+  color: var(--ui-text, #1C1917);
 }
-.persim-picker-search:focus { outline: none; border-color: #B45309; box-shadow: 0 0 0 2px rgba(180,83,9,.12); }
+.persim-picker-search:focus {
+  outline: none;
+  border-color: var(--ui-primary, #B45309);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary, #B45309) 12%, transparent);
+}
 .persim-picker-stat {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: #57534E;
+  color: var(--ui-text-secondary, #57534E);
   white-space: nowrap;
 }
-.persim-picker-stat b { color: #B45309; }
+.persim-picker-stat b { color: var(--ui-primary, #B45309); }
 .persim-picker-clear {
   border: none;
   background: transparent;
-  color: #78716C;
+  color: var(--ui-text-secondary, #78716C);
   font-size: 12px;
   cursor: pointer;
   padding: 2px 4px;
 }
-.persim-picker-clear:hover { color: #DC2626; }
-.persim-picker-body {
+.persim-picker-clear:hover { color: var(--ui-danger, #DC2626); }
+html body .persim-picker-body {
   display: grid;
   grid-template-columns: 152px minmax(0, 1fr);
   height: 216px;
+  overflow: hidden;
 }
 .persim-picker-cats {
-  border-right: 1px solid #E7E5E4;
-  background: #FAFAF9;
+  border-right: 1px solid var(--ui-border, #E7E5E4);
+  background: var(--ui-fill, #FAFAF9);
   overflow-y: auto;
   padding: 6px;
   display: flex;
@@ -138,17 +183,17 @@
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  color: #44403C;
+  color: color-mix(in srgb, var(--ui-text, #1C1917) 85%, var(--ui-card-bg, #FFFFFF));
   font-size: 12px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
-.persim-picker-cat:hover { background: #F5F5F4; }
+.persim-picker-cat:hover { background: var(--ui-bg, #F5F5F4); }
 .persim-picker-cat.active {
-  background: #FFFBEB;
-  border-color: #FCD34D;
-  color: #92400E;
+  background: color-mix(in srgb, var(--ui-primary, #B45309) 8%, var(--ui-card-bg, #FFFFFF));
+  border-color: color-mix(in srgb, var(--ui-primary, #B45309) 35%, var(--ui-card-bg, #FFFFFF));
+  color: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
   font-weight: 600;
 }
 .persim-picker-cat-meta {
@@ -156,7 +201,7 @@
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: #78716C;
+  color: var(--ui-text-secondary, #78716C);
 }
 .persim-picker-cat-sel {
   display: inline-flex;
@@ -166,36 +211,39 @@
   height: 16px;
   padding: 0 5px;
   border-radius: 999px;
-  background: #B45309;
+  background: var(--ui-primary, #B45309);
   color: #FFFFFF;
   font-size: 10px;
   font-weight: 600;
 }
-.persim-picker-items-pane {
+html body .persim-picker-items-pane {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: #FFFFFF;
+  overflow: hidden;
+  background: var(--ui-card-bg, #FFFFFF);
 }
 .persim-picker-items-hd {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 6px 12px;
-  border-bottom: 1px solid #F5F5F4;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 60%, var(--ui-card-bg, #FFFFFF));
   font-size: 12px;
-  color: #57534E;
-  background: #FFFFFF;
+  color: var(--ui-text-secondary, #57534E);
+  background: var(--ui-card-bg, #FFFFFF);
 }
-.persim-picker-items-hd label {
+html body .persim-picker-items-hd label {
   display: inline-flex;
+  flex-direction: row;
   align-items: center;
   gap: 5px;
   cursor: pointer;
   font-weight: 500;
-  color: #44403C;
+  color: color-mix(in srgb, var(--ui-text, #1C1917) 85%, var(--ui-card-bg, #FFFFFF));
 }
-.persim-picker-items-grid {
+.persim-picker-items-grid,
+html body .persim-picker-items {
   flex: 1;
   overflow-y: auto;
   padding: 8px 10px;
@@ -204,30 +252,34 @@
   gap: 6px 10px;
   align-content: start;
 }
-.persim-picker-item {
+html body .persim-picker-item {
   display: flex;
+  flex-direction: row;
   align-items: flex-start;
   gap: 7px;
   padding: 6px 8px;
-  border: 1px solid #F5F5F4;
+  border: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 60%, var(--ui-card-bg, #FFFFFF));
   border-radius: 6px;
   cursor: pointer;
   transition: background .12s ease, border-color .12s ease;
 }
-.persim-picker-item:hover { background: #FAFAF9; border-color: #E7E5E4; }
-.persim-picker-item.checked { background: #FFFBEB; border-color: #FCD34D; }
-.persim-picker-item input { margin: 2px 0 0; accent-color: #B45309; flex: none; }
+.persim-picker-item:hover { background: var(--ui-fill, #FAFAF9); border-color: var(--ui-border, #E7E5E4); }
+.persim-picker-item.checked {
+  background: color-mix(in srgb, var(--ui-primary, #B45309) 8%, var(--ui-card-bg, #FFFFFF));
+  border-color: color-mix(in srgb, var(--ui-primary, #B45309) 35%, var(--ui-card-bg, #FFFFFF));
+}
+.persim-picker-item input { margin: 2px 0 0; accent-color: var(--ui-primary, #B45309); flex: none; }
 .persim-picker-item-info { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
-.persim-picker-item-info b { font-size: 12px; font-weight: 500; color: #1C1917; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.persim-picker-item-info small { font-size: 10px; color: #78716C; }
+.persim-picker-item-info b { font-size: 12px; font-weight: 500; color: var(--ui-text, #1C1917); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.persim-picker-item-info small { font-size: 10px; color: var(--ui-text-secondary, #78716C); }
 .persim-picker-selected {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 7px 10px;
-  border-top: 1px solid #E7E5E4;
-  background: #FAFAF9;
+  border-top: 1px solid var(--ui-border, #E7E5E4);
+  background: var(--ui-fill, #FAFAF9);
   min-height: 34px;
 }
 .persim-picker-chip {
@@ -236,36 +288,36 @@
   gap: 4px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #FFFBEB;
-  border: 1px solid #FCD34D;
-  color: #92400E;
+  background: color-mix(in srgb, var(--ui-primary, #B45309) 8%, var(--ui-card-bg, #FFFFFF));
+  border: 1px solid color-mix(in srgb, var(--ui-primary, #B45309) 35%, var(--ui-card-bg, #FFFFFF));
+  color: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
   font-size: 11px;
   font-weight: 500;
 }
-.persim-picker-chip button {
-  border: none;
+html body .persim-picker-chip button {
+  border: 0;
   background: transparent;
-  color: #92400E;
+  color: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
   font-size: 12px;
   line-height: 1;
-  padding: 0 1px;
+  min-height: 0;
+  padding: 0 2px;
   cursor: pointer;
 }
-.persim-picker-empty { font-size: 11px; color: #A8A29E; }
+.persim-picker-empty { font-size: 11px; color: color-mix(in srgb, var(--ui-text-secondary, #78716C) 72%, var(--ui-card-bg, #FFFFFF)); }
 
-/* Button Hierarchy (Scheme B: Primary #B45309, Query #44403C, Neutral #FFFFFF) */
+/* 3. Button Hierarchy (Primary, Query, Tool, Neutral, Danger) */
 html body button { font-family: inherit; box-sizing: border-box; }
 :where(html body button:not(.close):not(.rc-close):not(.persim-picker-cat):not(.persim-picker-clear):not([class*='sem-link-']):not([data-category])) {
-  background: #FFFFFF;
-  border: 1px solid #D6D3D1;
-  color: #44403C;
+  background: var(--ui-card-bg, #FFFFFF);
+  border: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 85%, var(--ui-text, #1C1917));
+  color: color-mix(in srgb, var(--ui-text, #1C1917) 85%, var(--ui-card-bg, #FFFFFF));
   border-radius: 6px;
   padding: 0 12px;
   min-height: 32px;
   transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
-html body button.sem-btn-create.sem-btn-create,
-html body a.sem-btn-create.sem-btn-create {
+html body :is(button, a).sem-btn-create {
   background: var(--ui-primary, #B45309);
   border: 1px solid var(--ui-primary, #B45309);
   color: #FFFFFF;
@@ -277,10 +329,9 @@ html body a.sem-btn-create.sem-btn-create {
   align-items: center;
   justify-content: center;
 }
-html body button.sem-btn-query.sem-btn-query.sem-btn-query,
-html body a.sem-btn-query.sem-btn-query.sem-btn-query {
-  background: #44403C;
-  border: 1px solid #44403C;
+html body :is(button, a).sem-btn-query {
+  background: color-mix(in srgb, var(--ui-text, #1C1917) 85%, var(--ui-card-bg, #FFFFFF));
+  border: 1px solid color-mix(in srgb, var(--ui-text, #1C1917) 85%, var(--ui-card-bg, #FFFFFF));
   color: #FFFFFF;
   font-weight: 500;
   min-height: 34px;
@@ -290,11 +341,10 @@ html body a.sem-btn-query.sem-btn-query.sem-btn-query {
   align-items: center;
   justify-content: center;
 }
-html body button.sem-btn-tool.sem-btn-tool,
-html body a.sem-btn-tool.sem-btn-tool {
-  background: #FFFBEB;
-  border: 1px solid #FCD34D;
-  color: #92400E;
+html body :is(button, a).sem-btn-tool {
+  background: color-mix(in srgb, var(--ui-primary, #B45309) 8%, var(--ui-card-bg, #FFFFFF));
+  border: 1px solid color-mix(in srgb, var(--ui-primary, #B45309) 35%, var(--ui-card-bg, #FFFFFF));
+  color: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
   font-weight: 500;
   min-height: 34px;
   padding: 0 14px;
@@ -303,11 +353,10 @@ html body a.sem-btn-tool.sem-btn-tool {
   align-items: center;
   justify-content: center;
 }
-html body button.sem-btn-more.sem-btn-more,
-html body a.sem-btn-more.sem-btn-more {
+html body :is(button, a).sem-btn-more {
   background: transparent;
   border: 0;
-  color: #B45309;
+  color: var(--ui-primary, #B45309);
   font-weight: 500;
   font-size: 13px;
   min-height: 34px;
@@ -319,18 +368,15 @@ html body a.sem-btn-more.sem-btn-more {
   gap: 3px;
   cursor: pointer;
 }
-html body button.sem-btn-more.sem-btn-more:hover,
-html body a.sem-btn-more.sem-btn-more:hover {
-  background: #FFFBEB;
-  color: #92400E;
+html body :is(button, a).sem-btn-more:hover {
+  background: color-mix(in srgb, var(--ui-primary, #B45309) 8%, var(--ui-card-bg, #FFFFFF));
+  color: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
 }
-html body button.sem-btn-neutral.sem-btn-neutral,
-html body a.sem-btn-neutral.sem-btn-neutral,
-html body button.sem-btn-edit.sem-btn-edit,
-html body a.sem-btn-edit.sem-btn-edit {
-  background: #FFFFFF;
-  border: 1px solid #D6D3D1;
-  color: #44403C;
+html body :is(button, a).sem-btn-neutral,
+html body :is(button, a).sem-btn-edit {
+  background: var(--ui-card-bg, #FFFFFF);
+  border: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 85%, var(--ui-text, #1C1917));
+  color: color-mix(in srgb, var(--ui-text, #1C1917) 85%, var(--ui-card-bg, #FFFFFF));
   font-weight: 500;
   min-height: 34px;
   padding: 0 14px;
@@ -339,11 +385,10 @@ html body a.sem-btn-edit.sem-btn-edit {
   align-items: center;
   justify-content: center;
 }
-html body button.sem-btn-danger-soft.sem-btn-danger-soft,
-html body a.sem-btn-danger-soft.sem-btn-danger-soft {
-  background: #FFFFFF;
-  border: 1px solid #FCA5A5;
-  color: #DC2626;
+html body :is(button, a).sem-btn-danger-soft {
+  background: var(--ui-card-bg, #FFFFFF);
+  border: 1px solid color-mix(in srgb, var(--ui-danger, #DC2626) 35%, var(--ui-card-bg, #FFFFFF));
+  color: var(--ui-danger, #DC2626);
   font-weight: 500;
   min-height: 34px;
   padding: 0 14px;
@@ -352,10 +397,9 @@ html body a.sem-btn-danger-soft.sem-btn-danger-soft {
   align-items: center;
   justify-content: center;
 }
-html body button.sem-btn-danger-solid.sem-btn-danger-solid,
-html body a.sem-btn-danger-solid.sem-btn-danger-solid {
-  background: #DC2626;
-  border: 1px solid #DC2626;
+html body :is(button, a).sem-btn-danger-solid {
+  background: var(--ui-danger, #DC2626);
+  border: 1px solid var(--ui-danger, #DC2626);
   color: #FFFFFF;
   font-weight: 500;
   min-height: 34px;
@@ -366,129 +410,88 @@ html body a.sem-btn-danger-solid.sem-btn-danger-solid {
   justify-content: center;
 }
 
-/* Table row actions baseline alignment (covers BOTH static .sem-link-* AND dynamically JS-rendered td buttons!) */
-html body table tbody td button:not([class*='tag']):not([class*='badge']):not([class*='pill']):not(.persim-picker-cat),
-html body td a[class*='sem-link-'],
-html body td button[class*='sem-link-'] {
+/* 4. Canonical Table Action Links (preserves explicit button controls [data-ctrl="button"], .ui-btn, .sem-btn*) */
+html body table tbody td { font-variant-numeric: tabular-nums; }
+html body table tbody td :is(a, button):not([data-ctrl="button"]):not(.ui-btn):not(.sem-btn):not([class*="sem-btn-"]):not([class*="tag"]):not([class*="badge"]):not([class*="pill"]):not(.persim-picker-cat),
+html body td :is(a, button)[class*="sem-link-"] {
   display: inline-flex;
   align-items: center;
   vertical-align: middle;
   background: transparent;
   border: 0;
-  padding: 0;
-  min-height: 0;
+  padding: 2px 4px;
+  min-height: 24px;
   height: auto;
   line-height: 1.4;
   font-size: 13px;
   font-weight: 500;
-  color: #B45309;
+  color: var(--ui-primary, #B45309);
   text-decoration: none;
+  box-shadow: none;
   cursor: pointer;
 }
-html body td a.sem-link-primary, html body td button.sem-link-primary { color: #B45309; }
-html body td a.sem-link-danger, html body td button.sem-link-danger { color: #DC2626; }
-html body td a.sem-link-success, html body td button.sem-link-success { color: #15803D; }
-html body td a.sem-link-neutral, html body td button.sem-link-neutral { color: #57534E; }
-html body td .actions,
-html body td .row-actions,
-html body td .rc-row-actions,
-html body td .actioncell,
-html body td .op-actions,
-html body td .ops,
-html body td .table-actions {
+html body table tbody td :is(a, button).sem-link-primary { color: var(--ui-primary, #B45309); }
+html body table tbody td :is(a, button).sem-link-danger { color: var(--ui-danger, #DC2626); }
+html body table tbody td :is(a, button).sem-link-danger:hover {
+  color: color-mix(in srgb, var(--ui-danger, #DC2626) 85%, #000000);
+  text-decoration: underline;
+}
+html body table tbody td :is(a, button).sem-link-success { color: var(--ui-success, #15803D); }
+html body table tbody td :is(a, button).sem-link-success:hover {
+  color: color-mix(in srgb, var(--ui-success, #15803D) 85%, #000000);
+  text-decoration: underline;
+}
+html body table tbody td :is(a, button).sem-link-neutral { color: var(--ui-text-secondary, #57534E); }
+html body table tbody td :is(a, button).sem-link-neutral:hover {
+  color: var(--ui-text, #1C1917);
+  text-decoration: underline;
+}
+html body table tbody td :is(a, button).sem-link-disabled {
+  color: color-mix(in srgb, var(--ui-text-secondary, #78716C) 72%, var(--ui-card-bg, #FFFFFF));
+  font-weight: 400;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+html body table tbody td :is(a, button).sem-link-disabled:hover {
+  color: color-mix(in srgb, var(--ui-text-secondary, #78716C) 72%, var(--ui-card-bg, #FFFFFF));
+  text-decoration: none;
+}
+html body td :is(.actions, .row-actions, .rc-row-actions, .actioncell, .op-actions, .ops, .table-actions) {
   display: inline-flex;
   align-items: center;
   flex-wrap: nowrap;
   gap: 12px;
   vertical-align: middle;
 }
-html body td a[class*='sem-link-'] + a[class*='sem-link-'],
-html body td a[class*='sem-link-'] + button[class*='sem-link-'],
-html body td button[class*='sem-link-'] + a[class*='sem-link-'],
-html body td button[class*='sem-link-'] + button[class*='sem-link-'] {
+html body td :is(a, button)[class*="sem-link-"] + :is(a, button)[class*="sem-link-"] {
   margin-left: 10px;
 }
-html body td .actions a + a, html body td .actions a + button,
-html body td .actions button + a, html body td .actions button + button,
-html body td .row-actions a + a, html body td .row-actions a + button,
-html body td .row-actions button + a, html body td .row-actions button + button,
-html body td .rc-row-actions button + button {
+html body td :is(.actions, .row-actions, .rc-row-actions) :is(a, button) + :is(a, button) {
   margin-left: 0;
 }
 
-/* Full-width Fluid 2-Column Dialogs + 交互与字段规范 */
-html body .persim-dialog-spec-stack.persim-dialog-spec-stack.persim-dialog-spec-stack,
-html body main.persim-dialog-spec-stack.persim-dialog-spec-stack,
-html body .summary-grid.persim-dialog-spec-stack.persim-dialog-spec-stack,
-html body .dialog-board.persim-dialog-spec-stack.persim-dialog-spec-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  width: 100%;
-  max-width: none;
-}
-html body .persim-dialog-spec-card.persim-dialog-spec-card.persim-dialog-spec-card {
-  width: 100%;
-  max-width: none;
-  box-sizing: border-box;
-}
-html body .persim-dialog-spec-row.persim-dialog-spec-row.persim-dialog-spec-row {
-  display: grid;
-  grid-template-columns: minmax(520px, 1.45fr) minmax(420px, 1fr);
-  gap: 20px;
-  width: 100%;
-  align-items: start;
-}
-html body .persim-dialog-spec-left > * {
-  width: 100%;
-  max-width: none;
-  box-sizing: border-box;
-}
-html body .persim-dialog-spec-aside.persim-dialog-spec-aside.persim-dialog-spec-aside {
-  width: 100%;
-  max-width: none;
-  min-width: 0;
-  box-sizing: border-box;
-}
-
-/* Forms & Dual-Pane Repair Picker */
-html body .form-grid, html body .rc-form-grid, html body .provider-form, html body .ap-form, html body [class*='form-grid'] { align-items: start; }
-html body .persim-dialog-spec-left label:has(input:not([type=checkbox]):not([type=radio]), select) { display: flex; flex-direction: column; gap: 5px; }
+/* 5. Form Grid & Label Alignment Helpers */
+html body .form-grid,
+html body .rc-form-grid,
+html body .provider-form,
+html body .ap-form,
+html body [class*='form-grid'] { align-items: start; }
 html body .persim-label-row { display: inline-flex; align-items: center; gap: 3px; line-height: 1.4; }
 html body .recruitment-skill-manager-list { max-height: none; overflow: visible; }
-html body .persim-item-picker { border: 1px solid #D6D3D1; border-radius: 8px; background: #FFFFFF; overflow: hidden; }
-html body .persim-picker-body { display: grid; grid-template-columns: 152px minmax(0, 1fr); height: 216px; overflow: hidden; }
-html body .persim-picker-items-pane { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
-html body .persim-picker-item { display: flex; flex-direction: row; align-items: flex-start; gap: 7px; padding: 6px 8px; }
-html body .persim-picker-items-hd label { display: inline-flex; flex-direction: row; align-items: center; gap: 5px; }
-html body .persim-picker-chip button { min-height: 0; padding: 0 2px; border: 0; background: transparent; }
 
-html body .persim-picker-items {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  padding: 8px;
-  overflow-y: auto;
-  flex: 1;
-  align-content: start;
-}
-
-/* Standard Enterprise Modal Width Guard (never stretch to 100vw!) */
+/* 6. Standard Enterprise Modal Width Guard & Universal 3-Part Modal Shell */
 html body dialog[open] {
   width: min(640px, 92vw);
   max-width: min(760px, 92vw);
-  border-radius: 12px;
+  border-radius: calc(var(--ui-radius, 10px) + 2px);
   box-sizing: border-box;
 }
 html body dialog[open].narrow {
   width: min(460px, 92vw);
   max-width: min(480px, 92vw);
 }
-
-/* Universal 3-Part Modal Shell: Fixed Header + Scrollable Body + Always-Visible Fixed Footer */
 html body #persimRuntimeModalMask > *,
-html body .modal-mask.show > .modal,
-html body .modal-mask.show > .modal-card,
+html body .modal-mask.show > :is(.modal, .modal-card),
 html body .rc-modal-mask.show > .rc-modal,
 html body .mask > .dialog,
 html body .recruitment-overlay > .recruitment-modal,
@@ -507,10 +510,10 @@ html body .mask > .dialog > header,
 html body .recruitment-overlay > .recruitment-modal > header,
 html body dialog[open] > :is(header, .modal-head, .dialog-head) {
   flex: none;
-  background: #FFFFFF;
+  background: var(--ui-card-bg, #FFFFFF);
 }
-html body #persimRuntimeModalMask > * > :is(.modal-body, .body, main, form, .dialog-body, .rc-modal-body),
-html body .modal-mask.show > * > :is(.modal-body, .body, main, form, .dialog-body),
+html body #persimRuntimeModalMask > * > :is(.modal-body, .body, main, form, .dialog-body, .rc-modal-body, .ui-modal-body, .ui-dialog-body, .content, .dlg-body, .picker-body, .dialog-content),
+html body .modal-mask.show > * > :is(.modal-body, .body, main, form, .dialog-body, .ui-modal-body, .ui-dialog-body, .content, .dlg-body),
 html body .rc-modal-mask.show > * > :is(.rc-modal-body, main, form),
 html body .mask > .dialog > :is(.body, main, form),
 html body .recruitment-overlay > .recruitment-modal > main,
@@ -519,8 +522,8 @@ html body dialog[open] > :is(.modal-body, .body, main, form) {
   min-height: 0;
   overflow-y: auto;
 }
-html body #persimRuntimeModalMask :is(footer, .modal-foot, .dialog-foot, .rc-modal-foot, .modal-actions, .dialog-actions),
-html body .modal-mask.show :is(footer, .modal-foot, .dialog-foot, .modal-actions),
+html body #persimRuntimeModalMask :is(footer, .modal-foot, .dialog-foot, .rc-modal-foot, .modal-actions, .dialog-actions, .ui-modal-foot, .ui-dialog-foot, .dialog-footer, .modal-footer, .foot, .dlg-foot, .ft),
+html body .modal-mask.show :is(footer, .modal-foot, .dialog-foot, .modal-actions, .ui-modal-foot, .ui-dialog-foot, .dialog-footer, .modal-footer, .foot, .dlg-foot, .ft),
 html body .rc-modal-mask.show :is(footer, .rc-modal-foot),
 html body .mask > .dialog :is(footer, .dialog-foot),
 html body .recruitment-overlay > .recruitment-modal > footer,
@@ -530,8 +533,8 @@ html body dialog[open] :is(footer, .modal-foot, .dialog-foot, .actions) {
   position: sticky;
   bottom: 0;
   z-index: 5;
-  background: #FFFFFF;
-  border-top: 1px solid #E7E5E4;
+  background: var(--ui-card-bg, #FFFFFF);
+  border-top: 1px solid var(--ui-border, #E7E5E4);
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -540,83 +543,6 @@ html body dialog[open] :is(footer, .modal-foot, .dialog-foot, .actions) {
   margin-top: auto;
   box-sizing: border-box;
 }
-
-/* Also cover .ui-modal-body / .dialog-footer / .foot / .modal-footer / .ui-modal-foot */
-html body #persimRuntimeModalMask > * > :is(.ui-modal-body, .ui-dialog-body, .content, .dlg-body, .picker-body, .dialog-content),
-html body .modal-mask.show > * > :is(.ui-modal-body, .ui-dialog-body, .content, .dlg-body) {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-html body #persimRuntimeModalMask :is(.ui-modal-foot, .ui-dialog-foot, .dialog-footer, .modal-footer, .foot, .dlg-foot, .ft),
-html body .modal-mask.show :is(.ui-modal-foot, .ui-dialog-foot, .dialog-footer, .modal-footer, .foot, .dlg-foot, .ft) {
-  flex: none;
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  background: #FFFFFF;
-  border-top: 1px solid #E7E5E4;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 12px 20px;
-  margin-top: auto;
-  box-sizing: border-box;
-}
-
-/* Unified Table Action Links: <a> and <button> IDENTICAL 13px/500/#B45309 baseline, plus disabled tooltip state */
-html body table tbody td a:not([class*="tag"]):not([class*="badge"]):not([class*="pill"]):not(.sem-link-disabled):not(.sem-link-danger):not(.sem-link-success):not(.sem-link-neutral),
-html body table tbody td button:not([class*="tag"]):not([class*="badge"]):not([class*="pill"]):not(.persim-picker-cat):not(.sem-link-disabled):not(.sem-link-danger):not(.sem-link-success):not(.sem-link-neutral) {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: middle;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  min-height: 0;
-  height: auto;
-  line-height: 1.4;
-  font-size: 13px;
-  font-weight: 500;
-  color: #B45309;
-  text-decoration: none;
-  cursor: pointer;
-}
-html body table tbody td .sem-link-danger.sem-link-danger { color: #DC2626; }
-html body table tbody td .sem-link-success.sem-link-success { color: #15803D; }
-html body table tbody td .sem-link-neutral.sem-link-neutral { color: #57534E; }
-html body table tbody td .sem-link-disabled.sem-link-disabled {
-  color: #A8A29E;
-  font-weight: 400;
-  cursor: not-allowed;
-}
-html body table tbody td { font-variant-numeric: tabular-nums; }
-
-/* Semantic table action links: identical 13px/500 baseline with strict semantic colors */
-html body table tbody td :is(a, button):is(.sem-link-danger, .sem-link-success, .sem-link-neutral, .sem-link-disabled) {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: middle;
-  background: transparent;
-  border: 0;
-  padding: 2px 4px;
-  min-height: 24px;
-  height: auto;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
-  text-decoration: none;
-  box-shadow: none;
-}
-html body table tbody td :is(a, button).sem-link-danger { color: #DC2626; cursor: pointer; }
-html body table tbody td :is(a, button).sem-link-danger:hover { color: #B91C1C; text-decoration: underline; }
-html body table tbody td :is(a, button).sem-link-success { color: #15803D; cursor: pointer; }
-html body table tbody td :is(a, button).sem-link-success:hover { color: #166534; text-decoration: underline; }
-html body table tbody td :is(a, button).sem-link-neutral { color: #57534E; cursor: pointer; }
-html body table tbody td :is(a, button).sem-link-neutral:hover { color: #1C1917; text-decoration: underline; }
-html body table tbody td :is(a, button).sem-link-disabled { color: #A8A29E; cursor: not-allowed; text-decoration: none; }
-html body table tbody td :is(a, button).sem-link-disabled:hover { color: #A8A29E; text-decoration: none; }
 
 /* ==========================================================================
    Unified Single-Source 3-Part Modal Shell (PersimAdmin.renderModalShell)
@@ -633,9 +559,9 @@ html body #persimRuntimeModalMask.persim-modal-mask {
   box-sizing: border-box;
 }
 html body #persimRuntimeModalMask .persim-modal-shell {
-  background: #FFFFFF;
-  border: 1px solid #E7E5E4;
-  border-radius: 12px;
+  background: var(--ui-card-bg, #FFFFFF);
+  border: 1px solid var(--ui-border, #E7E5E4);
+  border-radius: calc(var(--ui-radius, 10px) + 2px);
   box-shadow: 0 20px 50px rgba(28, 25, 23, 0.22);
   display: flex;
   flex-direction: column;
@@ -656,14 +582,14 @@ html body #persimRuntimeModalMask .persim-modal-hd {
   justify-content: space-between;
   gap: 12px;
   padding: 16px 20px;
-  border-bottom: 1px solid #E7E5E4;
-  background: #FFFFFF;
+  border-bottom: 1px solid var(--ui-border, #E7E5E4);
+  background: var(--ui-card-bg, #FFFFFF);
 }
 html body #persimRuntimeModalMask .persim-modal-hd h3 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: #1C1917;
+  color: var(--ui-text, #1C1917);
   line-height: 1.4;
 }
 html body #persimRuntimeModalMask .persim-modal-close {
@@ -672,13 +598,13 @@ html body #persimRuntimeModalMask .persim-modal-close {
   padding: 2px 6px;
   font-size: 20px;
   line-height: 1;
-  color: #78716C;
+  color: var(--ui-text-secondary, #78716C);
   cursor: pointer;
   border-radius: 6px;
 }
 html body #persimRuntimeModalMask .persim-modal-close:hover {
-  background: #F5F5F4;
-  color: #1C1917;
+  background: var(--ui-bg, #F5F5F4);
+  color: var(--ui-text, #1C1917);
 }
 html body #persimRuntimeModalMask .persim-modal-bd {
   flex: 1 1 auto;
@@ -717,8 +643,8 @@ html body #persimRuntimeModalMask .persim-modal-ft {
   justify-content: flex-end;
   gap: 10px;
   padding: 14px 20px;
-  border-top: 1px solid #E7E5E4;
-  background: #FFFFFF;
+  border-top: 1px solid var(--ui-border, #E7E5E4);
+  background: var(--ui-card-bg, #FFFFFF);
 }
 html body #persimRuntimeModalMask .persim-modal-ft .pk-foot {
   display: flex;
@@ -769,15 +695,20 @@ html body #persimRuntimeModalMask .persim-modal-bd :is(.qr-box, .qr-wrap, .qr-la
   gap: 14px 20px;
 }
 html body #persimRuntimeModalMask .persim-modal-bd :is(.qr-layout, .qr-grid) {
-  min-width: 560px;
+  min-width: 0;
 }
 html body #persimRuntimeModalMask .persim-modal-bd :is(dd, .kv-val, .val) {
   white-space: nowrap;
 }
+html body #persimRuntimeModalMask .persim-modal-bd > *,
+html body #persimRuntimeModalMask .persim-modal-bd .ui-modal {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
 
-html body #persimRuntimeModalMask .persim-modal-bd > *, html body #persimRuntimeModalMask .persim-modal-bd .ui-modal { max-width: 100%; width: 100%; min-width: 0; box-sizing: border-box; }
-
-/* === Standard Modal Sub-Components (Dropdown / Multi-Upload / Confirm) === */
+/* 7. Standard Modal Sub-Components (Dropdown / Multi-Upload / Confirm) */
 .ui-hidden { display: none; }
 .ui-dropdown-menu {
   position: absolute;
@@ -785,8 +716,8 @@ html body #persimRuntimeModalMask .persim-modal-bd > *, html body #persimRuntime
   left: 0;
   right: 0;
   z-index: 40;
-  background: #FFFFFF;
-  border: 1px solid #D6D3D1;
+  background: var(--ui-card-bg, #FFFFFF);
+  border: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 85%, var(--ui-text, #1C1917));
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(28, 25, 23, 0.12);
   max-height: 200px;
@@ -802,17 +733,17 @@ html body #persimRuntimeModalMask .persim-modal-bd > *, html body #persimRuntime
   border-radius: 6px;
   cursor: pointer;
   font-size: 13px;
-  color: #1C1917;
+  color: var(--ui-text, #1C1917);
   transition: background 0.12s ease;
 }
 .ui-dropdown-item:hover,
 .ui-dropdown-item.is-selected {
-  background: #FEF3C7;
-  color: #92400E;
+  background: color-mix(in srgb, var(--ui-primary, #B45309) 14%, var(--ui-card-bg, #FFFFFF));
+  color: color-mix(in srgb, var(--ui-primary, #B45309) 82%, #000000);
 }
 .ui-dropdown-code {
   font-size: 12px;
-  color: #78716C;
+  color: var(--ui-text-secondary, #78716C);
   font-variant-numeric: tabular-nums;
 }
 .ui-thumbs {
@@ -825,9 +756,9 @@ html body #persimRuntimeModalMask .persim-modal-bd > *, html body #persimRuntime
   position: relative;
   width: 88px;
   height: 88px;
-  border: 1px solid #D6D3D1;
+  border: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 85%, var(--ui-text, #1C1917));
   border-radius: 8px;
-  background: #FAFAF9;
+  background: var(--ui-fill, #FAFAF9);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -845,7 +776,7 @@ html body #persimRuntimeModalMask .persim-modal-bd > *, html body #persimRuntime
 }
 .ui-thumb-name {
   font-size: 11px;
-  color: #57534E;
+  color: var(--ui-text-secondary, #57534E);
   width: 100%;
   white-space: nowrap;
   overflow: hidden;
@@ -871,14 +802,14 @@ html body #persimRuntimeModalMask .persim-modal-bd > *, html body #persimRuntime
   align-items: center;
   justify-content: center;
 }
-.ui-thumb-del:hover { background: #DC2626; }
+.ui-thumb-del:hover { background: var(--ui-danger, #DC2626); }
 .ui-thumb-add {
   width: 88px;
   height: 88px;
-  border: 1px dashed #B45309;
+  border: 1px dashed var(--ui-primary, #B45309);
   border-radius: 8px;
-  background: #FFFBEB;
-  color: #B45309;
+  background: color-mix(in srgb, var(--ui-primary, #B45309) 8%, var(--ui-card-bg, #FFFFFF));
+  color: var(--ui-primary, #B45309);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -888,19 +819,22 @@ html body #persimRuntimeModalMask .persim-modal-bd > *, html body #persimRuntime
   cursor: pointer;
   transition: background 0.15s ease;
 }
-.ui-thumb-add:hover { background: #FEF3C7; }
+.ui-thumb-add:hover { background: color-mix(in srgb, var(--ui-primary, #B45309) 14%, var(--ui-card-bg, #FFFFFF)); }
 .ui-thumb-quick {
   height: 28px;
   padding: 0 10px;
-  border: 1px solid #D6D3D1;
+  border: 1px solid color-mix(in srgb, var(--ui-border, #E7E5E4) 85%, var(--ui-text, #1C1917));
   border-radius: 6px;
-  background: #FFFFFF;
-  color: #57534E;
+  background: var(--ui-card-bg, #FFFFFF);
+  color: var(--ui-text-secondary, #57534E);
   font-size: 12px;
   cursor: pointer;
   align-self: center;
 }
-.ui-thumb-quick:hover { border-color: #B45309; color: #B45309; }
+.ui-thumb-quick:hover {
+  border-color: var(--ui-primary, #B45309);
+  color: var(--ui-primary, #B45309);
+}
 .ui-confirm {
   display: flex;
   align-items: flex-start;
@@ -909,11 +843,11 @@ html body #persimRuntimeModalMask .persim-modal-bd > *, html body #persimRuntime
 .ui-confirm-title {
   font-size: 15px;
   font-weight: 600;
-  color: #1C1917;
+  color: var(--ui-text, #1C1917);
   margin-bottom: 6px;
 }
 .ui-sub {
   font-size: 13px;
-  color: #57534E;
+  color: var(--ui-text-secondary, #57534E);
   line-height: 1.5;
 }
