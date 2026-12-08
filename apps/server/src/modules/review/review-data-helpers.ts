@@ -158,6 +158,28 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
       updatedAt: d.updated_at
     });
   }
+  if (allowDrafts) {
+    const v2HeadRows = lite
+      ? (app.db
+          .prepare(`SELECT page_id, updated_at, NULL AS bytes FROM page_heads WHERE project_id = ?`)
+          .all(projectId) as Array<{ page_id: string; updated_at: string; bytes: Uint8Array | null }>)
+      : (app.db
+          .prepare(
+            `SELECT h.page_id, h.updated_at, b.bytes
+             FROM page_heads h
+             LEFT JOIN page_package_files f ON f.package_id = h.draft_package_id AND f.path = 'index.html'
+             LEFT JOIN content_blobs b ON b.hash = f.blob_hash
+             WHERE h.project_id = ?`
+          )
+          .all(projectId) as Array<{ page_id: string; updated_at: string; bytes: Uint8Array | null }>);
+    const decoder = new TextDecoder();
+    for (const h of v2HeadRows) {
+      currentDraftByEntity.set(`page_html:${h.page_id}`, {
+        content: h.bytes ? decoder.decode(h.bytes) : '',
+        updatedAt: h.updated_at,
+      });
+    }
+  }
 
   const liveStatuses = snapshot
     ? new Map(

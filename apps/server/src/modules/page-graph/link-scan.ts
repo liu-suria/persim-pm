@@ -352,15 +352,35 @@ export function loadUnsyncedHtmlEdges(
 ): PageLinkDbRow[] {
   if (pagesNeedingFallback.length === 0) return [];
 
+  const syntheticLinks: PageLinkDbRow[] = [];
+  const handledV2 = new Set<number>();
+  const v2Rows = db.prepare(`SELECT wanted.key AS page_index, b.bytes, h.updated_at
+    FROM json_each(?) wanted
+    JOIN page_heads h ON h.project_id=? AND h.page_id=wanted.value
+    JOIN page_package_files f ON f.package_id=h.draft_package_id AND f.path='index.html'
+    JOIN content_blobs b ON b.hash=f.blob_hash`)
+    .all(JSON.stringify(pagesNeedingFallback.map(page => page.id)), projectId) as Array<{
+      page_index: number;
+      bytes: Uint8Array;
+      updated_at: string;
+    }>;
+  const decoder = new TextDecoder();
+  for (const row of v2Rows) {
+    handledV2.add(row.page_index);
+    const content = decoder.decode(row.bytes);
+    if (!content) continue;
+    const page = pagesNeedingFallback[row.page_index];
+    syntheticLinks.push(...scanPageMarkupEdges(projectId, page, content, allProjectPages, `auto_${page.id}_`, row.updated_at));
+  }
+
   // Drive the join in caller order and stream one draft at a time during snapshot capture.
   const drafts = db.prepare(`SELECT wanted.key AS page_index, d.content, d.updated_at
     FROM json_each(?) wanted CROSS JOIN working_drafts d
     WHERE d.project_id=? AND d.entity_type='page_html' AND d.entity_id=wanted.value AND d.slot='current'`)
     .iterate(JSON.stringify(pagesNeedingFallback.map(page => page.id)), projectId);
-  const syntheticLinks: PageLinkDbRow[] = [];
   for (const row of drafts) {
     const draft = row as { page_index: number; content: string; updated_at: string };
-    if (!draft.content) continue;
+    if (handledV2.has(draft.page_index) || !draft.content) continue;
     const page = pagesNeedingFallback[draft.page_index];
     syntheticLinks.push(...scanPageMarkupEdges(projectId, page, draft.content, allProjectPages, `auto_${page.id}_`, draft.updated_at));
   }

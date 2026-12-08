@@ -14,6 +14,7 @@ import { previewBootstrap, sendPrototypeHtml } from './prototype-runtime.js';
 import { endpointRenderCss, endpointRuntimeJs, fillPageIdentity, frozenPageIdentity, withLibraryRuntime } from '../ui-library/render.js';
 import { buildRenderedPageHtml, PAGE_ASSET_MIME } from './helpers.js';
 import { readHead } from '../prototype-v2/heads.js';
+import { readPackageFile } from '../prototype-v2/package-store.js';
 import { renderAtomicDocument } from '../prototype-v2/render.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
@@ -68,6 +69,13 @@ export function registerReviewContentRoutes(
           previewSource: 'snapshot'
         };
       if (wantLive) {
+        const v2Head = readHead(app.db, String(page.id));
+        if (v2Head) {
+          const idx = readPackageFile(app.db, v2Head.draft_package_id, 'index.html');
+          if (idx) {
+            return { pageId: page.id, previewHtml: new TextDecoder().decode(idx.bytes), previewSource: 'draft' };
+          }
+        }
         const liveDraft = app.db
           .prepare(
             `SELECT content FROM working_drafts
@@ -90,6 +98,13 @@ export function registerReviewContentRoutes(
       }
       if (!canViewUnconfirmedDrafts(actorInfo, { requireAuth, guestSession, reviewHost: Boolean(request.reviewSiteProjectId) })) {
         return { pageId: page.id, previewHtml: '', previewSource: 'empty' };
+      }
+      const v2Fallback = readHead(app.db, String(page.id));
+      if (v2Fallback) {
+        const idx = readPackageFile(app.db, v2Fallback.draft_package_id, 'index.html');
+        if (idx) {
+          return { pageId: page.id, previewHtml: new TextDecoder().decode(idx.bytes), previewSource: 'draft' };
+        }
       }
       const draft = app.db
         .prepare(

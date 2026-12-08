@@ -16,6 +16,7 @@ export interface ReleaseMilestone {
   confirmed_at: string;
   entry_file: string | null;
   package_hash: string | null;
+  package_id: string | null;
 }
 
 /** Resolve exactly one immutable source per item. The draft participates only in the preflight. */
@@ -23,7 +24,7 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
   const manifest = buildCurrentManifest(db, projectId);
   const unconfirmed: UnconfirmedReleaseItem[] = [];
   const milestones = new Map<string, ReleaseMilestone>();
-  const lookup = db.prepare(`SELECT m.id,m.label,m.note,m.version,m.confirmed_at,m.confirmed_by,m.content_hash,
+  const lookup = db.prepare(`SELECT m.id,m.label,m.note,m.version,m.confirmed_at,m.confirmed_by,m.content_hash,m.package_id,
     a.entry_file, CASE WHEN json_valid(m.summary_json) THEN json_extract(m.summary_json,'$.packageHash') END AS package_hash
     FROM milestones m LEFT JOIN milestone_page_packages a ON a.milestone_id=m.id
     WHERE m.project_id=? AND m.entity_type=? AND m.entity_id=? AND (? IS NULL OR m.version=?)
@@ -47,18 +48,22 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
         ms.content_hash ||= sha256(String(readMilestone.get(ms.id)!.content));
         milestones.set(item.id, ms);
         let current = draft.get(type, item.id) as { content_hash: string; content: string } | undefined;
-        if (page) {
-          const head = readHead(db, item.id);
-          if (head) {
-            const index = readPackageFile(db, head.draft_package_id, 'index.html');
+        const v2Head = page ? readHead(db, item.id) : null;
+        if (v2Head) {
+          if (ms.package_id) {
+            if (ms.package_id !== v2Head.draft_package_id) reason = 'draft_changed';
+          } else {
+            const index = readPackageFile(db, v2Head.draft_package_id, 'index.html');
             if (index) {
               const content = new TextDecoder().decode(index.bytes);
               current = { content, content_hash: sha256(content) };
+              if (current.content_hash !== ms.content_hash) reason = 'draft_changed';
             }
           }
+        } else if (current && (current.content_hash || sha256(String(current.content))) !== ms.content_hash) {
+          reason = 'draft_changed';
         }
-        if (current && (current.content_hash || sha256(String(current.content))) !== ms.content_hash) reason = 'draft_changed';
-        if (page) {
+        if (page && !v2Head) {
           if (!ms.entry_file) reason = 'package_unavailable';
           else if (!reason) {
             const html = current?.content ?? readMilestone.get(ms.id)!.content;

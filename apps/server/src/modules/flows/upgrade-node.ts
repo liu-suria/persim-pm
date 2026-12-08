@@ -199,9 +199,19 @@ export function upgradeFlowNode(
       throw new CommandError('来源页面目录无效', 409);
     const folder = join(assetsRoot, project.slug, 'pages', sourcePage.id);
     const hasPackage = !!lstatSync(folder, { throwIfNoEntry: false });
-    const draft = db
-      .prepare("SELECT content FROM working_drafts WHERE entity_type='page_html' AND entity_id=? AND slot='current'")
-      .get(sourcePage.id);
+    const v2Blob = db
+      .prepare(
+        `SELECT b.bytes FROM page_heads h
+         JOIN page_package_files f ON f.package_id = h.draft_package_id AND f.path = 'index.html'
+         JOIN content_blobs b ON b.hash = f.blob_hash
+         WHERE h.page_id = ?`
+      )
+      .get(sourcePage.id) as { bytes: Uint8Array } | undefined;
+    const draft = v2Blob
+      ? { content: new TextDecoder().decode(v2Blob.bytes) }
+      : db
+          .prepare("SELECT content FROM working_drafts WHERE entity_type='page_html' AND entity_id=? AND slot='current'")
+          .get(sourcePage.id);
     const latest = db
       .prepare(
         "SELECT content,summary_json FROM milestones WHERE entity_type='page_html' AND entity_id=? ORDER BY version DESC LIMIT 1"

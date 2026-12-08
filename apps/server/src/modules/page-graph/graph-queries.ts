@@ -223,8 +223,10 @@ function readVisibleGraph(
   const pagesWithFallback = new Set(fallbackLinks.map(l => l.source_page_id));
   const pagesWithDraft = snapshot || readSources?.confirmedOnly ? new Set<string>() : new Set((db.prepare(
     `SELECT entity_id FROM working_drafts
-     WHERE project_id = ? AND entity_type = 'page_html' AND slot = 'current' AND length(content) > 0`
-  ).all(projectId) as Array<{ entity_id: string }>).map(r => r.entity_id));
+     WHERE project_id = ? AND entity_type = 'page_html' AND slot = 'current' AND length(content) > 0
+     UNION
+     SELECT page_id AS entity_id FROM page_heads WHERE project_id = ?`
+  ).all(projectId, projectId) as Array<{ entity_id: string }>).map(r => r.entity_id));
   const storedKeys = new Set(storedLinks.map(l => `${l.source_page_id}>${l.target_code.toLowerCase()}`));
   const entryLinks = readSources
     ? (confirmedOnlyLive ? pages : pagesNeedingFallback).flatMap(page => {
