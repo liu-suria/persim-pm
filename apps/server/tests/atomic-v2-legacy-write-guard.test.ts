@@ -109,3 +109,21 @@ test('pages without a v2 head still save and restore legacy drafts', async (t) =
   assert.equal(existsSync(f.folder(legacy)), true);
   assert.equal(f.rejections(legacy), 0);
 });
+
+test('the editable draft of a v2 page is its head package, never a stale legacy draft', async (t) => {
+  const f = await fixture(t);
+  // A legacy draft row left from before the page moved to v2.
+  f.app.db
+    .prepare(
+      `INSERT INTO working_drafts (id, project_id, entity_type, entity_id, slot, content, content_hash, note, updated_by, updated_at)
+       VALUES ('wd_stale', ?, 'page_html', ?, 'current', '<h1>旧稿</h1>', 'x', '', 'test', '2026-01-01T00:00:00Z'),
+              ('wd_prev', ?, 'page_html', ?, 'previous', '<h1>更旧</h1>', 'y', '', 'test', '2026-01-01T00:00:00Z')`
+    )
+    .run(f.project, f.v2PageId, f.project, f.v2PageId);
+  const res = await f.app.inject({ method: 'GET', url: '/api/drafts/page_html/' + f.v2PageId });
+  assert.equal(res.statusCode, 200, res.body);
+  const draft = res.json();
+  assert.equal(draft.revision, 'v2:' + readHead(f.app.db, f.v2PageId)!.revision);
+  assert.match(draft.current.content, /v2 正文/);
+  assert.equal(draft.previous, null);
+});

@@ -115,6 +115,22 @@ export function readEditableDraft(
   id: string,
   assetsRoot: string
 ): DraftPair {
+  if (type === 'page_html') {
+    // A v2 page is read only from its head package; a legacy draft row or page folder left behind is stale,
+    // and its "previous" slot cannot be restored (legacy writes are refused on v2 pages).
+    const head = readHead(db, id);
+    const index = head ? readPackageFile(db, head.draft_package_id, 'index.html') : null;
+    if (head && index) {
+      const content = new TextDecoder().decode(index.bytes);
+      return {
+        entityType: type,
+        entityId: id,
+        revision: `v2:${head.revision}`,
+        current: { content, contentHash: sha256(content), note: '', updatedBy: head.updated_by, updatedAt: head.updated_at },
+        previous: null,
+      };
+    }
+  }
   const pair = getDraftPair(db, type, id);
   if (!pair.current && type === 'page_html') {
     const current = readAssetDraft(db, id, assetsRoot);

@@ -142,6 +142,8 @@ export function useWorkspaceActions(ws: WorkspaceState) {
 
   const handleSavePageDraft = async () => {
     if (!selectedPage || loadedEditor.current.page !== selectedPage.id) return;
+    // A v2 page is changed only through its atomic package (save_page_draft); the server refuses legacy saves.
+    if (pageDraft?.revision?.startsWith('v2:')) return;
     setSavingPage(true);
     try {
       const updated = await api.saveDraft('page_html', selectedPage.id, {
