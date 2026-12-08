@@ -243,6 +243,14 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
       hasHeaderEl = true;
     }
 
+    // Every srcset candidate is a URL a review device may pick (e.g. the 2x image on a high-density screen).
+    const srcset = getAttr(node, 'srcset')?.trim();
+    if (srcset) {
+      for (const candidate of srcset.split(',')) {
+        const url = candidate.trim().split(/\s+/)[0];
+        if (url && isForbiddenPath(url)) emit('P2_NO_ABS_PROJECT_PATH', `Forbidden path "${url}" in srcset`, loc);
+      }
+    }
     // Check URL attributes (P2_NO_ABS_PROJECT_PATH, P2_NO_FILE_NAV, P2_NO_LOCAL_CSS_COPY, P2_ASSET_CLOSURE)
     for (const attrName of ['href', 'src', 'poster'] as const) {
       const val = getAttr(node, attrName)?.trim();

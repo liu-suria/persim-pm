@@ -139,6 +139,7 @@ describe('Atomic Prototype v2 Write Kernel, 17-Rule Hard Gate & Violation Fixtur
         { head: '', body: '<img src="http://127.0.0.1:4297/__prototype-assets/tok/shared/a.png" alt="">' },
         { head: '', body: '<img src="http://localhost/a.png" alt="">' },
         { head: '', body: '<img src="//localhost:5173/a.png" alt="">' },
+        { head: '', body: '<img src="./assets/a.png" srcset="./assets/a.png 1x, http://127.0.0.1:4297/a@2x.png 2x" alt="">' },
         { head: '', body: '<a href="https://0.0.0.0:8080/">x</a>' },
         { head: '', body: '<video poster="http://[::1]:3000/p.png"></video>' },
         { head: '', body: '<div style="background-image:url(\'http://localhost:4297/x.png\')"></div>' },
