@@ -83,13 +83,14 @@ export function createPage(db: DatabaseSync, req: PageParent, body: PageInput, o
   let versionNum = 1;
   if (mcp) {
     code ||= nextSequentialCode(db, 'pages', req.project_id, 'PG');
-  } else if (code) {
+  }
+  if (code) {
     const parsed = parseBaseCodeAndVersion(code);
     if (parsed.versionNum !== null) {
       baseCode = parsed.baseCode;
       versionNum = parsed.versionNum;
     }
-  } else {
+  } else if (!mcp) {
     baseCode = allocateNextBaseCode(db, req.project_id, endpointId);
     code = formatVersionedCode(baseCode, versionNum);
   }
@@ -105,7 +106,10 @@ export function createPage(db: DatabaseSync, req: PageParent, body: PageInput, o
     canonical_key: trimmed(body.canonicalKey) || (mcp ? '' : normalizeCanonicalKey(baseCode || code, title, endpointId)),
     source_page_id: trimmed(body.sourcePageId) || null
   };
-  if (!mcp) {
+  if (baseCode) {
+    fields.base_code = baseCode;
+    fields.version_num = versionNum;
+  } else if (!mcp) {
     fields.base_code = baseCode;
     fields.version_num = versionNum;
   }
