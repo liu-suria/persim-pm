@@ -14,6 +14,7 @@ import type { PageChangeRole } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nextSequentialCode, nowIso } from '../../utils/ids.js';
 import { saveWorkingDraft } from '../drafts/service.js';
+import { cloneAtomicPage } from '../prototype-v2/clone-page.js';
 import { normalizeCanonicalKey, syncAutoPageLinksForPage } from '../page-graph/link-scan.js';
 import { getDefaultProjectStatus } from '../project-config/status-config.js';
 import {
@@ -327,13 +328,24 @@ export function registerPageRoutes(
             ts
           );
 
+        // A v2 source is copied from its current package (index.html + assets) into the new page's own head;
+        // its leftover legacy draft and folder are stale and are not carried over.
+        const atomic = cloneAtomicPage(app.db, {
+          projectId: req.project_id,
+          sourcePageId: sourcePage.id,
+          newPageId,
+          actor: workbenchActor(request)
+        });
+
         // Copy working_drafts (page_html current slot)
-        const sourceDraft = app.db
-          .prepare(
-            `SELECT content, note FROM working_drafts
-             WHERE entity_type = 'page_html' AND entity_id = ? AND slot = 'current'`
-          )
-          .get(sourcePage.id) as { content: string; note: string } | undefined;
+        const sourceDraft = atomic
+          ? undefined
+          : (app.db
+              .prepare(
+                `SELECT content, note FROM working_drafts
+                 WHERE entity_type = 'page_html' AND entity_id = ? AND slot = 'current'`
+              )
+              .get(sourcePage.id) as { content: string; note: string } | undefined);
 
         if (sourceDraft?.content) {
           saveWorkingDraft(app.db, {
@@ -363,7 +375,7 @@ export function registerPageRoutes(
           'pages',
           newPageId.replace(/[^a-zA-Z0-9_-]/g, '')
         );
-        if (existsSync(srcDir)) {
+        if (!atomic && existsSync(srcDir)) {
           mkdirSync(dirname(dstDir), { recursive: true });
           mkdirSync(dstDir);
           copiedDir = dstDir;

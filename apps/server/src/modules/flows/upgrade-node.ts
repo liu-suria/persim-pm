@@ -11,6 +11,7 @@ import { allocateNextVersionNum, formatVersionedCode, parseBaseCodeAndVersion } 
 import { withPageFileTransaction } from '../drafts/page-files.js';
 import { saveWorkingDraft } from '../drafts/service.js';
 import { CommandError } from '../../utils/command.js';
+import { cloneAtomicPage } from '../prototype-v2/clone-page.js';
 
 export interface UpgradeInput {
   expectedSourcePageId?: string;
@@ -195,56 +196,51 @@ export function upgradeFlowNode(
       }
     });
 
-    if (![project.slug, sourcePage.id].every((id) => /^[\w-]+$/.test(id)))
-      throw new CommandError('来源页面目录无效', 409);
-    const folder = join(assetsRoot, project.slug, 'pages', sourcePage.id);
-    const hasPackage = !!lstatSync(folder, { throwIfNoEntry: false });
-    const v2Blob = db
-      .prepare(
-        `SELECT b.bytes FROM page_heads h
-         JOIN page_package_files f ON f.package_id = h.draft_package_id AND f.path = 'index.html'
-         JOIN content_blobs b ON b.hash = f.blob_hash
-         WHERE h.page_id = ?`
-      )
-      .get(sourcePage.id) as { bytes: Uint8Array } | undefined;
-    const draft = v2Blob
-      ? { content: new TextDecoder().decode(v2Blob.bytes) }
-      : db
-          .prepare("SELECT content FROM working_drafts WHERE entity_type='page_html' AND entity_id=? AND slot='current'")
-          .get(sourcePage.id);
-    const latest = db
-      .prepare(
-        "SELECT content,summary_json FROM milestones WHERE entity_type='page_html' AND entity_id=? ORDER BY version DESC LIMIT 1"
-      )
-      .get(sourcePage.id);
-    if (
-      !hasPackage &&
-      latest &&
-      db
+    // A v2 source is copied from its current package (index.html + assets) into the new page's own head;
+    // its leftover legacy draft and folder are stale and are not carried over.
+    const atomic = cloneAtomicPage(db, { projectId: project.id, sourcePageId: sourcePage.id, newPageId, actor });
+    if (!atomic) {
+      if (![project.slug, sourcePage.id].every((id) => /^[\w-]+$/.test(id)))
+        throw new CommandError('来源页面目录无效', 409);
+      const folder = join(assetsRoot, project.slug, 'pages', sourcePage.id);
+      const hasPackage = !!lstatSync(folder, { throwIfNoEntry: false });
+      const draft = db
+        .prepare("SELECT content FROM working_drafts WHERE entity_type='page_html' AND entity_id=? AND slot='current'")
+        .get(sourcePage.id);
+      const latest = db
         .prepare(
-          "SELECT 1 FROM json_each(CASE WHEN json_valid(?) THEN json_extract(?, '$.packageFiles') END) WHERE instr(value,?)=1 LIMIT 1"
+          "SELECT content,summary_json FROM milestones WHERE entity_type='page_html' AND entity_id=? ORDER BY version DESC LIMIT 1"
         )
-        .get(latest.summary_json, latest.summary_json, 'pages/' + sourcePage.id + '/')
-    )
-      throw new CommandError('来源页面的文件包缺失，请修复后再升级', 409);
-    const content = draft ? String(draft.content) : !hasPackage && latest ? String(latest.content) : undefined;
-    if (hasPackage || content !== undefined) {
-      const html = stage({
-        pageId: newPageId,
-        projectId: project.id,
-        entryFile: sourcePage.entry_file || 'index.html',
-        cloneFromPageId: sourcePage.id,
-        html: content,
-        mirrorIndex: true
-      });
-      saveWorkingDraft(db, {
-        projectId: project.id,
-        entityType: 'page_html',
-        entityId: newPageId,
-        content: html,
-        note: changeNote,
-        updatedBy: actor
-      });
+        .get(sourcePage.id);
+      if (
+        !hasPackage &&
+        latest &&
+        db
+          .prepare(
+            "SELECT 1 FROM json_each(CASE WHEN json_valid(?) THEN json_extract(?, '$.packageFiles') END) WHERE instr(value,?)=1 LIMIT 1"
+          )
+          .get(latest.summary_json, latest.summary_json, 'pages/' + sourcePage.id + '/')
+      )
+        throw new CommandError('来源页面的文件包缺失，请修复后再升级', 409);
+      const content = draft ? String(draft.content) : !hasPackage && latest ? String(latest.content) : undefined;
+      if (hasPackage || content !== undefined) {
+        const html = stage({
+          pageId: newPageId,
+          projectId: project.id,
+          entryFile: sourcePage.entry_file || 'index.html',
+          cloneFromPageId: sourcePage.id,
+          html: content,
+          mirrorIndex: true
+        });
+        saveWorkingDraft(db, {
+          projectId: project.id,
+          entityType: 'page_html',
+          entityId: newPageId,
+          content: html,
+          note: changeNote,
+          updatedBy: actor
+        });
+      }
     }
     db.prepare('INSERT INTO flow_node_upgrade_requests VALUES(?,?,?,?,?,?,?)').run(
       project.id,
