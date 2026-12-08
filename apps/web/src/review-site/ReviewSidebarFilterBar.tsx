@@ -32,9 +32,10 @@ export function ReviewSidebarFilterBar({
     (viewMode !== 'pages' && filters.endpointId !== 'all') ||
     filters.search.trim() !== '';
 
-  // Primary quick-access status pills for requirements mode: active delivery statuses (+ organizing in internal preview)
+  // Primary quick-access status pills for requirements mode:
+  // Internal preview puts organizing first; formal review focuses on in_progress + ready.
   const primaryStatusKeys = isInternalPreview
-    ? ['in_progress', 'ready', 'organizing']
+    ? ['organizing', 'in_progress', 'ready']
     : ['in_progress', 'ready'];
   const statusByKey = new Map(filterStatuses.map(s => [s.key, s]));
   const primaryStatuses = primaryStatusKeys
