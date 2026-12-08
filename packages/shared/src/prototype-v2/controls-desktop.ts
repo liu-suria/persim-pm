@@ -30,12 +30,20 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
 </section>`,
     css: `[data-ctrl="filter-bar"] {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 14px;
   padding: 14px 16px;
   background: var(--ui-card-bg, #ffffff);
   border: 1px solid var(--ui-border, #e7e5e4);
   border-radius: var(--ui-radius, 8px);
+}
+[data-ctrl="filter-bar"]:has(> [data-slot="row"], > [data-slot="more"]) {
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 10px;
 }
 [data-ctrl="filter-bar"] > [data-slot="row"],
 [data-ctrl="filter-bar"] > [data-slot="more"] {
