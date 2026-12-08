@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, BookOpen, CornerDownRight, ExternalLink, GitBranch,
 import { ApiError } from '../../lib/api-types';
 import { requestJson } from '../../lib/api/client';
 import { Button } from '../../components/ui/Button';
+import { confirmMessage } from '../../components/ui/feedback';
 import { FlowConflict, useFlowDraft } from './editor';
 import { CHANGE_ROLE_META } from '../../lib/flow-roles';
 import { errorText } from '@persim/shared';
@@ -58,6 +59,11 @@ function toDraftNodes(nodes: FlowNodeView[]): DraftNode[] {
     }));
 }
 
+/** Which steps and branches the form holds, in order; new ones count as changes. Labels are not structure. */
+function routeShape(nodes: DraftNode[]): string {
+  return nodes.map((n) => (n.id ?? 'new') + '(' + n.branches.map((b) => b.id ?? 'new').join(',') + ')').join('>');
+}
+
 export function RequirementFlowEditor({
   flow,
   allFlows = [],
@@ -108,6 +114,17 @@ export function RequirementFlowEditor({
   const pageById = indexById(pages);
   async function handleSaveFlow() {
     if (readonly || saving || !draft.dirty || draft.stale) return;
+    // A hand-drawn route (stored edges; derived ones are "virt:") keeps its connections when steps move.
+    const drawnRoute = (flow.edges ?? []).some((e) => !e.id.startsWith('virt:'));
+    if (
+      drawnRoute &&
+      routeShape(draftNodes) !== routeShape(toDraftNodes(flow.nodes)) &&
+      !(await confirmMessage(
+        '这个流程的路线是在画布上手动连的。\n调整、新增或删除步骤后，原有连线不会按新顺序重排：新增的步骤会自动接到上一步，删除的步骤会带走它的连线。\n保存后请到画布核对路线。',
+        { confirmLabel: '保存，稍后核对' }
+      ))
+    )
+      return;
     setSaving(true);
     setError('');
     try {

@@ -171,6 +171,11 @@ export function replaceFlowNodes(
        sort_order = excluded.sort_order, updated_at = excluded.updated_at`
   );
   const keptIds = new Set<string>();
+  const existedIds = new Set(
+    (db.prepare('SELECT id FROM requirement_flow_nodes WHERE flow_id = ?').all(flowId) as Array<{ id: string }>).map((r) => r.id)
+  );
+  const mainIds: string[] = [];
+  const addedBranches: Array<{ parentId: string; id: string; triggerLabel: string }> = [];
 
   // Most board callers do not send view keys (set by migration, import or MCP); keep them for nodes that survive.
   const storedViewKeys = new Map(
@@ -190,6 +195,7 @@ export function replaceFlowNodes(
     }
     const mainId = node.id && node.id.trim() ? node.id.trim() : createId('fln');
     keptIds.add(mainId);
+    mainIds.push(mainId);
     insertStmt.run(
       mainId,
       flowId,
@@ -212,6 +218,7 @@ export function replaceFlowNodes(
       }
       const branchId = branch.id && branch.id.trim() ? branch.id.trim() : createId('fln');
       keptIds.add(branchId);
+      if (!existedIds.has(branchId)) addedBranches.push({ parentId: mainId, id: branchId, triggerLabel: String(branch.triggerLabel ?? '').trim() });
       insertStmt.run(
         branchId,
         flowId,
@@ -240,6 +247,43 @@ export function replaceFlowNodes(
     )
     .all(flowId) as Array<{ id: string; grandparent: string | null }>;
   for (const { id, grandparent } of pageNodes) if (!keptIds.has(id) && !grandparent) dropStmt.run(id);
+
+  linkAddedSteps(db, flowId, nodes, mainIds, existedIds, addedBranches);
+}
+
+/**
+ * A board whose route was drawn by hand keeps it on a form save, so steps the form added would float
+ * unconnected: each new step joins the step before it (the first joins the next), each new branch its parent.
+ * A board with no stored edges needs nothing; its route is derived from the step order.
+ */
+function linkAddedSteps(
+  db: DatabaseSync,
+  flowId: string,
+  nodes: FlowNodeInput[],
+  mainIds: string[],
+  existedIds: Set<string>,
+  addedBranches: Array<{ parentId: string; id: string; triggerLabel: string }>
+) {
+  const stored = db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m, COUNT(*) AS n FROM requirement_flow_edges WHERE flow_id = ?').get(flowId) as {
+    m: number;
+    n: number;
+  };
+  if (!Number(stored.n)) return;
+  let sort = Number(stored.m) + 1;
+  const ts = nowIso();
+  const insert = db.prepare(
+    `INSERT INTO requirement_flow_edges
+       (id, flow_id, source_node_id, target_node_id, edge_type, condition_label, trigger_label, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?)`
+  );
+  mainIds.forEach((id, idx) => {
+    if (existedIds.has(id)) return;
+    const trigger = String(nodes[idx]?.triggerLabel ?? '').trim();
+    if (idx > 0) insert.run(createId('fle'), flowId, mainIds[idx - 1]!, id, 'main', trigger, sort++, ts, ts);
+    // The next step links back to this one itself when it is new too.
+    else if (mainIds.length > 1 && existedIds.has(mainIds[1]!)) insert.run(createId('fle'), flowId, id, mainIds[1]!, 'main', String(nodes[1]?.triggerLabel ?? '').trim(), sort++, ts, ts);
+  });
+  for (const b of addedBranches) insert.run(createId('fle'), flowId, b.parentId, b.id, 'branch', b.triggerLabel, sort++, ts, ts);
 }
 
 /**

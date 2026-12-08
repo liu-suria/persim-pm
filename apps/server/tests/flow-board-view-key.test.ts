@@ -141,3 +141,55 @@ test('saving the flow form keeps canvas-only nodes, edges and positions, and dro
   });
   assert.equal(hijack.statusCode, 400, hijack.body);
 });
+
+test('a form save links steps it adds when the route was drawn by hand, and leaves derived routes alone', async (t) => {
+  const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false, logger: false });
+  t.after(() => app.close());
+  async function call(method: 'POST' | 'PUT', url: string, payload: Record<string, unknown>) {
+    const r = await app.inject({ method, url, payload });
+    assert.ok(r.statusCode < 300, r.body);
+    return r.json();
+  }
+  const project = (await call('POST', '/api/projects', { name: '连线', slug: 'board-link' })).id as string;
+  const base = '/api/projects/' + project;
+  const req = (await call('POST', base + '/requirements', { title: '需求' })).id as string;
+  const page = async (code: string) => (await call('POST', '/api/requirements/' + req + '/pages', { title: code, code })).id as string;
+  const [pA, pB, pC, pD, pE] = [await page('C-001-v1'), await page('C-002-v1'), await page('C-003-v1'), await page('C-004-v1'), await page('C-005-v1')];
+  const newFlow = async (title: string) =>
+    (await call('POST', base + '/requirements/' + req + '/flows', { title, nodes: [{ pageId: pA }, { pageId: pB }] })).flow;
+  const updatedAt = (id: string) =>
+    (app.db.prepare('SELECT updated_at FROM requirement_flows WHERE id=?').get(id) as { updated_at: string }).updated_at;
+  const nodeOf = (flowId: string, pageId: string) =>
+    (app.db.prepare('SELECT id FROM requirement_flow_nodes WHERE flow_id=? AND page_id=?').get(flowId, pageId) as { id: string }).id;
+  const edges = (flowId: string) =>
+    (app.db
+      .prepare('SELECT source_node_id AS s, target_node_id AS t, edge_type AS k FROM requirement_flow_edges WHERE flow_id=? ORDER BY sort_order')
+      .all(flowId) as Array<{ s: string; t: string; k: string }>).map((e) => [e.s, e.t, e.k]);
+
+  // Hand-drawn route A → B: the form reorders to B, A and adds C (with a branch D), and a new first step E.
+  const drawn = await newFlow('手画');
+  const [a, b] = [nodeOf(drawn.id, pA), nodeOf(drawn.id, pB)];
+  await call('PUT', base + '/requirement-flows/' + drawn.id + '/canvas', {
+    expectedUpdatedAt: updatedAt(drawn.id),
+    edges: [{ sourceNodeId: a, targetNodeId: b, edgeType: 'main' }]
+  });
+  await call('PUT', base + '/requirements/' + req + '/flows/' + drawn.id, {
+    expectedUpdatedAt: updatedAt(drawn.id),
+    nodes: [{ pageId: pE }, { id: b, pageId: pB }, { id: a, pageId: pA }, { pageId: pC, triggerLabel: '下一步', branches: [{ pageId: pD }] }]
+  });
+  const [c, d, e] = [nodeOf(drawn.id, pC), nodeOf(drawn.id, pD), nodeOf(drawn.id, pE)];
+  assert.deepEqual(edges(drawn.id), [
+    [a, b, 'main'],
+    [e, b, 'main'],
+    [a, c, 'main'],
+    [c, d, 'branch']
+  ]);
+
+  // A board with no stored edges keeps deriving its route from the step order: nothing is stored.
+  const derived = await newFlow('自动');
+  await call('PUT', base + '/requirements/' + req + '/flows/' + derived.id, {
+    expectedUpdatedAt: updatedAt(derived.id),
+    nodes: [{ id: nodeOf(derived.id, pA), pageId: pA }, { id: nodeOf(derived.id, pB), pageId: pB }, { pageId: pC }]
+  });
+  assert.deepEqual(edges(derived.id), []);
+});
