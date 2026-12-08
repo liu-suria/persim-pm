@@ -21,6 +21,16 @@
   --color-ink: var(--ink-primary);
   --color-ink-secondary: var(--ink-secondary);
   --color-ink-muted: var(--ink-muted);
+  /*
+   * One warm-white palette for the workbench and the review site (the review site's values are
+   * the standard). wash = inset panels and hover on white cards; line-soft = dividers inside a card;
+   * line-control = button and input outlines; line-strong = hovered outlines; ink-body = body text.
+   */
+  --color-wash: var(--surface-wash);
+  --color-line-soft: var(--border-soft);
+  --color-line-control: var(--border-control);
+  --color-line-strong: var(--border-strong);
+  --color-ink-body: var(--ink-body);
 
   /*
    * v2.13 motion language — one set of curves and durations for the whole app.
@@ -62,11 +72,17 @@
 
 @layer base {
   :root {
-    --surface-canvas: #faf7f2;
+    /* Warm-white palette, aligned to the review site (page #f5f4f0, white cards, stone text). */
+    --surface-canvas: #f5f4f0;
     --surface-card: #ffffff;
-    --surface-subtle: #f5efe6;
-    --border-warm: #e8dfd5;
+    --surface-wash: #faf9f6;
+    --surface-subtle: #efede8;
+    --border-soft: #ece9e2;
+    --border-warm: #e7e5e0;
+    --border-control: #e2dfd8;
+    --border-strong: #d6d3cd;
     --ink-primary: #1c1917;
+    --ink-body: #44403c;
     --ink-secondary: #57534e;
     --ink-muted: #78716c;
     --brand-persimmon: #d95d39;

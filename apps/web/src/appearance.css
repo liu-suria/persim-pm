@@ -7,9 +7,14 @@
     color-scheme: dark;
     --surface-canvas: #161513;
     --surface-card: #252422;
+    --surface-wash: #2b2926;
     --surface-subtle: #302d29;
+    --border-soft: #3a3531;
     --border-warm: #49423c;
+    --border-control: #524a43;
+    --border-strong: #5e554e;
     --ink-primary: #f5f0ea;
+    --ink-body: #e2d9cf;
     --ink-secondary: #d1c7bd;
     --ink-muted: #b2a79d;
     --brand-persimmon-soft: #3b2820;

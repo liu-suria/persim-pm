@@ -21,7 +21,7 @@ export default plugin(({ matchUtilities, theme }) => {
 
   function paint(property, lightness, value) {
     if (['currentColor', 'inherit', 'transparent'].includes(value) ||
-        /var\(--(?:surface-|ink-|border-warm|brand-persimmon-)/.test(value)) return {};
+        /var\(--(?:surface-|ink-|border-|brand-persimmon-)/.test(value)) return {};
     // White labels on solid buttons and artwork retain their specified white.
     if (property === 'color' && value === colors.white) return {};
     // Muted utility text still carries labels and instructions. The original
