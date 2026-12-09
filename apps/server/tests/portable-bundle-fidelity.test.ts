@@ -172,8 +172,7 @@ test('B: imported view attributes are validated', async (t) => {
   assert.equal(r.statusCode, 400, r.body);
   r = await attempt((v) => { v[0]!.title = 42; });
   assert.equal(r.statusCode, 400, r.body);
-  r = await attempt((v) => { v[0]!.title = 'x'.repeat(500); });
-  assert.equal(r.statusCode, 400, r.body);
+  // (A long or blank title is accepted, as a save accepts it: see view-attributes-carryover.test.ts.)
   r = await attempt((v) => { v[0]!.isDefault = false; v[1]!.isDefault = false; });
   assert.equal(r.statusCode, 400, r.body);
   // The gate still judges the result: the default view cannot be review-only.

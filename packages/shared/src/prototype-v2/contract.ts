@@ -16,6 +16,19 @@ export function persimSharedLogicalPath(ref: string): string | null {
   return SHARED_LOGICAL_PATH_RE.test(logical) && !logical.split('/').includes('..') ? logical : null;
 }
 
+/** Longest view title a package records, in characters (code points). */
+export const MAX_VIEW_TITLE_LENGTH = 200;
+
+/**
+ * The title a view row records, wherever it came from (the HTML, a copied package, a bundle): trimmed, the view
+ * key when blank, and cut to MAX_VIEW_TITLE_LENGTH. Every title is accepted; saving and importing agree.
+ */
+export function normalizeViewTitle(raw: string, fallback: string): string {
+  const title = raw.trim() || fallback;
+  const chars = Array.from(title);
+  return chars.length > MAX_VIEW_TITLE_LENGTH ? chars.slice(0, MAX_VIEW_TITLE_LENGTH).join('').trimEnd() : title;
+}
+
 /** Package size budgets (§4.1). */
 export const ATOMIC_MAX_INDEX_HTML_BYTES = 512 * 1024;
 export const ATOMIC_MAX_ASSET_BYTES = 2 * 1024 * 1024;

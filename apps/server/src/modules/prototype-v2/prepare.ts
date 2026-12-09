@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   ATOMIC_RULES_VERSION,
   isNavParseError,
+  normalizeViewTitle,
   parseNavAttr,
   type EndpointKind,
   type GateReport,
@@ -75,7 +76,7 @@ function applyViewAttributes(views: GateViewInfo[], attributes: ReadonlyMap<stri
   const defaultKey = [...attributes].find(([key, a]) => a.isDefault === true && views.some((v) => v.key === key))?.[0];
   for (const view of views) {
     const a = attributes.get(view.key);
-    if (a?.title !== undefined) view.title = a.title;
+    if (a?.title !== undefined) view.title = normalizeViewTitle(a.title, view.key);
     if (a?.reviewOnly !== undefined) view.reviewOnly = a.reviewOnly;
     if (defaultKey !== undefined) view.isDefault = view.key === defaultKey;
   }
@@ -117,11 +118,11 @@ function extractViews(doc: HtmlDocument): GateViewInfo[] {
     const tag = node.tagName.toLowerCase();
     if (tag === 'title') {
       const t = textContent(node).trim();
-      if (t) pageTitle = t;
+      if (t) pageTitle = normalizeViewTitle(t, 'Default');
     }
     if (tag === 'template' && hasAttr(node, 'data-view')) {
       const key = (getAttr(node, 'data-view') ?? '').trim().toLowerCase();
-      const title = (getAttr(node, 'data-view-title') ?? getAttr(node, 'title') ?? key).trim() || key;
+      const title = normalizeViewTitle(getAttr(node, 'data-view-title') ?? getAttr(node, 'title') ?? key, key);
       const isolated = hasAttr(node, 'data-isolated');
       const reviewOnly = hasAttr(node, 'data-review-only');
       const isDefault = hasAttr(node, 'data-default') || hasAttr(node, 'data-view-default');
@@ -148,7 +149,7 @@ function extractViews(doc: HtmlDocument): GateViewInfo[] {
       entries.forEach(([rawKey, val], idx) => {
         const key = rawKey.trim().toLowerCase();
         const obj = val && typeof val === 'object' ? (val as Record<string, unknown>) : {};
-        const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : key;
+        const title = normalizeViewTitle(typeof obj.title === 'string' ? obj.title : '', key);
         const reviewOnly = obj.reviewOnly === true;
         const isDefault = obj.default === true || (idx === 0 && !entries.some(([, v]) => (v as Record<string, unknown>)?.default === true));
         views.push({

@@ -42,8 +42,6 @@ export interface PortablePageView {
   isDefault?: boolean;
 }
 
-const MAX_VIEW_TITLE = 200;
-
 /** The published (latest) version of a shared asset a page head references, plus its CSS dependencies. */
 export interface PortableSharedAsset {
   logicalPath: string;
@@ -276,11 +274,10 @@ function readPortableViews(raw: unknown): { legacyViewFiles: Map<string, string>
       throw new CommandError('迁移包中的页面视图标识缺失或重复', 400);
     }
     if (v.legacyFile !== undefined && typeof v.legacyFile !== 'string') throw new CommandError(`迁移包中视图「${v.viewKey}」的旧入口文件无效`, 400);
-    if (
-      v.title !== undefined &&
-      (typeof v.title !== 'string' || !v.title.trim() || v.title.length > MAX_VIEW_TITLE)
-    ) {
-      throw new CommandError(`迁移包中视图「${v.viewKey}」的标题无效（需为 1–${MAX_VIEW_TITLE} 个字符）`, 400);
+    // Any string is a title a save would accept; the gate input normalizes it the way a save does
+    // (normalizeViewTitle: blank becomes the view key, longer than MAX_VIEW_TITLE_LENGTH is cut).
+    if (v.title !== undefined && typeof v.title !== 'string') {
+      throw new CommandError(`迁移包中视图「${v.viewKey}」的标题无效（需为文字）`, 400);
     }
     for (const flag of ['reviewOnly', 'isDefault'] as const) {
       if (v[flag] !== undefined && typeof v[flag] !== 'boolean') throw new CommandError(`迁移包中视图「${v.viewKey}」的 ${flag} 无效`, 400);

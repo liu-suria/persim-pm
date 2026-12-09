@@ -3,8 +3,8 @@ import { pageEndpointKind } from '@persim/shared';
 import { CommandError } from '../../utils/command.js';
 import { commitAtomicPage, GateRejectedError } from './commit.js';
 import { readHead } from './heads.js';
-import { listPackageViews, readPackageFile } from './package-store.js';
-import { prepareAtomicPage } from './prepare.js';
+import { readPackageFile } from './package-store.js';
+import { prepareFromPackage } from './package-rebuild.js';
 import { commitNewPageContent } from './new-page-content.js';
 
 /**
@@ -42,41 +42,22 @@ export function cloneAtomicPage(
   if (!index) {
     throw new CommandError('来源页面的原子包缺少 index.html，请修复后再创建改版', 409, 'ATOMIC_SOURCE_INCOMPLETE');
   }
-  const paths = db
-    .prepare("SELECT path FROM page_package_files WHERE package_id = ? AND path <> 'index.html' ORDER BY path")
-    .all(head.draft_package_id) as Array<{ path: string }>;
-  const assets: Record<string, Uint8Array> = Object.create(null);
-  for (const { path } of paths) {
-    const file = readPackageFile(db, head.draft_package_id, path);
-    if (!file) throw new CommandError('来源页面的原子包文件缺失：' + path, 409, 'ATOMIC_SOURCE_INCOMPLETE');
-    assets[path] = file.bytes;
-  }
   const kind = db
     .prepare('SELECT e.kind FROM pages p LEFT JOIN endpoints e ON e.id = p.endpoint_id WHERE p.id = ?')
     .get(input.newPageId) as { kind?: string | null } | undefined;
-  const prepared = prepareAtomicPage(db, {
+  // Every package file plus the views' metadata the HTML may not express (title, review-only, default, and the
+  // old *.html entry name a flow node or link may still use), carried over by view key.
+  const prepared = prepareFromPackage(db, {
     projectId: input.projectId,
     pageId: input.newPageId,
     html: Buffer.from(index.bytes).toString('utf8'),
-    assets,
     endpointKind: pageEndpointKind(kind?.kind),
+    sourcePackageId: head.draft_package_id,
   });
   if (!prepared.ok) {
     const error = new GateRejectedError(prepared.report);
     error.message = '来源页面未通过原子门禁，无法基于它创建改版：' + error.message;
     throw error;
-  }
-  // Old *.html entry names a migrated source mapped to its views are package metadata, not HTML; carry them
-  // over by view key so a flow node or link naming that file still opens the same screen on the copy.
-  const legacyFiles = new Map(
-    listPackageViews(db, head.draft_package_id)
-      .filter((v) => v.legacy_file)
-      .map((v) => [v.view_key, v.legacy_file])
-  );
-  if (legacyFiles.size) {
-    prepared.views = prepared.views.map((v) =>
-      legacyFiles.has(v.viewKey) ? { ...v, legacyFile: legacyFiles.get(v.viewKey) } : v
-    );
   }
   commitAtomicPage(db, prepared, {
     projectId: input.projectId,
