@@ -210,7 +210,6 @@ export interface PageItem {
   code: string;
   baseCode?: string;
   versionNum?: number;
-  legacyCode?: string;
   changeRole?: PageChangeRole;
   changeNote?: string;
   specMd?: string;
@@ -243,7 +242,6 @@ export interface RequirementPageRefItem {
     code: string;
     baseCode: string;
     versionNum: number;
-    legacyCode: string;
     title: string;
     endpointId: string | null;
     endpointName?: string | null;

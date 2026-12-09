@@ -346,8 +346,8 @@ describe('v2.13 authenticated review and handoff', () => {
     assert.deepEqual((await ok('PATCH', rules+'/'+rule.id, {})).rule, patched);
   });
 
-  it('11 exposes all three spec kinds through REST, product MCP, dev handoff and relay', async () => {
-    const kinds = ['glossary','api_doc','release_log'];
+  it('11 exposes public spec kinds through REST, product MCP, dev handoff and relay', async () => {
+    const kinds = ['glossary','release_log'];
     for (const kind of kinds) await ok('POST', root+'/specs', { kind, key: kind, label: kind, value: { text: kind } });
     const token = (await ok('POST', root+'/dev-tokens', { track: 'fullstack', label: 'Fixture' })).token;
     const handoff = (await request('GET', '/api/dev/handoff', undefined, '', host, { authorization: 'Bearer '+token })).json();

@@ -1,4 +1,4 @@
-import { headIndexHtmlSql } from '../prototype-v2/page-source.js';
+import { headIndexHtmlSql } from '../../db/page-head-sql.js';
 import { Script, createContext } from 'node:vm';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CustomLintGuardItem, DraftLintIssue } from '@persim/shared';

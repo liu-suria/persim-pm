@@ -900,8 +900,9 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     assert.ok(replay.content[0].text.includes(removed));
     assert.deepEqual(replay, await sessionTool('submit_work_order', { summary: 'Ready' }, admin));
     for (const name of ['get_work_order_relay', 'get_work_order_brief', 'list_work_orders']) {
-      const result = await tool(name, { projectId: project });
-      assert.ok(!result.isError && !result.content[0].text.includes(excerpt), name);
+      const args = name === 'list_work_orders' ? { projectId: project } : { workOrderId: order.id };
+      const result = await rpc(token, '/mcp', name, args);
+      assert.ok(!result.isError && !result.content[0].text.includes(excerpt), result.content[0].text);
     }
     assert.ok((await tool('accept_work_order')).isError);
     await ok('PATCH', grants, { scopeType: 'requirement', scopeIds: [hidden] });

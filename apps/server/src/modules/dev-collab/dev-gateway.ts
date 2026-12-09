@@ -238,6 +238,10 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
         });
       }
 
+      const tool = DEV_MCP_TOOLS.find(tool => tool.name === toolName);
+      const unknown = tool && Object.keys(toolArgs).find(key => !Object.hasOwn(tool.inputSchema.properties, key));
+      if (unknown !== undefined) return { jsonrpc: '2.0', id, result: mcpToolResult({ error: `未知参数：${unknown} (${toolName})` }, true) };
+
       let result;
       switch (toolName) {
         case 'get_dev_handoff': {

@@ -5,6 +5,7 @@ import { it } from 'node:test';
 import { STEPS_2026_H1 } from '../src/db/migrations/steps-2026-h1.js';
 import { STEPS_2026_11A } from '../src/db/migrations/steps-2026-11a.js';
 import { STEPS_2026_11B } from '../src/db/migrations/steps-2026-11b.js';
+import { STEPS_2026_12_LEGACY_B } from '../src/db/migrations/steps-2026-12-legacy-b.js';
 import { STEPS_2026_12_LEGACY_A } from '../src/db/migrations/steps-2026-12-legacy-a.js';
 import { STEPS_2026_12 } from '../src/db/migrations/steps-2026-12.js';
 
@@ -17,7 +18,7 @@ import { STEPS_2026_12 } from '../src/db/migrations/steps-2026-12.js';
  *   UPDATE_MIGRATION_FREEZE=1 npx --workspace=@persim/server tsx --test tests/migration-step-freeze.test.ts
  */
 const FIXTURE = new URL('./fixtures/migration-step-freeze.json', import.meta.url);
-const steps = [...STEPS_2026_H1, ...STEPS_2026_11A, ...STEPS_2026_11B, ...STEPS_2026_12, ...STEPS_2026_12_LEGACY_A];
+const steps = [...STEPS_2026_H1, ...STEPS_2026_11A, ...STEPS_2026_11B, ...STEPS_2026_12, ...STEPS_2026_12_LEGACY_B, ...STEPS_2026_12_LEGACY_A];
 const current = steps.map(step => [step.version, createHash('sha256').update(step.apply.toString()).digest('hex').slice(0, 16)] as const);
 
 it('shipped migration steps are append-only and never edited', () => {

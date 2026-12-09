@@ -3,10 +3,10 @@ import { posix as path } from 'node:path';
 import { parseSync, transformSync } from 'rolldown/utils';
 
 export const roots = ['apps/server/src', 'apps/web/src', 'packages/shared/src'];
-// The API process and restore drill are launched by apps/server/package.json, the browser by
+// The API process, restore drill and baseline finalize are launched by apps/server/package.json, the browser by
 // apps/web/index.html, and the shared package exposes its barrel in package.json#exports.
 export const entrypoints = [
-  'apps/server/src/index.ts', 'apps/server/src/cli/restore-drill.ts',
+  'apps/server/src/index.ts', 'apps/server/src/cli/restore-drill.ts', 'apps/server/src/cli/baseline-finalize.ts',
   'apps/web/src/main.tsx', 'packages/shared/src/index.ts',
 ];
 

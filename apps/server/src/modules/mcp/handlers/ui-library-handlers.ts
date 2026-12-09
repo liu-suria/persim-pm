@@ -28,7 +28,7 @@ export function resolveProjectEndpointForMcp(
   args: Record<string, unknown>
 ): { projectId: string; endpoint: EndpointRow } | ProductToolResult {
   const projectRef = String(args.projectId ?? '').trim();
-  const endpointRef = String(args.endpoint ?? args.endpointId ?? '').trim();
+  const endpointRef = String(args.endpoint ?? '').trim();
   if (!projectRef || !endpointRef) return toolResult({ error: 'projectId and endpoint (id or code) are required' }, true);
   const project = resolveActiveProject(ctx.db, projectRef);
   if (!project) return toolResult({ error: `${PROJECT_NOT_FOUND}：${projectRef}` }, true);

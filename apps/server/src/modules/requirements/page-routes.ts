@@ -1,3 +1,4 @@
+import { PAGE_HEAD_FLAGS_SQL } from '../../db/page-head-sql.js';
 import { runTransaction } from '../../db/connection.js';
 import { listPageSpecRevisions, restorePageSpecRevision, searchProjectPages } from '../../db/page-storage-index.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
@@ -11,7 +12,7 @@ import type { PageChangeRole } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nextSequentialCode, nowIso } from '../../utils/ids.js';
 import { cloneAtomicPage } from '../prototype-v2/clone-page.js';
-import { headScreens, PAGE_HEAD_FLAGS_SQL } from '../prototype-v2/page-source.js';
+import { headScreens } from '../prototype-v2/page-source.js';
 import { normalizeCanonicalKey } from '../page-graph/link-scan.js';
 import { getDefaultProjectStatus } from '../project-config/status-config.js';
 import {
@@ -133,7 +134,6 @@ export function registerPageRoutes(
       changeRole?: PageChangeRole;
       changeNote?: string;
       specMd?: string;
-      legacyCode?: string;
       initialHtml?: string;
       updatedBy?: string;
     };
@@ -184,7 +184,7 @@ export function registerPageRoutes(
 
         const sourcePage = app.db
           .prepare(
-            `SELECT id, project_id, requirement_id, endpoint_id, code, base_code, version_num, legacy_code,
+            `SELECT id, project_id, requirement_id, endpoint_id, code, base_code, version_num,
                     spec_md, title, entry_file, sort_order, is_reusable, menu_path, canonical_key
              FROM pages
              WHERE id = ? AND project_id = ? AND deleted_at IS NULL`
@@ -198,7 +198,6 @@ export function registerPageRoutes(
               code: string;
               base_code?: string;
               version_num?: number;
-              legacy_code?: string;
               spec_md?: string;
               title: string;
               entry_file: string;
@@ -269,7 +268,6 @@ export function registerPageRoutes(
           return reply.code(400).send({ error: `无效的页面变更角色：${changeRole}` });
         }
         const changeNote = typeof body.changeNote === 'string' ? body.changeNote.trim() : '';
-        const legacyCode = String(sourcePage.legacy_code ?? '');
 
         if (!String(sourcePage.canonical_key ?? '').trim()) {
           app.db
@@ -283,11 +281,11 @@ export function registerPageRoutes(
         app.db
           .prepare(
             `INSERT INTO pages (
-               id, project_id, requirement_id, endpoint_id, code, base_code, version_num, legacy_code,
+               id, project_id, requirement_id, endpoint_id, code, base_code, version_num,
                change_role, change_note, spec_md, title, entry_file,
                sort_order, is_reusable, menu_path, canonical_key, source_page_id, review_status,
                confirmed_version, confirmed_at, created_at, updated_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)`
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)`
           )
           .run(
             newPageId,
@@ -297,7 +295,6 @@ export function registerPageRoutes(
             code,
             baseCode,
             versionNum,
-            legacyCode,
             changeRole,
             changeNote,
             String(sourcePage.spec_md ?? ''),
@@ -362,7 +359,6 @@ export function registerPageRoutes(
       changeRole?: PageChangeRole;
       changeNote?: string;
       specMd?: string;
-      legacyCode?: string;
       baseCode?: string;
       reviewStatus?: string;
     };

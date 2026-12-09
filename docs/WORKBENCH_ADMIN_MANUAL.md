@@ -176,7 +176,6 @@ codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin "htt
 |---|---|---|
 | **项目知识** | `search_project_knowledge`、`get_project_evidence` | 在项目和需求授权内查已确认且可交付给 Agent 的知识，按编号取回指定版本的引文、适用范围和出处 |
 | **项目与上下文** | `get_project_specs` | 读取项目术语、画像、字段规则库、端样式库（`.ui-*`）与端配置 |
-| | `get_prototype_template` | 读取端绑定的行业 SOP 骨架与设计 Token |
 | **协作单接力** | `list_work_orders` | 查询待执行/进行中/返工中的 AI 协作单 |
 | | `get_work_order_relay` | **每次接单必调**：获取泳道、阶段任务、匹配提示词、精选规则 + `ruleIndex`、未关闭批注、已有目录树与上下游页面关系网 |
 | | `advance_work_order_task` | 推进工单阶段任务（认领 `start_task` / 完成 `complete_task`） |

@@ -20,31 +20,6 @@ function root(t: TestContext) {
   return dir;
 }
 
-// Fixtures are the sqlite_schema DDL emitted after running each indicated commit's initSchema
-// against a fresh SQLite database. Keeping that output also supports shallow source checkouts.
-for (const revision of ['f8858ab', 'a3d2f48', 'e01fc2f', 'f757c3f']) {
-  it('direct upgrade from ' + revision, async t => {
-    const path = join(root(t), 'workbench.sqlite');
-    const old = openDatabase(path);
-    old.exec(gunzipSync(readFileSync(new URL('./fixtures/r1-schema/' + revision + '.sql.gz', import.meta.url))).toString());
-    old.exec("INSERT INTO users(id, username, display_name, role, password_hash, created_at) VALUES('legacy','old','old','admin','existing-hash','2025-01-01')");
-    old.exec("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES('session','legacy','2099-01-01','2025-01-01')");
-    const hasTokens = !!old.prepare("SELECT 1 FROM sqlite_schema WHERE name='dev_tokens'").get();
-    if (hasTokens) old.exec(`INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('project','project','P','t','t');
-      INSERT INTO dev_tokens(id,project_id,label,token_hash,token_prefix,created_at) VALUES('key','project','dev','previous-token-hash','fixture','t')`);
-    old.close();
-    for (let boot = 0; boot < 2; boot++) {
-      const app = await createApp({ dbPath: path, requireAuth: true, seedDemo: false });
-      try {
-        assert.equal(app.db.prepare("SELECT password_hash FROM users WHERE id='legacy'").get()?.password_hash, 'existing-hash');
-        assert.ok(app.db.prepare("SELECT 1 FROM sessions WHERE id='session' AND user_id='legacy'").get());
-        if (hasTokens) assert.ok(app.db.prepare("SELECT 1 FROM dev_tokens WHERE token_hash='previous-token-hash' AND revoked_at IS NULL").get());
-        assert.deepEqual(app.db.prepare('PRAGMA foreign_key_check').all(), []);
-      } finally { await app.close(); }
-    }
-  });
-}
-
 it('keeps the newest same-second recovery point locally and off-site', t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-01') });
   const dir = root(t), path = join(dir, 'db.sqlite'), copyDir = join(dir, 'offsite');
@@ -169,7 +144,8 @@ it('upgrades existing members and replay runs in place on repeated initializatio
   try {
     initSchema(db);
     // An old database has neither the column nor the trigger that maintains it.
-    db.exec(`DROP TRIGGER rotate_member_session;
+    db.exec(`DELETE FROM schema_migrations WHERE version='2026_12_legacy_b_operational_columns';
+      DROP TRIGGER rotate_member_session;
       ALTER TABLE project_members DROP COLUMN session_version;
       ALTER TABLE method_replay_runs DROP COLUMN temperature;
       INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES ('p','demo','Demo','t','t');

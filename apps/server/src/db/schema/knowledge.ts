@@ -50,6 +50,7 @@ export const KNOWLEDGE_DDL = `
       title TEXT NOT NULL,
       content TEXT NOT NULL,
       enabled INTEGER NOT NULL DEFAULT 1,
+      task_stage TEXT,
       first_public_version INTEGER DEFAULT 1,
       updated_at TEXT NOT NULL
     );
@@ -174,6 +175,7 @@ export const KNOWLEDGE_DDL = `
       base_css TEXT NOT NULL DEFAULT '',
       base_js TEXT NOT NULL DEFAULT '',
       meta_json TEXT NOT NULL DEFAULT '{}',
+      shell_contract_json TEXT,
       published_version INTEGER NOT NULL DEFAULT 0,
       draft_dirty INTEGER NOT NULL DEFAULT 1,
       source_template_id TEXT,
@@ -210,6 +212,7 @@ export const KNOWLEDGE_DDL = `
       library_id TEXT NOT NULL REFERENCES ui_libraries(id) ON DELETE CASCADE,
       version INTEGER NOT NULL,
       note TEXT NOT NULL DEFAULT '',
+      shell_contract_json TEXT,
       snapshot_json TEXT NOT NULL,
       item_count INTEGER NOT NULL DEFAULT 0,
       content_hash TEXT NOT NULL DEFAULT '',

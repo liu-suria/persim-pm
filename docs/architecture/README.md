@@ -25,7 +25,7 @@ flowchart LR
 | 状态和字典 | shared/statuses 提供内置键与映射，project-config 保存项目自定义覆盖。工作台与评审页面读取合成结果 | custom-statuses、cascade 测试 |
 | 发布、预览、交付 | review 组装快照与清单，草稿由 drafts 管理，Worker 通过消息传入发布操作。正式访问绑定已激活快照，实时预览另有入口 | 快照历史、发布、回滚与 Worker 测试 |
 | 身份与权限 | auth 管理工作台账号、会话与项目范围，不依赖任何业务目录；isolation 安装请求鉴权钩子并消费会话与路由策略；project-config 管理成员账号与角色；review-access 校验评审站成员与访客会话、解析评审身份与研发令牌并提供快照只读存储；review 提供登录、改密、退出路由与 Cookie 钩子（`review/member-session-routes`、`session-lifecycle`）。项目引用一律经 `utils/primitives` 的 `resolveActiveProject`/`resolveAnyProject` 解析。请求上下文和 SQLite 授权共同决定项目范围，浏览器缓存按访问者隔离 | route-policy-coverage、登录及评审测试 |
-| DB 和文件 | db/connection 拥有事务与提交后操作。schema、migrations 和 v1-extensions 处理历史结构，备份包含库及配套文件 | 历史数据库升级、恢复演练 |
+| DB 和文件 | db/connection 拥有事务与提交后操作。schema 定义现役结构，migrations 负责升级，备份包含库及配套文件 | 历史数据库升级、恢复演练 |
 | API 与错误 | Fastify 注册 HTTP 端点，shared 中沉淀共用契约。web/lib/api/client 拥有普通 JSON 请求及错误映射。文件、流和条件请求有独立响应语义 | HTTP 注入、错误与 ETag 测试 |
 | 浏览器状态 | workbench-router 和评审 URL 状态拥有导航，编辑器拥有未保存输入。评审缓存依赖项目、身份、版本与 ETag；localStorage 另存视图偏好 | 前进后退、草稿保护、权限变化、304 |
 | 页面关系网与菜单导出 | page-graph 生成项目草稿与发布快照的图及菜单。节点、边、巡检、菜单和响应在 shared/page-graph 定义，数据库行留在服务端。工作台的 usePageGraphView 管理当前请求、筛选条件和已显示版本。整项目导出使用该视图的快照 ID；手动连线编辑器持有当前节点的输入 | page-graph-view、graph-health、发布版本导出契约 |

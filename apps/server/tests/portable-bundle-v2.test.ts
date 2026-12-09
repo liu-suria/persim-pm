@@ -75,7 +75,6 @@ test('full export carries every page head (files, assets, view keys) and import 
 
   const a = await f.newPage('首页');
   const b = await f.newPage('详情');
-  await f.newPage('空白'); // never had content
   f.commit(a, page('首页 当前正文', link), 'home.html');
   f.commit(b, page('详情 旧正文'));
   f.commit(b, page('详情 当前正文'));
@@ -123,7 +122,6 @@ test('full export carries every page head (files, assets, view keys) and import 
   ).toString('utf8');
   assert.match(homeHtml, /首页 当前正文/);
   assert.doesNotMatch(homeHtml, /迁移前的旧正文/);
-  assert.equal(readHead(f.app.db, importedPageId(f, copy, '空白')), null);
   // No legacy page HTML is written by the import.
   assert.equal(
     f.app.db.prepare("SELECT 1 FROM working_drafts WHERE project_id = ? AND entity_type LIKE 'page%'").get(copy),
@@ -134,45 +132,6 @@ test('full export carries every page head (files, assets, view keys) and import 
     .prepare("SELECT latest_version, status FROM shared_assets WHERE project_id = ? AND logical_path = 'mobile/base.css'")
     .get(copy) as { latest_version: number; status: string };
   assert.deepEqual({ ...asset }, { latest_version: 1, status: 'active' });
-});
-
-test('an older bundle with only legacy drafts still imports: the current draft becomes a v2 head, previous is dropped', async (t) => {
-  const f = await fixture(t);
-  const a = await f.newPage('旧页');
-  const exported = await f.app.inject({ method: 'GET', url: `/api/projects/${f.project}/export/portable` });
-  const bundle = exported.json();
-  // Shape of a bundle written before page heads were exported.
-  bundle.format = 'persim-project-bundle/v1';
-  delete bundle.pageContents;
-  delete bundle.sharedAssets;
-  delete bundle.manifest;
-  bundle.workingDrafts = [
-    { id: 'd1', entity_type: 'page_html', entity_id: a, slot: 'current', content: page('旧包当前正文'), content_hash: '' },
-    { id: 'd2', entity_type: 'page_html', entity_id: a, slot: 'previous', content: page('旧包上一版'), content_hash: '' },
-  ];
-  const res = await f.app.inject({ method: 'POST', url: '/api/projects/import-portable', payload: { bundle } });
-  assert.equal(res.statusCode, 201, res.body);
-  const copy = res.json().projectId as string;
-  const pageId = importedPageId(f, copy, '旧页');
-  const head = readHead(f.app.db, pageId);
-  assert.ok(head);
-  assert.equal(head.revision, 1);
-  assert.equal(head.previous_package_id, null);
-  assert.match(Buffer.from(readPackageFile(f.app.db, head.draft_package_id, 'index.html')!.bytes).toString('utf8'), /旧包当前正文/);
-  assert.equal(f.app.db.prepare("SELECT 1 FROM working_drafts WHERE project_id = ? AND entity_type LIKE 'page%'").get(copy), undefined);
-});
-
-test('a page present in both pageContents and legacy drafts imports once, from its v2 content', async (t) => {
-  const f = await fixture(t);
-  const a = await f.newPage('双份');
-  f.commit(a, page('双份 v2 正文'));
-  const bundle = (await f.app.inject({ method: 'GET', url: `/api/projects/${f.project}/export/portable` })).json();
-  bundle.workingDrafts.push({ id: 'd1', entity_type: 'page_html', entity_id: a, slot: 'current', content: page('双份 旧正文'), content_hash: '' });
-  const res = await f.app.inject({ method: 'POST', url: '/api/projects/import-portable', payload: { bundle } });
-  assert.equal(res.statusCode, 201, res.body);
-  const head = readHead(f.app.db, importedPageId(f, res.json().projectId, '双份'))!;
-  assert.equal(head.revision, 1);
-  assert.match(Buffer.from(readPackageFile(f.app.db, head.draft_package_id, 'index.html')!.bytes).toString('utf8'), /双份 v2 正文/);
 });
 
 test('an imported project is atomic like a new one, so MCP can save first content on a new empty page', async (t) => {

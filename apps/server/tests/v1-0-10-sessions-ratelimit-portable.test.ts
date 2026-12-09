@@ -1,3 +1,4 @@
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
@@ -68,9 +69,7 @@ test('v1.0.10: Portable project bundle export & atomic ID-remapped import roundt
     app.db
       .prepare(`INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, created_at, updated_at) VALUES (?, ?, ?, ?, 'PG-1', '登录', ?, ?)`)
       .run(pgId, pid, reqId, epId, now, now);
-    app.db
-      .prepare(`INSERT INTO working_drafts (id, project_id, entity_type, entity_id, slot, content, content_hash, updated_at) VALUES (?, ?, 'page_html', ?, 'current', '<html><body>Login</body></html>', 'h1', ?)`)
-      .run(createId('dr'), pid, pgId, now);
+    saveAtomicPage(app.db, pgId, '<html><body>Login</body></html>');
 
     const expRes = await app.inject({ method: 'GET', url: `/api/projects/${pid}/export/portable` });
     assert.equal(expRes.statusCode, 200);
@@ -89,7 +88,7 @@ test('v1.0.10: Portable project bundle export & atomic ID-remapped import roundt
     const afterShared=(await app.inject({url:`/api/projects/${pid}/export/portable`})).json();
     assert.equal(afterShared.manifest.excluded.find((row:{label:string})=>row.label.startsWith('共享资料')).count,1);
     assert.doesNotMatch(JSON.stringify(afterShared),/共同材料/);
-    // A v1 handoff created before manifests were introduced is still importable.
+    // A v2 bundle can omit its informational manifest.
     delete bundle.manifest;
     const impRes = await app.inject({
       method: 'POST',

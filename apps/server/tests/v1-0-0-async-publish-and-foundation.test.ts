@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createApp } from '../src/app.js';
 import { resolveRuntimeConfig } from '../src/config/env.js';
-import { verifyPersimDatabaseBeforeWrite } from '../src/db/v1-extensions.js';
+import { verifyPersimDatabaseBeforeWrite } from '../src/db/database-identity.js';
 import { releaseLogInScope } from '../src/modules/auth/content-scope.js';
 import { createAsyncJob, markJobRunning, resetStaleJobsOnStartup } from '../src/modules/jobs/service.js';
 import { nowIso } from '../src/utils/ids.js';

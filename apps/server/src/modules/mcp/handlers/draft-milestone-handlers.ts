@@ -16,7 +16,7 @@ import {
 import { recordWorkOrderOutput, type WorkOrderRow, loadWorkOrder } from '../../work-order-model/work-order-pipeline.js';
 import { workOrderEditError, toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveActiveProject } from '../../../utils/primitives.js';
-import { ATOMIC_ALLOWED_ASSET_EXTS, isAllowedAssetPath, pageEndpointKind, type PrototypeMode } from '@persim/shared';
+import { ATOMIC_ALLOWED_ASSET_EXTS, isAllowedAssetPath, pageEndpointKind } from '@persim/shared';
 import { readHead, type PageHeadRow } from '../../prototype-v2/heads.js';
 import { prepareAtomicPage } from '../../prototype-v2/prepare.js';
 import { commitAtomicPage } from '../../prototype-v2/commit.js';
@@ -243,12 +243,7 @@ export function handleCreateOrUpdateRequirement(
 
 const PAGE_HTML_KEYS = ['htmlContent', 'html', 'content', 'entries', 'assets', 'entryFile'] as const;
 
-export function handleCreateOrUpdatePage(
-  ctx: ProductToolContext,
-  args: Record<string, unknown>
-): ProductToolResult {
-  // Status is human-only; the page commands ignore review status for source 'mcp'.
-  const { db, auth } = ctx;
+export function pageMetadataArgumentError(args: Record<string, unknown>) {
   // Pure v2: page HTML goes only through save_page_draft, which runs the atomic gate.
   const htmlKey = PAGE_HTML_KEYS.find(key => args[key] !== undefined);
   if (htmlKey) {
@@ -258,6 +253,14 @@ export function handleCreateOrUpdatePage(
       error: `create_or_update_page 只管页面信息，不接收 ${htmlKey}；原型 HTML 请用 save_page_draft 提交单文件 index.html。`,
     }, true);
   }
+}
+
+export function handleCreateOrUpdatePage(
+  ctx: ProductToolContext,
+  args: Record<string, unknown>
+): ProductToolResult {
+  // Status is human-only; the page commands ignore review status for source 'mcp'.
+  const { db, auth } = ctx;
   const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
   let pageId = typeof args.pageId === 'string' ? args.pageId.trim() : '';
   let requirementId = typeof args.requirementId === 'string' ? args.requirementId.trim() : '';
@@ -361,12 +364,7 @@ export function handleSavePrdDraft(
 ): ProductToolResult {
   const { db, auth } = ctx;
   const requirementId = String(args.requirementId ?? '').trim();
-  const content =
-    typeof args.content === 'string'
-      ? args.content
-      : typeof args.markdown === 'string'
-        ? args.markdown
-        : '';
+  const content = typeof args.content === 'string' ? args.content : '';
   const note = typeof args.note === 'string' ? args.note : '';
   const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
   if (!requirementId || !content.trim()) {
@@ -474,12 +472,7 @@ function savePageDraft(
 ): ProductToolResult {
   const { db, auth } = ctx;
   const pageId = String(args.pageId ?? '').trim();
-  const content =
-    typeof args.content === 'string'
-      ? args.content
-      : typeof args.html === 'string'
-        ? args.html
-        : '';
+  const content = typeof args.content === 'string' ? args.content : '';
   const note = typeof args.note === 'string' ? args.note : '';
   const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
   if (!pageId) return toolResult({ error: 'pageId is required' }, true);
@@ -516,14 +509,13 @@ function savePageDraft(
 
   const pageRow = db
     .prepare(
-      `SELECT pg.code, pg.title, pg.entry_file, e.kind AS endpoint_kind, p.prototype_mode
+      `SELECT pg.code, pg.title, pg.entry_file, e.kind AS endpoint_kind
        FROM pages pg
        LEFT JOIN endpoints e ON e.id = pg.endpoint_id
-       JOIN projects p ON p.id = pg.project_id
        WHERE pg.id = ?`
     )
     .get(pageId) as
-    | { code?: string; title?: string; entry_file?: string; endpoint_kind?: string | null; prototype_mode?: PrototypeMode }
+    | { code?: string; title?: string; entry_file?: string; endpoint_kind?: string | null }
     | undefined;
 
   // Pure v2 (audit decision B): MCP writes only atomic pages as one index.html with <template data-view>.
@@ -538,16 +530,6 @@ function savePageDraft(
     );
   }
   const existingV2Head = readHead(db, pageId);
-  if (!existingV2Head && pageRow?.prototype_mode !== 'atomic') {
-    return toolResult(
-      {
-        ok: false,
-        code: 'LEGACY_PAGE_READ_ONLY',
-        error: '旧版多文件原型页面只读：请先在工作台把项目切换为 v2 原子原型，再提交单文件 index.html。',
-      },
-      true
-    );
-  }
   let rawAssets: Record<string, Uint8Array>;
   try {
     rawAssets = mergedAssets(db, existingV2Head, args.assets);

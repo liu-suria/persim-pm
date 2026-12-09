@@ -191,15 +191,15 @@ export function searchWorkbench(
     }
     if (hasQuery) {
       conds.push(
-        `(pg.code LIKE ? ESCAPE '!' OR pg.base_code LIKE ? ESCAPE '!' OR pg.legacy_code LIKE ? ESCAPE '!' OR pg.title LIKE ? ESCAPE '!' OR pg.entry_file LIKE ? ESCAPE '!')`,
+        `(pg.code LIKE ? ESCAPE '!' OR pg.base_code LIKE ? ESCAPE '!' OR pg.title LIKE ? ESCAPE '!' OR pg.entry_file LIKE ? ESCAPE '!')`,
       );
-      params.push(like, like, like, like, like);
+      params.push(like, like, like, like);
     }
     params.push(pageLimit);
     pages = db
       .prepare(
         `SELECT pg.id, pg.project_id AS projectId, pg.requirement_id AS requirementId, p.name AS projectName,
-                pg.code, pg.base_code AS baseCode, pg.version_num AS versionNum, pg.legacy_code AS legacyCode,
+                pg.code, pg.base_code AS baseCode, pg.version_num AS versionNum,
                 pg.title, pg.entry_file AS entryFile, pg.updated_at AS updatedAt
          FROM pages pg
          JOIN projects p ON p.id = pg.project_id

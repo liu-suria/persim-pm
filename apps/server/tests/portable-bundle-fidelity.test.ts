@@ -3,19 +3,11 @@ import { test, type TestContext } from 'node:test';
 import { createApp } from '../src/app.js';
 import { commitAtomicPage } from '../src/modules/prototype-v2/commit.js';
 import { readHead } from '../src/modules/prototype-v2/heads.js';
-import { readPackageFile } from '../src/modules/prototype-v2/package-store.js';
 import { prepareAtomicPage } from '../src/modules/prototype-v2/prepare.js';
 import { PORTABLE_BUNDLE_MAX_BYTES, PORTABLE_IMPORT_BODY_LIMIT } from '../src/modules/projects/portable-limits.js';
-import { sha256 } from '../src/utils/ids.js';
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
-
-const legacyHtml = (text: string, img = 'logo.png') => `<!doctype html>
-<html lang="zh-CN">
-<head><meta charset="utf-8"><title>${text}</title></head>
-<body><main><h1>${text}</h1><img src="${img}" alt=""></main></body>
-</html>`;
 
 async function fixture(t: TestContext) {
   const app = await createApp({ dbPath: ':memory:', seedDemo: false, requireAuth: false, logger: false });
@@ -35,73 +27,9 @@ async function fixture(t: TestContext) {
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-/** A legacy milestone: content plus a frozen package of page files (as the pre-v2 confirm flow stored it). */
-function addMilestone(f: Fixture, pageId: string, html: string, files: Record<string, Uint8Array>) {
-  const id = 'ms_' + pageId;
-  const prefix = 'pages/' + pageId + '/';
-  f.app.db
-    .prepare(
-      `INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, content, content_hash, summary_json, confirmed_at)
-       VALUES (?, ?, 'page_html', ?, 1, 'v1', ?, ?, ?, '2026-01-01T00:00:00Z')`
-    )
-    .run(id, f.project, pageId, html, sha256(html), JSON.stringify({ packageFiles: Object.keys(files).map((p) => prefix + p) }));
-  f.app.db.prepare('INSERT INTO milestone_page_packages (milestone_id, entry_file) VALUES (?, ?)').run(id, 'index.html');
-  for (const [path, bytes] of Object.entries(files)) {
-    const hash = sha256(bytes);
-    f.app.db.prepare('INSERT OR IGNORE INTO milestone_asset_blobs (hash, bytes) VALUES (?, ?)').run(hash, bytes);
-    f.app.db.prepare('INSERT INTO milestone_asset_files (milestone_id, path, hash) VALUES (?, ?, ?)').run(id, prefix + path, hash);
-  }
-}
-
 function importedPageId(f: Fixture, projectId: string, title: string): string {
   return (f.app.db.prepare('SELECT id FROM pages WHERE project_id = ? AND title = ?').get(projectId, title) as { id: string }).id;
 }
-
-// ---------- A. content that lives only in a legacy milestone ----------
-
-test('A: a headless page whose content lives only in its latest milestone is exported with its files and imported as a v2 head', async (t) => {
-  const f = await fixture(t);
-  const pageId = await f.newPage('里程碑页');
-  addMilestone(f, pageId, legacyHtml('里程碑正文'), { 'logo.png': png });
-  assert.equal(readHead(f.app.db, pageId), null);
-
-  const exported = await f.app.inject({ method: 'GET', url: `/api/projects/${f.project}/export/portable` });
-  assert.equal(exported.statusCode, 200, exported.body);
-  const bundle = exported.json();
-  const content = bundle.pageContents.find((c: { pageId: string }) => c.pageId === pageId);
-  assert.ok(content, 'milestone-only content is exported as page content');
-  assert.deepEqual(content.files.map((x: { path: string }) => x.path).sort(), ['assets/logo.png', 'index.html']);
-
-  const res = await f.app.inject({ method: 'POST', url: '/api/projects/import-portable', payload: { bundle } });
-  assert.equal(res.statusCode, 201, res.body);
-  const copy = res.json().projectId as string;
-  const head = readHead(f.app.db, importedPageId(f, copy, '里程碑页'));
-  assert.ok(head, 'the imported page has a v2 head');
-  const index = Buffer.from(readPackageFile(f.app.db, head.draft_package_id, 'index.html')!.bytes).toString('utf8');
-  assert.match(index, /里程碑正文/);
-  assert.match(index, /\.\/assets\/logo\.png/);
-  assert.deepEqual(Buffer.from(readPackageFile(f.app.db, head.draft_package_id, 'assets/logo.png')!.bytes), Buffer.from(png));
-});
-
-test('A: a milestone-only page that cannot be read completely fails the export with a 409 naming the page', async (t) => {
-  const f = await fixture(t);
-  const pageId = await f.newPage('多屏旧页');
-  const html = legacyHtml('多屏首屏');
-  addMilestone(f, pageId, html, { 'index.html': new TextEncoder().encode(html), 'detail.html': new TextEncoder().encode(legacyHtml('第二屏')), 'logo.png': png });
-  const exported = await f.app.inject({ method: 'GET', url: `/api/projects/${f.project}/export/portable` });
-  assert.equal(exported.statusCode, 409, exported.body);
-  assert.match(exported.json().error, /多屏旧页/);
-  assert.match(exported.json().error, /导出/);
-});
-
-test('A: a milestone-only page with a missing referenced file fails the export with a 409 naming the page', async (t) => {
-  const f = await fixture(t);
-  const pageId = await f.newPage('缺图旧页');
-  addMilestone(f, pageId, legacyHtml('缺图', 'gone.png'), { 'logo.png': png });
-  const exported = await f.app.inject({ method: 'GET', url: `/api/projects/${f.project}/export/portable` });
-  assert.equal(exported.statusCode, 409, exported.body);
-  assert.match(exported.json().error, /缺图旧页/);
-});
 
 // ---------- B. view attributes ----------
 

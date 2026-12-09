@@ -1,8 +1,9 @@
 import { tokenFamilyForKind } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
+import { parseJsonObject } from '../../utils/primitives.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { buildDesignSystemMcpGuide, compileDesignSystemCss, resolveEndpointTokens, upgradeLegacyTokens, resolveStyleKitTokenPatch, type EndpointDesignTokens, type EndpointStyleKit } from './design-system.js';
+import { buildDesignSystemMcpGuide, compileDesignSystemCss, resolveEndpointTokens, resolveStyleKitTokenPatch, type EndpointDesignTokens, type EndpointStyleKit } from './design-system.js';
 import { UiLibraryError, validateEndpointCustomCss } from './template-validation.js';
 import { runTransaction } from '../../db/connection.js';
 
@@ -113,22 +114,10 @@ export function loadSingleEndpointStyleKit(
     )
     .get(projectId, ep.id) as { value_json: string; updated_at: string } | undefined;
 
-  let parsed: Record<string, unknown> = {};
-  if (spec?.value_json) {
-    try {
-      const obj = JSON.parse(spec.value_json);
-      if (obj && typeof obj === 'object') parsed = obj as Record<string, unknown>;
-    } catch {
-      // ignore
-    }
-  }
-
+  const parsed = parseJsonObject(spec?.value_json);
   const rawTokens = parsed.tokens && typeof parsed.tokens === 'object' ? (parsed.tokens as Record<string, unknown>) : {};
-  const upgraded =
-    parsed.tokenVersion === 2
-      ? { values: rawTokens, manualKeys: Array.isArray(parsed.manualKeys) ? (parsed.manualKeys as string[]) : [] }
-      : upgradeLegacyTokens(rawTokens);
-  const resolved = resolveEndpointTokens(upgraded.values, ep.kind, ep.brand_color, upgraded.manualKeys);
+  const manualKeys = Array.isArray(parsed.manualKeys) ? parsed.manualKeys : [];
+  const resolved = resolveEndpointTokens(rawTokens, ep.kind, ep.brand_color, manualKeys);
   const tokens = resolved.tokens;
   const presetKey =
     typeof parsed.presetKey === 'string' && parsed.presetKey.trim()

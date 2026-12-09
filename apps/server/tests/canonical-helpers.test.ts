@@ -374,9 +374,6 @@ it('one bad stored row does not break the endpoint or template lists', async () 
     assert.deepEqual(byId.t_bad, {});
     assert.deepEqual(byId.t_arr, {});
     assert.deepEqual(byId.t_ok, { color: '#000' });
-    const { handleGetPrototypeTemplate } = await import('../src/modules/mcp/handlers/context-refs-handler.js');
-    const mcpRes = handleGetPrototypeTemplate({ db: app.db } as never, { templateId: 't_arr' });
-    assert.deepEqual(JSON.parse(mcpRes.content[0]!.text).template.designTokens, {});
   } finally { await app.close(); }
 });
 

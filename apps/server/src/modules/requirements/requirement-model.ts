@@ -1,6 +1,6 @@
+import { PAGE_HEAD_FLAGS_SQL } from '../../db/page-head-sql.js';
 import { normalizeChangeItemAnchor, type PageChangeItem } from '@persim/shared';
 import { parseJsonArray } from '../../utils/primitives.js';
-import { PAGE_HEAD_FLAGS_SQL } from '../prototype-v2/page-source.js';
 import type {
   PageChangeRole,
   PageItem,
@@ -56,7 +56,6 @@ export interface PageRow {
   source_page_id?: string | null;
   base_code?: string;
   version_num?: number;
-  legacy_code?: string;
   change_role?: PageChangeRole;
   change_note?: string;
   change_items_json?: string;
@@ -136,7 +135,6 @@ export function mapPageRow(
   sourcePageId: string | null;
   baseCode: string;
   versionNum: number;
-  legacyCode: string;
   changeRole: PageChangeRole;
   changeNote: string;
   changeItems?: PageChangeItem[];
@@ -158,7 +156,6 @@ export function mapPageRow(
     code: row.code,
     baseCode: String(row.base_code ?? ''),
     versionNum: Number(row.version_num ?? 1),
-    legacyCode: String(row.legacy_code ?? ''),
     changeRole: (typeof row.change_role === 'string' && row.change_role.trim()
       ? row.change_role.trim()
       : 'new') as PageChangeRole,
@@ -199,7 +196,7 @@ export const PAGE_SELECT = `
   SELECT
     pg.id, pg.project_id, pg.requirement_id, pg.endpoint_id, pg.code, pg.title,
     pg.entry_file, pg.sort_order, pg.is_reusable, pg.menu_path, pg.canonical_key, pg.source_page_id,
-    pg.base_code, pg.version_num, pg.legacy_code, pg.change_role, pg.change_note, pg.change_items_json, pg.spec_md,
+    pg.base_code, pg.version_num, pg.change_role, pg.change_note, pg.change_items_json, pg.spec_md,
     pg.confirmed_version, pg.confirmed_at, pg.updated_at, pg.ui_library_version,
     ${PAGE_HEAD_FLAGS_SQL}
   FROM (SELECT * FROM pages WHERE deleted_at IS NULL) pg

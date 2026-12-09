@@ -10,8 +10,7 @@ import { privateFile } from '../../db/private-storage.js';
 import { buildFullRecoveryArchive, extractAndVerifyRecoveryArchive, isGzipBuffer } from '../../db/recovery-archive.js';
 import { formatBackupTimestamp, resolveBackupSchedule, runSqliteMaintenance } from '../../db/maintenance.js';
 import { initSchema, RESTORE_CORE_TABLES } from '../../db/schema.js';
-import { runSchemaMigrations } from '../../db/migrations.js';
-import { ensurePersimV1Baseline, PERSIM_SCHEMA_VERSION } from '../../db/v1-extensions.js';
+import { verifyDatabaseIdentity } from '../../db/database-identity.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { captureRecoveryFiles, verifyRecoveryFiles, verifyReferencedResources } from '../../db/recovery-files.js';
@@ -131,25 +130,17 @@ export function registerRecoveryRoutes(app: FastifyInstance, dbPath?: string) {
               error: '检测到脱敏导出快照（不含密码与密钥），为防止锁死管理员账号已拒绝直接还原，请使用完整备份快照'
             });
           }
+          try {
+            verifyDatabaseIdentity(stagedDb);
+          } catch (error) {
+            return reply.code(400).send({ error: errorText(error, '备份数据库版本不受支持') });
+          }
           for (const reqTbl of RESTORE_CORE_TABLES) {
             if (!initialTables.includes(reqTbl)) {
               return reply.code(400).send({ error: `备份文件缺少核心数据表 ${reqTbl}，已拒绝恢复` });
             }
           }
-          if (initialTables.includes('persim_meta')) {
-            const verRow = stagedDb.prepare("SELECT value FROM persim_meta WHERE key = 'schema_version'").get() as
-              { value?: string } | undefined;
-            const srcVer = Number(verRow?.value ?? 0);
-            if (Number.isFinite(srcVer) && srcVer > PERSIM_SCHEMA_VERSION) {
-              return reply.code(400).send({
-                error: `备份版本（schema v${srcVer}）高于当前系统（v${PERSIM_SCHEMA_VERSION}），请先升级系统后再恢复`
-              });
-            }
-          }
-          // Migrate staged copy through full schema history so legacy columns (e.g. project_scope_mode) are backfilled safely
           initSchema(stagedDb);
-          runSchemaMigrations(stagedDb);
-          ensurePersimV1Baseline(stagedDb);
 
           try {
             if (initialTables.includes('suria_recovery_meta')) {

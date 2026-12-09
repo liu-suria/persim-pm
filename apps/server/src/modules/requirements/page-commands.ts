@@ -39,7 +39,6 @@ interface PageInput {
   changeRole?: string;
   changeNote?: string;
   specMd?: string;
-  legacyCode?: string;
   initialHtml?: string;
   sortOrder?: number;
   baseCode?: string;
@@ -119,7 +118,6 @@ export function createPage(db: DatabaseSync, req: PageParent, body: PageInput, o
     fields.change_note = trimmed(body.changeNote);
     fields.spec_md = trimmed(body.specMd);
   }
-  if (options.source === 'rest-flat') fields.legacy_code = trimmed(body.legacyCode);
 
   const id = createId('pg');
   const ts = mcp ? options.timestamp : nowIso();
@@ -191,7 +189,6 @@ export function updatePage(db: DatabaseSync, existing: PagePatchTarget, body: Pa
   if (trimmed(body.changeRole)) fields.change_role = checkRole(db, existing.project_id, trimmed(body.changeRole));
   if (typeof body.changeNote === 'string') fields.change_note = body.changeNote.trim();
   if (typeof body.specMd === 'string') fields.spec_md = body.specMd.trim();
-  if (!mcp && typeof body.legacyCode === 'string') fields.legacy_code = body.legacyCode.trim();
   if (!mcp && typeof body.baseCode === 'string') fields.base_code = body.baseCode.trim().toUpperCase();
 
   if (Object.keys(fields).length) {

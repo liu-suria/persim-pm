@@ -1,3 +1,4 @@
+import { normalizeHostname } from '../../utils/request-origin.js';
 import { isEndpointKind, unknownEndpointKindError, type EndpointKind } from '@persim/shared';
 import { canonicalTimeZone, DEFAULT_PROJECT_TIME_ZONE } from '../../utils/time-zone.js';
 import { lstatSync } from 'node:fs';
@@ -15,7 +16,7 @@ import type { EndpointDeviceFrame, ProjectSummary } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
-import { isWorkbenchHost, normalizeHostname } from '../isolation/host-guard.js';
+import { isWorkbenchHost } from '../isolation/host-guard.js';
 import { resolveAnyProject, parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError, commandTransaction } from '../../utils/command.js';
 import { ensureDesktopAdminKitForEndpoint } from '../prototype-v2/desktop-admin-kit.js';
@@ -151,7 +152,6 @@ function purgeProject(
       'requirements',
       'project_standard_overrides',
       'project_release_logs',
-      'project_api_docs',
       'endpoints'
     ];
     for (const table of projectTables) {
@@ -287,9 +287,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
 
         app.db
           .prepare(
-            // New projects are pure v2 (atomic prototypes); 'legacy' remains only for older projects (imports are atomic too).
-            `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, requirement_code_prefix, time_zone, status, prototype_mode, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'atomic', ?, ?)`
+            `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, normalized_hostname, requirement_code_prefix, time_zone, status, prototype_mode, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'atomic', ?, ?)`
           )
           .run(
             id,
@@ -300,6 +299,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
             body.brandColor && /^#[0-9a-fA-F]{6}$/.test(body.brandColor) ? body.brandColor : '#4F46E5',
             body.logoUrl ?? null,
             body.publicDomain ?? null,
+            normalizeHostname(body.publicDomain),
             reqCodePrefix,
             timeZone,
             ts,
@@ -409,7 +409,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
 
     const body = request.body ?? {};
     const updates: string[] = [];
-    const params: Array<string | null> = [];
+    const params: Array<string | number | null> = [];
 
     if (typeof body.name === 'string' && body.name.trim()) {
       updates.push('name = ?');
@@ -439,8 +439,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
       const owner = normalizedPublicDomain ? reviewDomainOwner(app.db, normalizedPublicDomain, existing.id) : null;
       if (owner) return reply.code(409).send({ error: `域名已被项目「${owner.name}」使用，请换一个域名` });
-      updates.push('public_domain = ?');
-      params.push(normalizedPublicDomain ? normalizedPublicDomain : null);
+      updates.push('public_domain = ?', 'normalized_hostname = ?');
+      params.push(normalizedPublicDomain || null, normalizeHostname(normalizedPublicDomain));
     }
     if (body.timeZone !== undefined) {
       const timeZone = canonicalTimeZone(body.timeZone);

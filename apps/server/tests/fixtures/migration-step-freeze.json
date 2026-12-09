@@ -81,9 +81,13 @@
   "202612_v1_3_4_audit_indexes": "6bde919585df38f7",
   "202612_v1_3_5_snapshot_activation_exclusions": "af616a5906d7d2a8",
   "202612_v1_3_6_snapshot_list_diff_frozen": "c894c630ca45a2c7",
+  "2026_12_legacy_b_operational_columns": "13052dd19ea41db4",
+  "2026_12_legacy_b_endpoint_tokens_v2": "3e898f91f8c336cf",
+  "2026_12_legacy_b_api_contracts": "550bbe8efa135d05",
+  "2026_12_legacy_b_atomic_projects": "bcb5fbee27440300",
   "2026_12_legacy_a_ai_usage": "943717437f6ab589",
   "2026_12_legacy_a_notification_recipients": "16b4fa7de198e7d2",
-  "2026_12_legacy_a_release_log_scope": "44ba8120169dc3ca",
+  "2026_12_legacy_a_release_log_scope": "09896be1528a4cbb",
   "2026_12_legacy_a_release_notifications": "1bfaf07f0426e9a7",
   "2026_12_legacy_a_version_rollouts": "2cb282b8edc81cce"
 }

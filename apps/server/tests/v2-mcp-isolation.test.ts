@@ -474,7 +474,6 @@ describe('Suria PM v2.0.3 Dual-Domain Isolation, Prompt Library, Product MCP & D
       'upsert_page_flow_rules',
       'extract_page_copy_bundle',
       'get_project_specs',
-      'get_prototype_template',
       'get_ui_library',
       'report_missing_ui_component',
     ]);

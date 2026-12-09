@@ -24,14 +24,15 @@ it('MCP product tools cannot change requirement or page status; REST (human) sti
   const project = '/api/projects/' + projectId;
   await rest('POST', project + '/endpoints', { name: 'Mobile', code: 'user', kind: 'miniprogram', codePrefix: 'C' });
   const { token } = await rest('POST', project + '/dev-tokens', { label: 'Agent', track: 'product' });
-  const mcp = async (name: string, args: Record<string, unknown>) => {
+  const mcp = async (name: string, args: Record<string, unknown>, rejectedKey?: string) => {
     const res = await app.inject({
       method: 'POST', url: '/mcp', headers: { authorization: 'Bearer ' + token },
       payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
     });
     assert.equal(res.statusCode, 200, res.body);
     const result = res.json().result;
-    assert.equal(result.isError, undefined, result.content[0].text);
+    assert.equal(result.isError, rejectedKey ? true : undefined, result.content[0].text);
+    if (rejectedKey) assert.ok(JSON.parse(result.content[0].text).error.includes('未知参数：' + rejectedKey));
     return JSON.parse(result.content[0].text);
   };
   const req = (id: string) => app.db.prepare('SELECT status, review_status FROM requirements WHERE id = ?').get(id) as
@@ -40,18 +41,21 @@ it('MCP product tools cannot change requirement or page status; REST (human) sti
 
   for (const spelling of SPELLINGS) {
     const label = JSON.stringify(spelling);
-    const created = await mcp('create_or_update_requirement', { projectId, title: 'R ' + label, ...spelling });
+    const key = Object.keys(spelling)[0]!;
+    await mcp('create_or_update_requirement', { projectId, title: 'R ' + label, ...spelling }, key);
+    const created = await mcp('create_or_update_requirement', { projectId, title: 'R ' + label });
     const reqId = created.requirement.id as string;
     const initial = req(reqId);
     assert.notEqual(initial.status, 'done', label);
     assert.notEqual(initial.review_status, 'done', label);
-    await mcp('create_or_update_requirement', { requirementId: reqId, title: 'R2 ' + label, ...spelling });
+    await mcp('create_or_update_requirement', { requirementId: reqId, title: 'R2 ' + label, ...spelling }, key);
     assert.deepEqual(req(reqId), initial, label);
 
-    const pageId = (await mcp('create_or_update_page', { requirementId: reqId, title: 'P ' + label, ...spelling })).page.id as string;
+    await mcp('create_or_update_page', { requirementId: reqId, title: 'P ' + label, ...spelling }, key);
+    const pageId = (await mcp('create_or_update_page', { requirementId: reqId, title: 'P ' + label })).page.id as string;
     const pageInitial = page(pageId);
     assert.notEqual(pageInitial.review_status, 'done', label);
-    await mcp('create_or_update_page', { pageId, title: 'P2 ' + label, ...spelling });
+    await mcp('create_or_update_page', { pageId, title: 'P2 ' + label, ...spelling }, key);
     assert.deepEqual(page(pageId), pageInitial, label);
     assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'review.status_changed' AND entity_id IN (?, ?)")
       .get(reqId, pageId)?.n, 0, label);

@@ -1,4 +1,4 @@
-import { headIndexHtmlSql } from '../prototype-v2/page-source.js';
+import { headIndexHtmlSql } from '../../db/page-head-sql.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { extractUiScene } from '@persim/shared';
 import { getPublishedSnapshot } from './service.js';

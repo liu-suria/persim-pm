@@ -48,7 +48,7 @@ test('offline report briefs carry selected evidence and respect document and ord
   const denied = executeProductTool(app.db, 'get_work_order_brief', { workOrderId: wo.id }, { ...session, allowedRequirementIds: new Set([base]) }, '');
   assert.equal(denied.isError, true);
   for (const value of [wo.id, '  ' + wo.id + '  ']) {
-    const attempt = executeProductTool(app.db, 'save_prd_draft', { workOrderId: value, projectId: project, requirementId: base,
+    const attempt = executeProductTool(app.db, 'save_prd_draft', { workOrderId: value, requirementId: base,
       content: '试写参考文档' }, { actor: 'owner', source: 'session', workbenchRole: 'pm' }, '');
     assert.equal(attempt.isError, true);
     assert.match(attempt.content[0].text, /独立报告/);

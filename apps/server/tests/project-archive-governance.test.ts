@@ -54,7 +54,7 @@ test('归档禁止项目与扁平业务写入，保留读取、会话认证和�
   const result = executeProductTool(
     app.db,
     'save_prd_draft',
-    { projectId: p.id, requirementId: req.id, content: '禁止写入' },
+    { requirementId: req.id, content: '禁止写入' },
     { source: 'session', actor: 'pm', agentLabel: 'pm', workbenchRole: 'admin', projectScope: null },
     '/tmp',
   );

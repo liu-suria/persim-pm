@@ -4,19 +4,14 @@ import { useConfigAccess, useProjectReadonly, WorkbenchAccess } from '../compone
 import { ReadError } from '../components/ui/ReadError';
 import { confirmMessage } from '../components/ui/feedback';
 import { PageContainer, PageHeader, PageTabs } from '../components/ui/PageLayout';
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import {
   Archive,
   Bug,
-  Check,
   CheckCircle2,
   Code2,
-  Copy,
-  Download,
-  ExternalLink,
   FileCode2,
   GitBranch,
-  Globe,
   Layers,
   Loader2,
   Pencil,
@@ -25,17 +20,14 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import { legacyApiDocsToImport, type EndpointItem, type ProjectSummary } from '@persim/shared';
-import { api, type ApiContractItem, type ProjectSpecItem } from '../lib/api';
-import { ApiDocModal } from './dev-collab/ApiDocModal';
+import { type EndpointItem, type ProjectSummary } from '@persim/shared';
+import { api, type ApiContractItem } from '../lib/api';
 import { PublishContractModal } from './dev-collab/PublishContractModal';
 import { DevIssuesPanel } from './dev-collab/DevIssuesPanel';
 import { CreateDevIssueModal } from './dev-collab/CreateDevIssueModal';
 import { TechStackNotesDialog } from './dev-collab/TechStackNotesDialog';
 import { useDevIssues } from './dev-collab/useDevIssues';
 import { Button } from '../components/ui/Button';
-import { copyText } from '../lib/clipboard';
-import { useFlash } from '../hooks/useFlash';
 import { errorText } from '@persim/shared';
 
 interface DevCollabPageProps {
@@ -128,18 +120,6 @@ export function DevCollabPage({
   const [editingContract, setEditingContract] = useState<ApiContractItem | null>(null);
   const [busyContractId, setBusyContractId] = useState<string | null>(null);
   const [expandedContractId, setExpandedContractId] = useState<string | null>(null);
-  const [importingLegacyDocs, setImportingLegacyDocs] = useState(false);
-
-  // External API Docs (Swagger / Knife4j / Apifox / YApi URLs stored in project_specs kind='api_doc')
-  const [apiDocs, setApiDocs] = useState<ProjectSpecItem[]>([]);
-  const [errorApiDocs, setErrorApiDocs] = useState('');
-  const [loadingApiDocs, setLoadingApiDocs] = useState(true);
-  const [apiDocModalOpen, setApiDocModalOpen] = useState(false);
-  const [editingApiDoc, setEditingApiDoc] = useState<ProjectSpecItem | null>(null);
-  const [busyApiDocId, setBusyApiDocId] = useState<string | null>(null);
-  const [copiedDocId, flashCopiedDocId] = useFlash<string>('');
-
-  // Optional dev-side tech stack notes per endpoint
   const [endpoints, setEndpoints] = useState<EndpointItem[]>([]);
   const [techStackOpen, setTechStackOpen] = useState(false);
 
@@ -158,19 +138,6 @@ export function DevCollabPage({
     }
   }, [project.id]);
 
-  const loadApiDocs = useCallback(async () => {
-    setLoadingApiDocs(true);
-    try {
-      const list = await api.listProjectSpecs(project.id, 'api_doc');
-      setApiDocs(list);
-      setErrorApiDocs('');
-    } catch (err) {
-      setErrorApiDocs(errorText(err, '读取失败'));
-    } finally {
-      setLoadingApiDocs(false);
-    }
-  }, [project.id]);
-
   const loadEndpoints = useCallback(async () => {
     try {
       const list = await api.listEndpoints(project.id);
@@ -182,9 +149,8 @@ export function DevCollabPage({
 
   useEffect(() => {
     void loadContracts();
-    void loadApiDocs();
     void loadEndpoints();
-  }, [loadContracts, loadApiDocs, loadEndpoints]);
+  }, [loadContracts, loadEndpoints]);
 
 
   useEffect(() => {
@@ -213,58 +179,6 @@ export function DevCollabPage({
       document.getElementById('contract-' + target.id)?.scrollIntoView({ block: 'center' });
   }, [activeTab, target, loadingContracts]);
   // The same rule the import applies decides whether to offer it.
-  const hasUnimportedLegacyDocs = useMemo(
-    () => legacyApiDocsToImport(
-      apiDocs.map(doc => ({ key: String(doc.key ?? ''), label: String(doc.label ?? ''), value: (doc.value ?? {}) as Record<string, unknown> })),
-      contracts.map(c => ({ title: c.title || c.name || '', specText: c.specText || c.specContent || '' }))
-    ).length > 0,
-    [apiDocs, contracts]
-  );
-
-  const handleImportLegacyDocs = async () => {
-    if (importingLegacyDocs) return;
-    setImportingLegacyDocs(true);
-    try {
-      const res = await api.importLegacyApiDocs(project.id);
-      if (res.importedCount > 0) {
-        onNotify?.(`已从旧版接口文档导入 ${res.importedCount} 份契约`, 'success');
-        await loadContracts();
-      } else {
-        onNotify?.('所有旧版接口文档均已导入，无需重复操作', 'info');
-      }
-    } catch (err) {
-      onNotify?.(errorText(err, '导入旧版接口文档失败'), 'error');
-    } finally {
-      setImportingLegacyDocs(false);
-    }
-  };
-
-  const handleDeleteApiDoc = async (doc: ProjectSpecItem) => {
-    const typeLabel = String(doc.value?.type ?? doc.label ?? '接口文档');
-    if (!(await confirmMessage(`确定删除外部接口文档链接「${typeLabel}」吗？`))) return;
-    setBusyApiDocId(doc.id);
-    try {
-      await api.deleteProjectSpec(project.id, doc.id);
-      setApiDocs(prev => prev.filter(item => item.id !== doc.id));
-      onNotify(`已删除接口文档链接「${typeLabel}」`, 'info');
-    } catch (err) {
-      onNotify(errorText(err, '删除接口文档链接失败'), 'error');
-    } finally {
-      setBusyApiDocId(null);
-    }
-  };
-
-  const handleCopyDocUrl = async (id: string, url: string) => {
-    try {
-      if (!(await copyText(url))) throw new Error('复制失败');
-      flashCopiedDocId(id);
-      onNotify('已复制接口文档地址', 'success');
-    } catch {
-      onNotify(url, 'info');
-    }
-  };
-
-
   const handleToggleContractStatus = async (contract: ApiContractItem) => {
     const nextStatus = contract.status === 'deprecated' ? 'published' : 'deprecated';
     if (nextStatus === 'deprecated' && !(await confirmMessage(`废弃契约「${contract.title || contract.name}」？研发成员将看到废弃标记，应停止按此版本联调。`, { confirmLabel: '废弃契约', danger: true }))) return;
@@ -332,7 +246,7 @@ export function DevCollabPage({
       >
         <PageTabs
           tabs={[
-            { id: 'contracts', label: '接口文档与 OpenAPI 契约', icon: FileCode2, count: apiDocs.length + contracts.length },
+            { id: 'contracts', label: 'OpenAPI 契约', icon: FileCode2, count: contracts.length },
             { id: 'issues', label: '联调问题', icon: Bug, count: openIssueCount > 0 ? `${openIssueCount} 待处理` : 0 },
           ]}
           active={activeTab}
@@ -351,173 +265,14 @@ export function DevCollabPage({
         onNotify={onNotify}
       />
 
-      {/* TAB 1: External API Docs & OpenAPI Contracts */}
+      {/* OpenAPI contracts */}
       {activeTab === 'contracts' && (
         <div className="space-y-6">
-          {/* Sub-section A: External API Documentation Links (Swagger / Knife4j / Apifox / YApi) */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-brand" />
-                  <h2 className="text-sm font-bold text-stone-900">
-                    外部接口文档链接（Swagger / Knife4j / Apifox / YApi）
-                  </h2>
-                  <span className="rounded-full bg-canvas px-2 py-0.5 text-[11px] font-semibold text-stone-600">
-                    {apiDocs.length}
-                  </span>
-                </div>
-                <p className="text-xs text-stone-500 mt-1">
-                  登记各产品端局域网或公网接口文档地址（如运营后台、小程序的接口文档地址），评审站「研发工具 → 接口文档与契约」与需求「复制开发提示词」将自动同步携带。
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Button icon={RefreshCw} onClick={() => void loadApiDocs()}>
-                  <span>刷新</span>
-                </Button>
-                {manage && <Button
-                  variant="primary"
-                  icon={Plus}
-                  onClick={() => {
-                    setEditingApiDoc(null);
-                    setApiDocModalOpen(true);
-                  }}
-                >
-                  <span>添加接口文档链接</span>
-                </Button>}
-              </div>
-            </div>
-
-            {errorApiDocs && <ReadError message={errorApiDocs} retry={loadApiDocs} />}
-          {loadingApiDocs ? (
-              <div className="py-6 text-center text-xs text-stone-400 flex items-center justify-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin text-brand" />
-                <span>加载外部接口文档链接...</span>
-              </div>
-            ) : errorApiDocs && !apiDocs.length ? null : apiDocs.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-stone-200 bg-canvas/60 p-6 text-center space-y-2">
-                <p className="text-xs font-semibold text-stone-700">
-                  尚未配置外部接口文档链接
-                </p>
-                <p className="text-[11px] text-stone-500">
-                  点击右上角「添加接口文档链接」，可将团队部署在局域网或测试环境的 Swagger / Knife4j 文档（如 https://api-docs.example.com/doc.html）接入评审站与研发提示词链路。
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {apiDocs.map(doc => {
-                  const typeLabel = String(doc.value?.type ?? doc.label ?? '接口文档');
-                  const url = String(doc.value?.url ?? '');
-                  const note = typeof doc.value?.note === 'string' ? doc.value.note : '';
-                  const isBusy = busyApiDocId === doc.id;
-                  const isLan = /^https?:\/\/(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost|127\.)/i.test(
-                    url
-                  );
-
-                  return (
-                    <div
-                      key={doc.id}
-                      className="rounded-xl border border-stone-200 bg-canvas/50 p-4 flex flex-col justify-between gap-3"
-                    >
-                      <div className="space-y-1.5 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-sm font-bold text-stone-900 truncate">
-                              {typeLabel}
-                            </span>
-                            {isLan && (
-                              <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200/70">
-                                局域网 / 内网
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <a
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-brand hover:underline break-all"
-                        >
-                          <span>{url}</span>
-                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                        </a>
-
-                        {note && (
-                          <p className="text-[11px] text-stone-500 leading-relaxed">{note}</p>
-                        )}
-                      </div>
-
-                      <div className="pt-2 border-t border-stone-200/60 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <Button size="xs" onClick={() => void handleCopyDocUrl(doc.id, url)}>
-                            {copiedDocId === doc.id ? (
-                              <Check className="w-3 h-3 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3 h-3" />
-                            )}
-                            <span>复制地址</span>
-                          </Button>
-                          <a
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg border border-brand-border bg-brand-soft hover:bg-brand-soft-hover px-2.5 py-1 text-[11px] font-semibold text-brand-ink"
-                          >
-                            <span>打开文档</span>
-                            <span aria-hidden="true">↗</span>
-                          </a>
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          {manage && <Button
-                            size="xs"
-                            icon={Pencil}
-                            disabled={isBusy}
-                            onClick={() => {
-                              setEditingApiDoc(doc);
-                              setApiDocModalOpen(true);
-                            }}
-                          >
-                            <span>编辑</span>
-                          </Button>}
-                          {manage && <Button
-                            variant="danger"
-                            size="xs"
-                            icon={Trash2}
-                            loading={isBusy}
-                            disabled={isBusy}
-                            onClick={() => void handleDeleteApiDoc(doc)}
-                          >
-                            <span>删除</span>
-                          </Button>}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Sub-section B: Hosted OpenAPI Contracts */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-stone-500">
               统一沉淀 OpenAPI 3.x JSON/YAML 托管契约，支持版本管理、在线预览路径清单及研发 Agent 自动拉取。
             </div>
             <div className="flex items-center gap-2">
-              {collaborate && (contracts.length === 0 || hasUnimportedLegacyDocs) && apiDocs.length > 0 && (
-                <Button
-                  variant="secondary"
-                  icon={Download}
-                  loading={importingLegacyDocs}
-                  disabled={importingLegacyDocs}
-                  onClick={() => void handleImportLegacyDocs()}
-                >
-                  <span>从旧版接口文档导入</span>
-                </Button>
-              )}
               <Button icon={RefreshCw} onClick={() => void loadContracts()}>
                 <span>刷新</span>
               </Button>
@@ -551,17 +306,6 @@ export function DevCollabPage({
               </p>
               {collaborate && (
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  {apiDocs.length > 0 && (
-                    <Button
-                      variant="secondary"
-                      icon={Download}
-                      loading={importingLegacyDocs}
-                      disabled={importingLegacyDocs}
-                      onClick={() => void handleImportLegacyDocs()}
-                    >
-                      <span>从旧版接口文档导入</span>
-                    </Button>
-                  )}
                   <Button icon={Plus} onClick={() => setPublishModalOpen(true)}>
                     <span>发布首个契约</span>
                   </Button>
@@ -828,25 +572,6 @@ export function DevCollabPage({
         }}
       />
 
-      {/* Add / Edit External API Doc Modal */}
-      <ApiDocModal
-        open={apiDocModalOpen}
-        projectId={project.id}
-        initialDoc={editingApiDoc}
-        onClose={() => {
-          setApiDocModalOpen(false);
-          setEditingApiDoc(null);
-        }}
-        onSaved={(saved, isEdit) => {
-          if (isEdit) {
-            setApiDocs(prev => prev.map(item => (item.id === saved.id ? saved : item)));
-            onNotify(`已更新接口文档链接「${String(saved.value?.type ?? saved.label)}」`, 'success');
-          } else {
-            setApiDocs(prev => [...prev, saved]);
-            onNotify(`已添加接口文档链接「${String(saved.value?.type ?? saved.label)}」`, 'success');
-          }
-        }}
-      />
     </PageContainer>
   );
 }

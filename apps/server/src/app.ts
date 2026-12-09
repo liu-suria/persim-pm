@@ -16,7 +16,7 @@ import {
   listTables,
   openDatabase
 } from './db/connection.js';
-import { verifyPersimDatabaseBeforeWrite } from './db/v1-extensions.js';
+import { verifyPersimDatabaseBeforeWrite } from './db/database-identity.js';
 import { initSchema } from './db/schema.js';
 import { seedDemoIfEmpty } from './db/seed.js';
 import type { DomainProvisioningDeps } from './modules/domain-provisioning/routes.js';

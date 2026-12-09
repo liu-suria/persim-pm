@@ -96,16 +96,6 @@ export function finalizedScreens(db: DatabaseSync, projectId: string, pageId: st
 }
 
 /** SQL expression for a page head's index.html as text (NULL for a page without a head); `pageIdSql` names the page id. */
-export function headIndexHtmlSql(pageIdSql: string): string {
-  return `(SELECT CAST(hb.bytes AS TEXT) FROM page_heads hh
-    JOIN page_package_files hf ON hf.package_id = hh.draft_package_id AND hf.path = 'index.html'
-    JOIN content_blobs hb ON hb.hash = hf.blob_hash WHERE hh.page_id = ${pageIdSql})`;
-}
-
-/** SQL columns telling whether a page (aliased `pg`) has a head and a previous head package to restore. */
-export const PAGE_HEAD_FLAGS_SQL = `EXISTS(SELECT 1 FROM page_heads h WHERE h.page_id = pg.id) AS has_current_draft,
-    EXISTS(SELECT 1 FROM page_heads h WHERE h.page_id = pg.id AND h.previous_package_id IS NOT NULL) AS has_previous_draft`;
-
 /**
  * The package-local files a package's index.html references (the gate's P2_ASSET_CLOSURE walk,
  * localAssetReferences, query and fragment cut off) that the package does not hold. The save-stage gate

@@ -46,7 +46,6 @@ describe('Suria PM v2.4.0 Unique Versioned Page Codes, Milestone Auto-Bump & Con
         payload: {
           title: '首页',
           endpointId: epId,
-          legacyCode: 'U-C00',
           initialHtml: '<html><body>Home v1</body></html>'
         }
       });
@@ -55,7 +54,6 @@ describe('Suria PM v2.4.0 Unique Versioned Page Codes, Milestone Auto-Bump & Con
       assert.equal(p1.code, 'C-001-v1');
       assert.equal(p1.baseCode, 'C-001');
       assert.equal(p1.versionNum, 1);
-      assert.equal(p1.legacyCode, 'U-C00');
 
       // 4. First milestone confirm -> keeps C-001-v1
       const c1 = await app.inject({
@@ -127,14 +125,6 @@ describe('Suria PM v2.4.0 Unique Versioned Page Codes, Milestone Auto-Bump & Con
       assert.equal(rev.statusCode, 200);
       assert.equal(rev.json().requirementPageRefs.length, 1);
       assert.ok(Array.isArray(rev.json().pageLinks));
-
-      // 9. Verify global search finds page by legacyCode 'U-C00' AND by 'C-001-v3'
-      const searchLegacy = await app.inject({
-        method: 'GET',
-        url: `/api/search?q=U-C00&projectId=${projectId}`
-      });
-      assert.equal(searchLegacy.statusCode, 200);
-      assert.ok(searchLegacy.json().pages.length >= 1);
 
       const searchNew = await app.inject({
         method: 'GET',

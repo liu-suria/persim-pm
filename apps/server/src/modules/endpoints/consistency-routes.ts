@@ -1,4 +1,4 @@
-import { headIndexHtmlSql } from '../prototype-v2/page-source.js';
+import { headIndexHtmlSql } from '../../db/page-head-sql.js';
 import { getEndpointConsistencySummary, parseShellContract, VALID_VARIANTS, type ShellVariant, type ShellContract } from './consistency.js';
 import type { FastifyInstance } from 'fastify';
 import { createId, nowIso } from '../../utils/ids.js';

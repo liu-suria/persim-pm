@@ -13,7 +13,9 @@ import { ATOMIC_PROTOTYPE_TABLES_DDL, ATOMIC_PROTOTYPE_TRIGGERS_DDL } from './sc
 import { backfillSnapshotSummaries } from './snapshot-summaries.js';
 import { ensureRevisionTriggers } from './revisions.js';
 import { ensurePageSpecRevisionsAndFts } from './page-storage-index.js';
-import { ensurePersimV1Baseline } from './v1-extensions.js';
+import { OPERATIONS_DDL } from './schema/operations.js';
+import { PERSIM_SCHEMA_VERSION, verifyDatabaseIdentity } from './database-identity.js';
+import { nowIso } from '../utils/ids.js';
 
 
 /** A restore candidate must contain these tables before any upgrade can create new ones. */
@@ -26,7 +28,6 @@ export const CORE_TABLES = [
   'endpoints',
   'project_standard_overrides',
   'project_release_logs',
-  'project_api_docs',
   'requirements',
   'pages',
   'working_drafts',
@@ -57,6 +58,7 @@ export const CORE_TABLES = [
 ] as const;
 
 export function initSchema(db: DatabaseSync): void {
+  verifyDatabaseIdentity(db, true);
   db.exec(ACCOUNTS_DDL);
   db.exec(REQUIREMENTS_DDL);
   db.exec(WORK_ORDERS_DDL);
@@ -64,10 +66,14 @@ export function initSchema(db: DatabaseSync): void {
   db.exec(KNOWLEDGE_DDL);
   db.exec(ATOMIC_PROTOTYPE_TABLES_DDL);
 
+  db.exec(OPERATIONS_DDL);
   runSchemaMigrations(db);
   ensureProposalReviewTables(db);
   ensureMaterialsTables(db);
   db.exec(`
+    CREATE TRIGGER IF NOT EXISTS trg_projects_sync_norm_host_upd AFTER UPDATE OF public_domain ON projects
+      WHEN NEW.public_domain IS NULL OR TRIM(NEW.public_domain) = ''
+      BEGIN UPDATE projects SET normalized_hostname = NULL WHERE id = NEW.id; END;
     CREATE INDEX IF NOT EXISTS idx_projects_deleted_updated ON projects(deleted_at, updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_pages_canonical ON pages(project_id, canonical_key);
     CREATE INDEX IF NOT EXISTS idx_pages_base_code ON pages(endpoint_id, base_code);
@@ -75,7 +81,10 @@ export function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_req_flows_pf ON requirement_flows(project_flow_id);
   `);
   // After migrations: table rebuilds drop triggers, so (re)create them last.
-  ensurePersimV1Baseline(db);
+  const meta = db.prepare('INSERT INTO persim_meta (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at WHERE value!=excluded.value');
+  const now = nowIso();
+  meta.run('product', 'persim-pm', now);
+  meta.run('schema_version', String(PERSIM_SCHEMA_VERSION), now);
   ensureRevisionTriggers(db);
   ensurePageSpecRevisionsAndFts(db);
   ensureDomainTriggers(db);

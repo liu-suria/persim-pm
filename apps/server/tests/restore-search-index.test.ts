@@ -60,7 +60,7 @@ test('business table enumeration excludes the derived search index and its shado
 
 test('a database file holding only a virtual table is refused, not initialised', async () => {
   const { DatabaseSync } = await import('node:sqlite');
-  const { verifyPersimDatabaseBeforeWrite } = await import('../src/db/v1-extensions.js');
+  const { verifyPersimDatabaseBeforeWrite } = await import('../src/db/database-identity.js');
   const dir = mkdtempSync(join(tmpdir(), 'foreign-fts-'));
   const file = join(dir, 'notes.db');
   try {

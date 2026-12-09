@@ -1,3 +1,4 @@
+import { verifyDatabaseIdentity } from './database-identity.js';
 import type { SqliteBackupEntry } from '@persim/shared';
 import { AUTO_BACKUP_FILE_RE, companionDirectory, rollingBackupFilename, rollingBackupsDirectory } from './rolling-backup-layout.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -561,6 +562,7 @@ export function runRestoreDrill(backupFile: string): RestoreDrillReport {
     report.quickCheck = String(Object.values(qc ?? {})[0] ?? '');
     report.ok = report.quickCheck === 'ok' && report.missingTables.length === 0;
     if (report.ok) {
+      verifyDatabaseIdentity(copy);
       if (copy.prepare("SELECT 1 FROM sqlite_schema WHERE name='suria_redacted_export'").get())
         throw new Error('这是脱敏数据导出，不能用于灾难恢复');
       if (copy.prepare('PRAGMA foreign_key_check').get()) throw new Error('外键校验失败');

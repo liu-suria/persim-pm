@@ -139,37 +139,6 @@ export const STYLE_PRESETS: Record<
   }
 };
 
-// Pre-v2.15 formulas — only used to tell whether a legacy stored hover/soft was hand-picked.
-function legacyDarken(hex: string, ratio = 0.14): string {
-  const c = [1, 3, 5].map(i => Math.max(0, Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - ratio))));
-  return `#${c.map(v => v.toString(16).padStart(2, '0')).join('')}`;
-}
-function legacyTint(hex: string, ratio = 0.9): string {
-  const c = [1, 3, 5].map(i => Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - ratio) + 255 * ratio)));
-  return `#${c.map(v => v.toString(16).padStart(2, '0')).join('')}`;
-}
-
-/**
- * Pre-v2.15 kits stored every token flat. Keep what the user evidently chose (hover/soft that
- * differ from the old formula, the explicit secondary text colour) and let the rest derive;
- * the old `navBg` painted the top bar, so it becomes `headerBg` too.
- */
-export function upgradeLegacyTokens(raw: Record<string, unknown>): { values: Record<string, unknown>; manualKeys: string[] } {
-  const values: Record<string, unknown> = { ...raw };
-  const manualKeys: string[] = [];
-  const primary = normalizeHex(raw.primary);
-  if (primary) {
-    const hover = normalizeHex(raw.primaryHover);
-    if (hover && hover !== legacyDarken(primary)) manualKeys.push('primaryHover');
-    const soft = normalizeHex(raw.primarySoft);
-    if (soft && soft !== legacyTint(primary)) manualKeys.push('primarySoft');
-  }
-  if (normalizeHex(raw.textSecondary)) manualKeys.push('textSecondary');
-  if (!values.headerBg && values.navBg) values.headerBg = values.navBg;
-  if (normalizeHex(raw.navBg)) manualKeys.push('navBg');
-  return { values, manualKeys };
-}
-
 export interface ResolvedEndpointTokens {
   tokens: EndpointDesignTokens;
   manualKeys: string[];
@@ -209,11 +178,6 @@ export function resolveStyleKitTokenPatch(
     }
   }
   const merged: Record<string, unknown> = { ...(stored?.tokens ?? {}), ...incoming };
-  // Pre-v2.15 clients only know navBg, which used to paint the top bar: while the two were the
-  // same colour, a navBg-only change keeps moving the top bar too.
-  if ('navBg' in incoming && !('headerBg' in incoming) && stored && stored.tokens.headerBg === stored.tokens.navBg) {
-    merged.headerBg = incoming.navBg;
-  }
   for (const scale of ['fontSizes', 'spacing'] as const) {
     const inc = incoming[scale];
     if (inc && typeof inc === 'object' && !Array.isArray(inc)) merged[scale] = { ...(stored?.tokens[scale] ?? {}), ...(inc as object) };
