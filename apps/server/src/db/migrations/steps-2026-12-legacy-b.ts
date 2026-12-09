@@ -180,16 +180,4 @@ export const STEPS_2026_12_LEGACY_B: SchemaMigrationStep[] = [
       }
     }),
   },
-  {
-    version: '2026_12_legacy_b_atomic_projects',
-    apply: db => runTransaction(db, () => {
-      const mode = db.prepare("SELECT dflt_value FROM pragma_table_info('projects') WHERE name='prototype_mode'").get();
-      if (mode?.dflt_value === "'atomic'") {
-        db.exec("UPDATE projects SET prototype_mode='atomic' WHERE prototype_mode IS NOT 'atomic'");
-      } else {
-        db.exec(`ALTER TABLE projects DROP COLUMN prototype_mode;
-          ALTER TABLE projects ADD COLUMN prototype_mode TEXT NOT NULL DEFAULT 'atomic' CHECK (prototype_mode IN ('legacy','shadow','atomic'))`);
-      }
-    }),
-  },
 ];

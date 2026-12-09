@@ -40,8 +40,6 @@ export type SnapshotItem = {
   base_code?: string;
   versionNum?: number;
   version_num?: number;
-  legacyCode?: string;
-  legacy_code?: string;
   changeRole?: string;
   change_role?: string;
   changeNote?: string;
@@ -147,7 +145,6 @@ function mapManifestItemToRow(item: SnapshotItem, kind: 'pages' | 'requirements'
     code: item.code,
     base_code: item.baseCode ?? item.base_code ?? '',
     version_num: Number(item.versionNum ?? item.version_num ?? 1),
-    legacy_code: item.legacyCode ?? item.legacy_code ?? '',
     change_role: item.changeRole ?? item.change_role ?? 'new',
     change_note: item.changeNote ?? item.change_note ?? '',
     spec_md: item.specMd ?? item.spec_md ?? '',

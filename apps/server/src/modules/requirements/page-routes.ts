@@ -40,7 +40,7 @@ export function registerPageRoutes(
     const scope = allowedRequirementIds ? 'AND r.id IN (SELECT value FROM json_each(?))' : '';
     const params = allowedRequirementIds ? [id, JSON.stringify([...allowedRequirementIds])] : [id];
     const rows = app.db.prepare(`SELECT pg.id, pg.project_id, pg.requirement_id, pg.endpoint_id, pg.code, pg.title,
-      pg.entry_file, pg.confirmed_version, pg.confirmed_at, pg.updated_at,
+      pg.confirmed_version, pg.confirmed_at, pg.updated_at,
       ${PAGE_HEAD_FLAGS_SQL}
       FROM pages pg JOIN requirements r ON r.id=pg.requirement_id AND r.project_id=pg.project_id
       WHERE pg.project_id=? AND pg.deleted_at IS NULL AND r.deleted_at IS NULL ${scope}
@@ -48,7 +48,7 @@ export function registerPageRoutes(
     const pages: PageItem[] = rows.map(pg => ({
       id: String(pg.id), projectId: id, requirementId: String(pg.requirement_id),
       endpointId: pg.endpoint_id === null ? null : String(pg.endpoint_id), code: String(pg.code), title: String(pg.title),
-      entryFile: String(pg.entry_file), entries: headScreens(app.db, String(pg.id)),
+      entries: headScreens(app.db, String(pg.id)),
       confirmedVersion: Number(pg.confirmed_version), confirmedAt: pg.confirmed_at === null ? null : String(pg.confirmed_at),
       hasCurrentDraft: Boolean(pg.has_current_draft), hasPreviousDraft: Boolean(pg.has_previous_draft), updatedAt: String(pg.updated_at)
     }));
@@ -78,7 +78,6 @@ export function registerPageRoutes(
       title?: string;
       code?: string;
       endpointId?: string | null;
-      entryFile?: string;
       menuPath?: string;
       canonicalKey?: string;
       sourcePageId?: string | null;
@@ -126,7 +125,6 @@ export function registerPageRoutes(
       title?: string;
       code?: string;
       endpointId?: string | null;
-      entryFile?: string;
       menuPath?: string;
       canonicalKey?: string;
       sourcePageId?: string | null;
@@ -185,7 +183,7 @@ export function registerPageRoutes(
         const sourcePage = app.db
           .prepare(
             `SELECT id, project_id, requirement_id, endpoint_id, code, base_code, version_num,
-                    spec_md, title, entry_file, sort_order, is_reusable, menu_path, canonical_key
+                    spec_md, title, sort_order, is_reusable, menu_path, canonical_key
              FROM pages
              WHERE id = ? AND project_id = ? AND deleted_at IS NULL`
           )
@@ -200,7 +198,6 @@ export function registerPageRoutes(
               version_num?: number;
               spec_md?: string;
               title: string;
-              entry_file: string;
               sort_order: number;
               is_reusable: number;
               menu_path: string;
@@ -276,16 +273,15 @@ export function registerPageRoutes(
         }
         const newPageId = createId('pg');
         const ts = nowIso();
-        const entryFile = sourcePage.entry_file || `${code.toLowerCase()}.html`;
 
         app.db
           .prepare(
             `INSERT INTO pages (
                id, project_id, requirement_id, endpoint_id, code, base_code, version_num,
-               change_role, change_note, spec_md, title, entry_file,
+               change_role, change_note, spec_md, title,
                sort_order, is_reusable, menu_path, canonical_key, source_page_id, review_status,
                confirmed_version, confirmed_at, created_at, updated_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)`
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)`
           )
           .run(
             newPageId,
@@ -299,7 +295,6 @@ export function registerPageRoutes(
             changeNote,
             String(sourcePage.spec_md ?? ''),
             title,
-            entryFile,
             Number(sourcePage.sort_order ?? 0),
             Number(sourcePage.is_reusable ?? 0),
             menuPath,
@@ -349,7 +344,6 @@ export function registerPageRoutes(
     Body: {
       title?: string;
       code?: string;
-      entryFile?: string;
       endpointId?: string | null;
       sortOrder?: number;
       isReusable?: boolean;
@@ -364,7 +358,7 @@ export function registerPageRoutes(
     };
   }>('/api/pages/:id', async (request, reply) => commandTransaction(app.db, reply, () => {
     const existing = app.db
-      .prepare('SELECT id, project_id, requirement_id, endpoint_id, code, title, entry_file, review_status FROM pages WHERE id = ? AND deleted_at IS NULL')
+      .prepare('SELECT id, project_id, requirement_id, endpoint_id, code, title, review_status FROM pages WHERE id = ? AND deleted_at IS NULL')
       .get(request.params.id) as unknown as PagePatchTarget | undefined;
     if (!existing) {
       return reply.code(404).send({ error: '页面不存在' });

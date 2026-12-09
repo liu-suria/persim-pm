@@ -24,14 +24,12 @@ export interface PagePatchTarget extends PageParent {
   code: string;
   title: string;
   review_status: string;
-  entry_file: string;
 }
 
 interface PageInput {
   title?: string;
   code?: string;
   endpointId?: string | null;
-  entryFile?: string;
   menuPath?: string;
   canonicalKey?: string;
   sourcePageId?: string | null;
@@ -122,8 +120,6 @@ export function createPage(db: DatabaseSync, req: PageParent, body: PageInput, o
   const id = createId('pg');
   const ts = mcp ? options.timestamp : nowIso();
   fields.id = id;
-  fields.entry_file = mcp ? trimmed(body.entryFile) || 'index.html'
-    : (body.entryFile && body.entryFile.trim()) || `${code.toLowerCase()}.html`;
   fields.review_status = getDefaultProjectStatus(db, req.project_id, 'page');
   fields.confirmed_version = 0;
   fields.confirmed_at = null;
@@ -176,9 +172,6 @@ export function updatePage(db: DatabaseSync, existing: PagePatchTarget, body: Pa
     fields.code = code;
   }
   if (endpointId !== undefined) fields.endpoint_id = endpointId;
-  // Product tools never rename the entry file: a v2 page is always one index.html.
-  const entryFile = trimmed(body.entryFile);
-  if (!mcp && entryFile) fields.entry_file = entryFile;
   if (!mcp && typeof body.sortOrder === 'number' && Number.isFinite(body.sortOrder)) fields.sort_order = Math.round(body.sortOrder);
   if (typeof body.isReusable === 'boolean') fields.is_reusable = body.isReusable ? 1 : 0;
   if (typeof body.menuPath === 'string') fields.menu_path = body.menuPath.trim();
@@ -240,7 +233,7 @@ export function savePageToolOutput(
   const { workOrder: wo, timestamp: ts } = options;
   const pageRow = db
     .prepare(
-      `SELECT id, project_id, requirement_id, endpoint_id, code, title, entry_file, is_reusable,
+      `SELECT id, project_id, requirement_id, endpoint_id, code, title, is_reusable,
               menu_path, canonical_key, source_page_id, spec_md, change_role, change_note
        FROM pages WHERE id = ? AND deleted_at IS NULL`
     )
@@ -251,7 +244,6 @@ export function savePageToolOutput(
     endpoint_id: string | null;
     code: string;
     title: string;
-    entry_file: string;
     is_reusable: number;
     menu_path: string;
     canonical_key: string;

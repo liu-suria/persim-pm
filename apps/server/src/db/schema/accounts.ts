@@ -53,7 +53,6 @@ export const ACCOUNTS_DDL = `
       normalized_hostname TEXT,
       requirement_code_prefix TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
-      prototype_mode TEXT NOT NULL DEFAULT 'atomic' CHECK (prototype_mode IN ('legacy','shadow','atomic')),
       prototype_epoch INTEGER NOT NULL DEFAULT 1,
       deleted_at TEXT,
       created_at TEXT NOT NULL,

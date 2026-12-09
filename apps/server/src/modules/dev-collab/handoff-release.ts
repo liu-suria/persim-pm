@@ -63,7 +63,7 @@ export function readHandoffRelease(db: DatabaseSync, projectId: string, token: A
   // Strictly confirmed pages (confirmed_version > 0) + latest confirmed page HTML milestone ONLY
   const pageRows = (frozenPages?.filter(p => !allowed || allowed.has(String(p.requirement_id))) ?? db
     .prepare(
-      `SELECT id, requirement_id, endpoint_id, code, change_role, change_note, spec_md, title, entry_file, menu_path, canonical_key, source_page_id, confirmed_version, confirmed_at
+      `SELECT id, requirement_id, endpoint_id, code, change_role, change_note, spec_md, title, menu_path, canonical_key, source_page_id, confirmed_version, confirmed_at
        FROM pages
        WHERE project_id = ? AND deleted_at IS NULL AND confirmed_version > 0 AND (? IS NULL OR requirement_id IN (SELECT value FROM json_each(?)))
        ORDER BY code ASC`
@@ -79,7 +79,6 @@ export function readHandoffRelease(db: DatabaseSync, projectId: string, token: A
     change_note: string;
     spec_md: string;
     title: string;
-    entry_file: string;
     menu_path: string;
     canonical_key: string;
     source_page_id: string | null;
@@ -123,7 +122,6 @@ export function readHandoffRelease(db: DatabaseSync, projectId: string, token: A
       code: pg.code,
       title: pg.title,
       endpointId: pg.endpoint_id,
-      entryFile: pg.entry_file,
       menuPath: pg.menu_path || '',
       canonicalKey: pg.canonical_key || '',
       sourcePageId: pg.source_page_id && scope.seesSourcePage(pg.source_page_id) ? pg.source_page_id : null,

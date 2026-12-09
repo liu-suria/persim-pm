@@ -48,7 +48,6 @@ export interface PageRow {
   endpoint_id: string | null;
   code: string;
   title: string;
-  entry_file: string;
   sort_order?: number;
   is_reusable?: number;
   menu_path?: string;
@@ -195,7 +194,7 @@ export const REQUIREMENT_SELECT = `
 export const PAGE_SELECT = `
   SELECT
     pg.id, pg.project_id, pg.requirement_id, pg.endpoint_id, pg.code, pg.title,
-    pg.entry_file, pg.sort_order, pg.is_reusable, pg.menu_path, pg.canonical_key, pg.source_page_id,
+    pg.sort_order, pg.is_reusable, pg.menu_path, pg.canonical_key, pg.source_page_id,
     pg.base_code, pg.version_num, pg.change_role, pg.change_note, pg.change_items_json, pg.spec_md,
     pg.confirmed_version, pg.confirmed_at, pg.updated_at, pg.ui_library_version,
     ${PAGE_HEAD_FLAGS_SQL}

@@ -49,7 +49,6 @@ export interface ReviewPage {
   code: string;
   baseCode?: string;
   versionNum?: number;
-  legacyCode?: string;
   changeRole?: 'new' | 'modified' | 'context';
   changeNote?: string;
   changeItems?: import('@persim/shared').PageChangeItem[];

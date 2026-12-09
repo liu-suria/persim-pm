@@ -12,7 +12,6 @@ interface QuickJumpItem {
   firstPageId?: string;
   entryFile?: string;
   code: string;
-  legacyCode?: string;
   title: string;
   subtitle: string;
   badge?: string;
@@ -103,7 +102,6 @@ export const QuickJumpPalette: React.FC<{
     for (const p of pages) {
       const code = (p.code || '').toLowerCase();
       const baseCode = (p.baseCode || '').toLowerCase();
-      const legacy = (p.legacyCode || '').toLowerCase();
       const title = (p.title || '').toLowerCase();
       const req = reqMap.get(p.requirementId);
       const epName = p.endpointId ? epMap.get(p.endpointId) || '' : '';
@@ -111,11 +109,11 @@ export const QuickJumpPalette: React.FC<{
       let score = 0;
       if (!q) {
         score = 10;
-      } else if (code === q || baseCode === q || legacy === q) {
+      } else if (code === q || baseCode === q) {
         score = 100;
-      } else if (code.startsWith(q) || baseCode.startsWith(q) || legacy.startsWith(q)) {
+      } else if (code.startsWith(q) || baseCode.startsWith(q)) {
         score = 80;
-      } else if (code.includes(q) || legacy.includes(q)) {
+      } else if (code.includes(q)) {
         score = 60;
       } else if (title.includes(q)) {
         score = 50;
@@ -128,7 +126,6 @@ export const QuickJumpPalette: React.FC<{
           kind: 'page',
           id: p.id,
           code: p.code,
-          legacyCode: p.legacyCode || undefined,
           title: p.title,
           subtitle: [epName, p.menuPath, req ? `${req.code} ${req.title}` : ''].filter(Boolean).join(' · '),
           badge: p.entries && p.entries.length > 1 ? `${p.entries.length}态` : undefined,
@@ -346,11 +343,6 @@ export const QuickJumpPalette: React.FC<{
                       {item.badge && (
                         <span className="rounded-full bg-review-100 px-1.5 py-0.5 text-[10px] font-semibold text-review-700 shrink-0">
                           {item.badge}
-                        </span>
-                      )}
-                      {item.legacyCode && (
-                        <span className="hidden sm:inline font-mono text-[10px] text-slate-400 shrink-0">
-                          原 {item.legacyCode}
                         </span>
                       )}
                     </div>

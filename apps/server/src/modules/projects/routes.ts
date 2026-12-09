@@ -287,8 +287,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
 
         app.db
           .prepare(
-            `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, normalized_hostname, requirement_code_prefix, time_zone, status, prototype_mode, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'atomic', ?, ?)`
+            `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, normalized_hostname, requirement_code_prefix, time_zone, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`
           )
           .run(
             id,

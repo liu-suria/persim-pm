@@ -63,17 +63,12 @@ export function ensureDesktopAdminKit(db: DatabaseSync, projectId: string, actor
   }
 }
 
-/** Seeds the kit when an atomic project gains a desktop-form (PC admin) endpoint. */
+/** Seeds the kit when a project gains a desktop-form (PC admin) endpoint. */
 export function ensureDesktopAdminKitForEndpoint(db: DatabaseSync, projectId: string, kind: string, actor: string): void {
-  if (endpointFormFactor(kind) !== 'desktop') return;
-  const mode = db.prepare('SELECT prototype_mode FROM projects WHERE id = ?').get(projectId)?.prototype_mode;
-  if (mode === 'atomic') ensureDesktopAdminKit(db, projectId, actor);
+  if (endpointFormFactor(kind) === 'desktop') ensureDesktopAdminKit(db, projectId, actor);
 }
 
-/**
- * Seeds the kit before a PC admin page is saved as v2. The page being v2 is what counts, not the
- * project's mode: a project migrated page by page can hold v2 heads while still marked legacy.
- */
+/** Seeds the kit before a PC admin page is saved. */
 export function ensureDesktopAdminKitForPage(db: DatabaseSync, projectId: string, kind: string, actor: string): void {
   if (endpointFormFactor(kind) === 'desktop') ensureDesktopAdminKit(db, projectId, actor);
 }

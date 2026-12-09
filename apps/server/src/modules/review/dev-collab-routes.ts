@@ -522,27 +522,16 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       endpoint_count: number;
     }>;
 
-    const apiDocRows = !actorInfo.rolePermissions.canViewContracts ? [] : app.db
+    // Project contracts that point at an external document (including ones converted from old API doc links).
+    const apiDocItems = !actorInfo.rolePermissions.canViewContracts ? [] : (app.db
       .prepare(
-        `SELECT label, value_json
-         FROM project_api_docs
-         WHERE project_id = ?
-         ORDER BY updated_at ASC, id ASC`
+        `SELECT title AS type, json_extract(spec_text, '$.externalDocs.url') AS url
+         FROM api_contracts
+         WHERE project_id = ? AND json_valid(spec_text) AND json_type(spec_text, '$.externalDocs.url') = 'text'
+           AND trim(json_extract(spec_text, '$.externalDocs.url')) != ''
+         ORDER BY created_at ASC, id ASC`
       )
-      .all(project.id) as Array<{ label: string; value_json: string }>;
-
-    const apiDocItems = apiDocRows
-      .map(r => {
-        try {
-          const parsed = JSON.parse(r.value_json) as { type?: string; url?: string };
-          const url = String(parsed.url ?? '').trim();
-          const type = String(parsed.type ?? r.label ?? '接口文档').trim();
-          return url ? { type, url } : null;
-        } catch {
-          return null;
-        }
-      })
-      .filter((item): item is { type: string; url: string } => item !== null);
+      .all(project.id) as Array<{ type: string; url: string }>);
 
     const origin = resolveReviewPublicOrigin(request, project.public_domain);
     const prompt = buildReviewDevPrompt({

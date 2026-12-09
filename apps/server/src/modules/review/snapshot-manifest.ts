@@ -52,7 +52,6 @@ export interface SnapshotPageItem {
   endpointName?: string;
   baseCode?: string;
   versionNum?: number;
-  legacyCode?: string;
   changeRole?: string;
   changeNote?: string;
   specMd?: string;
@@ -193,7 +192,7 @@ export function buildCurrentManifest(
   const pageRows = db
     .prepare(
       `SELECT id, project_id, requirement_id, endpoint_id, code,
-              base_code, version_num, legacy_code, change_role, change_note, change_items_json, spec_md,
+              base_code, version_num, change_role, change_note, change_items_json, spec_md,
               is_reusable, title, menu_path, canonical_key, source_page_id,
               sort_order, review_status, confirmed_version, confirmed_at, updated_at
        FROM pages
@@ -208,7 +207,6 @@ export function buildCurrentManifest(
     code: string;
     base_code: string | null;
     version_num: number | null;
-    legacy_code: string | null;
     change_role: string | null;
     change_note: string | null;
     change_items_json?: string | null;
@@ -258,7 +256,6 @@ export function buildCurrentManifest(
       code: p.code,
       baseCode: String(p.base_code ?? '').trim(),
       versionNum: Number(p.version_num ?? 1),
-      legacyCode: String(p.legacy_code ?? '').trim(),
       changeRole:
         p.change_role === 'modified' || p.change_role === 'context'
           ? String(p.change_role)

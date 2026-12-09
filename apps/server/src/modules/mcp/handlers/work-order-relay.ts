@@ -66,7 +66,7 @@ function relayRequirement({ db, auth }: ProductToolContext, requirementId: strin
     .get(reqRow.id) as { content: string; note: string; updated_at: string } | undefined;
   const pages = db
     .prepare(
-      `SELECT pg.id, pg.code, pg.title, pg.endpoint_id, pg.entry_file, pg.change_role, pg.change_note, pg.spec_md,
+      `SELECT pg.id, pg.code, pg.title, pg.endpoint_id, pg.change_role, pg.change_note, pg.spec_md,
               pg.confirmed_version, pg.updated_at,
               EXISTS(SELECT 1 FROM page_heads h WHERE h.page_id = pg.id) AS has_current_draft
        FROM pages pg WHERE pg.requirement_id = ? AND pg.deleted_at IS NULL ORDER BY pg.sort_order ASC, pg.created_at ASC`
@@ -76,7 +76,6 @@ function relayRequirement({ db, auth }: ProductToolContext, requirementId: strin
     code: string;
     title: string;
     endpoint_id: string | null;
-    entry_file: string;
     change_role?: string;
     change_note?: string;
     spec_md?: string;
@@ -116,7 +115,6 @@ function relayRequirement({ db, auth }: ProductToolContext, requirementId: strin
         code: p.code,
         title: p.title,
         endpointId: p.endpoint_id,
-        entryFile: p.entry_file,
         changeRole: p.change_role === 'modified' || p.change_role === 'context' ? p.change_role : 'new',
         changeNote: p.change_note ?? '',
         specMd: p.spec_md ?? '',

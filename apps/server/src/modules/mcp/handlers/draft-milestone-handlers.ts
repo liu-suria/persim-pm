@@ -509,13 +509,13 @@ function savePageDraft(
 
   const pageRow = db
     .prepare(
-      `SELECT pg.code, pg.title, pg.entry_file, e.kind AS endpoint_kind
+      `SELECT pg.code, pg.title, e.kind AS endpoint_kind
        FROM pages pg
        LEFT JOIN endpoints e ON e.id = pg.endpoint_id
        WHERE pg.id = ?`
     )
     .get(pageId) as
-    | { code?: string; title?: string; entry_file?: string; endpoint_kind?: string | null }
+    | { code?: string; title?: string; endpoint_kind?: string | null }
     | undefined;
 
   // Pure v2 (audit decision B): MCP writes only atomic pages as one index.html with <template data-view>.
