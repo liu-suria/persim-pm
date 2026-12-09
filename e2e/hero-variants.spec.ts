@@ -61,7 +61,7 @@ test('a reviewer compares draft hero visuals side by side and records a preferen
   const cards = dialog.getByTestId('hero-variant-card');
   await expect(cards).toHaveCount(3);
   await expect(cards.nth(0)).toContainText('方案 A');
-  await expect(cards.nth(2)).toContainText('style-c');
+  await expect(cards.nth(2).getByText('style-c · 风格 C · 极简', { exact: true })).toBeVisible();
 
   // Equal scale: every variant frame is laid out at the same size.
   const frames = dialog.locator('iframe');
@@ -74,7 +74,7 @@ test('a reviewer compares draft hero visuals side by side and records a preferen
   }
   // Each frame renders its own view, not the page's default one.
   for (const [i, label] of ['A', 'B', 'C'].entries()) {
-    await expect(dialog.frameLocator('iframe').nth(i).getByRole('heading', { name: '主视觉 ' + label })).toBeVisible();
+    await expect(frames.nth(i).contentFrame().getByRole('heading', { name: '主视觉 ' + label })).toBeVisible();
   }
 
   await dialog.getByRole('button', { name: '选择方案 B为首选' }).click();
