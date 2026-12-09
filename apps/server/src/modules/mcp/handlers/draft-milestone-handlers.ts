@@ -30,7 +30,7 @@ export function handleGetWorkingDraft(
   ctx: ProductToolContext,
   args: Record<string, unknown>
 ): ProductToolResult {
-  const { db, auth, assetsRootDir } = ctx;
+  const { db, auth } = ctx;
   const type = String(args.entityType ?? '');
   const id = String(args.entityId ?? '');
   if (!id || !isDraftEntityType(type)) {
@@ -47,7 +47,7 @@ export function handleGetWorkingDraft(
   const head = type === 'page_html' ? readHead(db, id) : null;
   // A v2 page's current draft is its head package; save_page_draft takes this revision back as expectedRevision.
   if (head) return toolResult(atomicWorkingDraft(db, id, head));
-  return toolResult(readEditableDraft(db, type, id, assetsRootDir));
+  return toolResult(readEditableDraft(db, type, id));
 }
 
 /** The head package's index.html, asset list and spec, tagged with the head revision they belong to. */
@@ -181,7 +181,7 @@ export function handleCreateOrUpdateRequirement(
   ctx: ProductToolContext,
   args: Record<string, unknown>
 ): ProductToolResult {
-  const { db, auth, assetsRootDir } = ctx;
+  const { db, auth } = ctx;
   const workOrderId = typeof args.workOrderId === 'string' ? args.workOrderId.trim() : '';
   let requirementId = typeof args.requirementId === 'string' ? args.requirementId.trim() : '';
   let projectId = typeof args.projectId === 'string' ? args.projectId.trim() : '';
@@ -215,7 +215,7 @@ export function handleCreateOrUpdateRequirement(
       return toolResult({ error: '端不存在或不属于本需求的项目' }, true);
     }
   }
-  const options: ProductCommandOptions = { source: 'mcp', timestamp: nowIso(), actor: auth.actor, assetsRootDir, workOrder: wo };
+  const options: ProductCommandOptions = { source: 'mcp', timestamp: nowIso(), actor: auth.actor, workOrder: wo };
   let createdNew = false;
 
   // Status is human-only; the requirement commands ignore status for source 'mcp'.
@@ -248,7 +248,7 @@ export function handleCreateOrUpdatePage(
   args: Record<string, unknown>
 ): ProductToolResult {
   // Status is human-only; the page commands ignore review status for source 'mcp'.
-  const { db, auth, assetsRootDir } = ctx;
+  const { db, auth } = ctx;
   // Pure v2: page HTML goes only through save_page_draft, which runs the atomic gate.
   const htmlKey = PAGE_HTML_KEYS.find(key => args[key] !== undefined);
   if (htmlKey) {
@@ -281,7 +281,7 @@ export function handleCreateOrUpdatePage(
     }
   }
 
-  const options: ProductCommandOptions = { source: 'mcp', timestamp: nowIso(), actor: auth.actor, assetsRootDir, workOrder: wo };
+  const options: ProductCommandOptions = { source: 'mcp', timestamp: nowIso(), actor: auth.actor, workOrder: wo };
   let createdNew = false;
 
   if (!pageId && requirementId && typeof args.code === 'string' && args.code.trim()) {
@@ -359,7 +359,7 @@ export function handleSavePrdDraft(
   ctx: ProductToolContext,
   args: Record<string, unknown>
 ): ProductToolResult {
-  const { db, auth, assetsRootDir } = ctx;
+  const { db, auth } = ctx;
   const requirementId = String(args.requirementId ?? '').trim();
   const content =
     typeof args.content === 'string'
@@ -381,7 +381,7 @@ export function handleSavePrdDraft(
   if (editError) return toolResult({ error: editError }, true);
 
   const saved = saveWorkingDraft(db, {
-    ...externalDraftPrecondition(args.expectedRevision, assetsRootDir),
+    ...externalDraftPrecondition(args.expectedRevision),
     projectId,
     entityType: 'requirement_prd',
     entityId: requirementId,

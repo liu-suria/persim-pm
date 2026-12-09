@@ -458,7 +458,7 @@ export const MobilePageSpecPanel: React.FC<{
                     {nf.targetPageId && (
                       <div className="mt-1.5">
                         <PageHoverPreviewTrigger
-                          previewUrl={reviewRenderHref(projectId, nf.targetPageId, { mobileViewport: true, draft: isInternalPreview })}
+                          previewUrl={reviewRenderHref(projectId, nf.targetPageId, { draft: isInternalPreview })}
                           target={{
                             pageId: nf.targetPageId,
                             code: nf.targetPageCode,

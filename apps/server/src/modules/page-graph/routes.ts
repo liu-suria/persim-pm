@@ -15,7 +15,7 @@ import { registerFlowRuleRoutes } from './flow-rules-routes.js';
 import { pageSourceReader } from './page-scripts.js';
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 
-export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth: boolean, assetsRootDir: string): Promise<void> {
+export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth: boolean): Promise<void> {
   // GET /api/projects/:id/page-graph
   app.get<{
     Params: { id: string };
@@ -41,7 +41,7 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
       snapshot, allowedRequirementIds,
       endpointId,
       requirementId,
-      readSources: pageSourceReader(app.db, assetsRootDir, project, snapshot, {
+      readSources: pageSourceReader(app.db, project, snapshot, {
         confirmedOnly: !canViewUnconfirmedDrafts(actorInfo, { requireAuth, guestSession, reviewHost: Boolean(request.reviewSiteProjectId) })
       })
     });
@@ -236,9 +236,9 @@ export async function registerPageGraphRoutes(app: FastifyInstance, requireAuth:
       app.db.prepare('SELECT project_id FROM pages WHERE id=?').get(pageId)?.project_id;
     if (typeof projectId !== 'string') return reply.code(404).send({ error: '页面不存在' });
     const { actorInfo, snapshot, guestSession } = reviewReadContext(app.db, request, projectId, requireAuth, true);
-    const project = app.db.prepare('SELECT id, slug FROM projects WHERE id = ?').get(projectId) as { id: string; slug: string } | undefined;
+    const project = app.db.prepare('SELECT id FROM projects WHERE id = ?').get(projectId) as { id: string } | undefined;
     const readSources = project
-      ? pageSourceReader(app.db, assetsRootDir, project, snapshot, {
+      ? pageSourceReader(app.db, project, snapshot, {
           confirmedOnly: !canViewUnconfirmedDrafts(actorInfo, { requireAuth, guestSession, reviewHost: Boolean(request.reviewSiteProjectId) })
         })
       : undefined;

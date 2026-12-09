@@ -1,7 +1,6 @@
 import { normalizeChangeItemAnchor, type PageChangeItem } from '@persim/shared';
 import { parseJsonArray } from '../../utils/primitives.js';
-import { loadPageEntries } from '../../utils/page-entries.js';
-import type { FastifyInstance } from 'fastify';
+import { PAGE_HEAD_FLAGS_SQL } from '../prototype-v2/page-source.js';
 import type {
   PageChangeRole,
   PageItem,
@@ -203,19 +202,7 @@ export const PAGE_SELECT = `
     pg.entry_file, pg.sort_order, pg.is_reusable, pg.menu_path, pg.canonical_key, pg.source_page_id,
     pg.base_code, pg.version_num, pg.legacy_code, pg.change_role, pg.change_note, pg.change_items_json, pg.spec_md,
     pg.confirmed_version, pg.confirmed_at, pg.updated_at, pg.ui_library_version,
-    (SELECT COUNT(*) FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = pg.id AND d.slot = 'current') AS has_current_draft,
-    (SELECT COUNT(*) FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = pg.id AND d.slot = 'previous') AS has_previous_draft
+    ${PAGE_HEAD_FLAGS_SQL}
   FROM (SELECT * FROM pages WHERE deleted_at IS NULL) pg
 `;
 
-/** Reads a page's multi-entry manifest (`entries.json`) from the project asset dir. */
-export function createPageEntriesLoader(
-  app: FastifyInstance,
-  assetsRootDir: string
-) {
-  return (projectId: string) => {
-    const project = app.db.prepare('SELECT slug FROM projects WHERE id = ?').get(projectId);
-    const slug = String(project?.slug ?? projectId);
-    return (pageId: string) => loadPageEntries(assetsRootDir, slug, pageId);
-  };
-}

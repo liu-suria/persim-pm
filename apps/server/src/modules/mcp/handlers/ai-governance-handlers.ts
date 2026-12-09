@@ -18,7 +18,7 @@ export function handleExtractPageCopyBundle(
   if (ctx.auth.tokenProjectId && pageProj.project_id !== ctx.auth.tokenProjectId) {
     return toolResult({ error: '目标项目超出当前产品令牌的授权范围' }, true);
   }
-  const bundle = extractPageCopyBundle(ctx.db, pageId, ctx.assetsRootDir);
+  const bundle = extractPageCopyBundle(ctx.db, pageId);
   if (!bundle) {
     return toolResult({ error: `页面不存在：${pageId}` }, true);
   }

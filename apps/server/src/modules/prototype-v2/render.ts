@@ -45,6 +45,8 @@ export interface RenderAtomicDocumentOptions {
 export interface RenderedAtomicDocument {
   html: string;
   viewKey: string;
+  /** Whether the requested view key named one of the package's views (else the default view rendered). */
+  viewMatched: boolean;
   shellProfile: ShellProfile;
   packageHash: string;
 }
@@ -249,7 +251,7 @@ export function renderAtomicDocument(
   }));
 
   const matchedViewRow = resolveViewTarget(
-    viewRows.map(v => ({ key: v.view_key, legacyFile: v.legacy_file, row: v })),
+    viewRows.map(v => ({ key: v.view_key, row: v })),
     opts.viewKey
   );
   const activeView = matchedViewRow ? matchedViewRow.key : pkg.default_view;
@@ -368,6 +370,7 @@ export function renderAtomicDocument(
   return {
     html,
     viewKey: activeView,
+    viewMatched: Boolean(matchedViewRow),
     shellProfile,
     packageHash: pkg.package_hash,
   };

@@ -305,7 +305,6 @@ export interface MilestonesListResponse {
 export type MilestoneResponse = MilestoneRecord;
 
 export interface FinalizationItem {
-  resourceWarning?: string;
   entityType: 'page_html' | 'requirement_prd';
   entityId: string;
   code: string;

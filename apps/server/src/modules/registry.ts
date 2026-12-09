@@ -76,7 +76,7 @@ export interface DomainRegistryDeps {
 }
 
 /**
- * Registers all core workbench & review-site domain routes (before `/project-assets/*`).
+ * Registers all core workbench & review-site domain routes.
  * Grouped into explicit Bounded Contexts so parallel Agents can add routes cleanly
  * without touching `app.ts`.
  */
@@ -134,7 +134,7 @@ export async function registerCoreDomainModules(
   // 4. Requirements & Docs Domain (Requirements, Doc Import, Page Graph, Drafts, Versions, Manuals, Search, Todos)
   await registerRequirementRoutes(app, { dbPath });
   await registerDocImportRoutes(app);
-  await registerPageGraphRoutes(app, requireAuth, assetsRootDir);
+  await registerPageGraphRoutes(app, requireAuth);
   await registerFlowRoutes(app);
   await registerDraftRoutes(app, { dbPath });
   await registerSearchRoutes(app);
@@ -145,7 +145,7 @@ export async function registerCoreDomainModules(
   // 5. Review & Collaboration Domain (Work Orders, Annotations, Review Site)
   await registerWorkOrderRoutes(app, { dbPath });
   await registerAiGovernanceRoutes(app, { dbPath });
-  registerPageCopyRoutes(app, { assetsRootDir });
+  registerPageCopyRoutes(app);
   registerWorkOrderGovernanceStateRoutes(app);
   await registerAnnotationRoutes(app);
   await registerAnnotationClusterRoutes(app, requireAuth);

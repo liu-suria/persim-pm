@@ -40,7 +40,6 @@ export interface ProductCommandOptions {
   source: 'mcp';
   timestamp: string;
   actor: string;
-  assetsRootDir: string;
   workOrder?: WorkOrderRow;
 }
 
@@ -258,7 +257,7 @@ export function updateRequirement(db: DatabaseSync, existing: RequirementPatchTa
 export function saveRequirementToolOutput(
   db: DatabaseSync, requirementId: string, args: Record<string, unknown>, options: ProductCommandOptions
 ) {
-  const { actor, assetsRootDir, workOrder: wo, timestamp: ts } = options;
+  const { actor, workOrder: wo, timestamp: ts } = options;
   const reqRow = db
     .prepare(
       'SELECT id, project_id, code, title, status, priority, doc_mode, summary FROM requirements WHERE id = ? AND deleted_at IS NULL'
@@ -296,7 +295,7 @@ export function saveRequirementToolOutput(
   let lint = null;
   if (typeof args.prdMarkdown === 'string' && args.prdMarkdown.trim()) {
     const saved = saveWorkingDraft(db, {
-      ...externalDraftPrecondition(args.expectedRevision, assetsRootDir),
+      ...externalDraftPrecondition(args.expectedRevision),
       projectId: reqRow.project_id,
       entityType: 'requirement_prd',
       entityId: reqRow.id,

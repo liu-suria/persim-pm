@@ -77,7 +77,6 @@ export interface ViewDescriptor {
   mount: MountMode;
   reviewOnly: boolean;
   scenario?: Record<string, unknown>;
-  legacyFile?: string;
 }
 
 /** Device shell parameters rendered outside the prototype iframe (§2.1, §4.3). */

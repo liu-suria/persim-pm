@@ -2,7 +2,7 @@ import { parseJsonOr } from '../../utils/json.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
 /** Formal review verdicts and the requirement ↔ prototype consistency check. */
-import { readReviewAsset } from '../../utils/assets-root.js';
+import { readEditableDraft } from '../drafts/service.js';
 import type { ReviewVerdictCreateResponse, ReviewVerdictsListResponse } from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
@@ -13,7 +13,6 @@ import { createId, nowIso } from '../../utils/ids.js';
 import {
   lintPageHtmlDraft,
   lintPrdMarkdownDraft,
-  type DraftLintIssue,
   type DraftLintResult
 } from '../drafts/lint.js';
 import { snapshotRows } from '../review-access/snapshot-store.js';
@@ -233,7 +232,7 @@ function reviewerId(actor: ReturnType<typeof resolveReviewTargetActor>) {
   return actor.memberSession ? 'member:' + actor.memberSession.memberId : null;
 }
 
-export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assetsRootDir: string): void {
+export function registerVerdictAndConsistencyRoutes(app: FastifyInstance): void {
   // 6. List formal review verdicts
   app.get<{
     Params: { id: string };
@@ -454,22 +453,10 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
       endpoint_kind: string | null;
     }>;
 
-    const pageDraftMap = new Map<string, string>();
     const pageMilestoneMap = new Map<string, string>();
     if (pageRows.length > 0) {
       const pageIds = pageRows.map((pg) => pg.id);
       const placeholders = pageIds.map(() => '?').join(', ');
-
-      const draftRows = app.db
-        .prepare(
-          `SELECT entity_id, content FROM working_drafts
-             WHERE entity_type = 'page_html' AND slot = 'current' AND entity_id IN (${placeholders})`
-        )
-        .all(...pageIds) as Array<{ entity_id: string; content: string }>;
-      for (const d of draftRows) {
-        pageDraftMap.set(d.entity_id, d.content);
-      }
-
       const msRows = app.db
         .prepare(
           `SELECT entity_id, content FROM milestones
@@ -493,89 +480,16 @@ export function registerVerdictAndConsistencyRoutes(app: FastifyInstance, assets
       lint: DraftLintResult;
     }> = [];
 
-    const safeSlug = String(reqRow.project_slug ?? '');
-
     for (const pg of pageRows) {
-      const draftContent = pageDraftMap.get(pg.id);
-      const milestoneContent = pageMilestoneMap.get(pg.id);
-      const primaryHtml =
-        (draftContent && draftContent.trim().length > 0 ? draftContent : milestoneContent) ?? '';
-
-      // Aggregate multi-screen HTML entries from disk entries.json when present
-      const screenDocs: Array<{ label: string; html: string }> = [];
-      if (safeSlug) {
-        const read = (file: string) => readReviewAsset(app.db, assetsRootDir, safeSlug, 'pages/' + pg.id + '/' + file, pg.id);
-        try {
-          const manifest = read('entries.json');
-          const parsed = manifest && JSON.parse(manifest.toString('utf8'));
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const seenFiles = new Set<string>();
-            for (const item of parsed) {
-              const file =
-                item && typeof item === 'object' && typeof item.file === 'string'
-                  ? item.file.trim().replace(/^\/+/, '')
-                  : '';
-              if (!file || file.includes('..') || seenFiles.has(file)) continue;
-              seenFiles.add(file);
-              const subHtml = read(file)?.toString('utf8');
-              if (subHtml) {
-                if (subHtml.trim()) {
-                  const label =
-                    typeof item.code === 'string' && item.code.trim()
-                      ? `${item.code.trim()} (${file})`
-                      : file;
-                  screenDocs.push({ label, html: subHtml });
-                }
-              }
-            }
-          }
-        } catch {
-          // Fall back to primaryHtml if entries.json is unreadable
-        }
-      }
-
-      let extractedTerms: string[];
-      let lint: DraftLintResult;
-
-      if (screenDocs.length > 0) {
-        const pageTerms = new Set<string>();
-        const aggregatedIssues: DraftLintIssue[] = [];
-        for (const doc of screenDocs) {
-          for (const t of extractUiTermsFromHtml(doc.html)) {
-            pageTerms.add(t);
-          }
-          const subLint = lintPageHtmlDraft(doc.html, {
-            endpointKind: pg.endpoint_kind ?? undefined,
-            db: app.db,
-            projectId: reqRow.project_id,
-            entityId: pg.id
-          });
-          for (const issue of subLint.issues) {
-            aggregatedIssues.push(
-              screenDocs.length > 1
-                ? { ...issue, message: `[${doc.label}] ${issue.message}` }
-                : issue
-            );
-          }
-        }
-        extractedTerms = Array.from(pageTerms);
-        const errorCount = aggregatedIssues.filter((i) => i.severity === 'error').length;
-        const warningCount = aggregatedIssues.filter((i) => i.severity === 'warning').length;
-        lint = {
-          passed: errorCount === 0,
-          errorCount,
-          warningCount,
-          issues: aggregatedIssues
-        };
-      } else {
-        extractedTerms = extractUiTermsFromHtml(primaryHtml);
-        lint = lintPageHtmlDraft(primaryHtml, {
-          endpointKind: pg.endpoint_kind ?? undefined,
-          db: app.db,
-          projectId: reqRow.project_id,
-          entityId: pg.id
-        });
-      }
+      // A page's screens are all views of its single index.html: the head, else the latest finalized version.
+      const primaryHtml = readEditableDraft(app.db, 'page_html', pg.id).current?.content || pageMilestoneMap.get(pg.id) || '';
+      const extractedTerms = extractUiTermsFromHtml(primaryHtml);
+      const lint = lintPageHtmlDraft(primaryHtml, {
+        endpointKind: pg.endpoint_kind ?? undefined,
+        db: app.db,
+        projectId: reqRow.project_id,
+        entityId: pg.id
+      });
 
       for (const t of extractedTerms) {
         allTerms.add(t);

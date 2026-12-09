@@ -68,7 +68,7 @@ function relayRequirement({ db, auth }: ProductToolContext, requirementId: strin
     .prepare(
       `SELECT pg.id, pg.code, pg.title, pg.endpoint_id, pg.entry_file, pg.change_role, pg.change_note, pg.spec_md,
               pg.confirmed_version, pg.updated_at,
-              (SELECT COUNT(*) FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = pg.id AND d.slot = 'current') AS has_current_draft
+              EXISTS(SELECT 1 FROM page_heads h WHERE h.page_id = pg.id) AS has_current_draft
        FROM pages pg WHERE pg.requirement_id = ? AND pg.deleted_at IS NULL ORDER BY pg.sort_order ASC, pg.created_at ASC`
     )
     .all(reqRow.id) as Array<{

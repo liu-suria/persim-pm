@@ -9,8 +9,7 @@ import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 const PAGE_SPEC_LIMIT = 12000;
 
 /** The built-in model drafts a page's spec notes from its working draft and endpoint profile. */
-export function registerSpecPolishRoutes(app: FastifyInstance, options: { assetsRootDir: string }): void {
-  const { assetsRootDir } = options;
+export function registerSpecPolishRoutes(app: FastifyInstance): void {
 
   // 4. POST /api/projects/:id/pages/:pageId/polish-spec — Built-in AI Page Spec & Change Note Generator
   app.post<{
@@ -74,7 +73,7 @@ export function registerSpecPolishRoutes(app: FastifyInstance, options: { assets
           | undefined)
       : undefined;
 
-    const editable = readEditableDraft(app.db, 'page_html', page.id, assetsRootDir);
+    const editable = readEditableDraft(app.db, 'page_html', page.id);
     const htmlSummary = extractHtmlPageSummary(editable.current?.content ?? '', 3400);
 
     const body = request.body ?? {};

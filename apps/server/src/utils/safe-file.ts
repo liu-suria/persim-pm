@@ -46,8 +46,3 @@ export function hashRootFile(root: string, relative: string) {
     return {hash:hash.digest('hex'), size};
   });
 }
-
-export function readPageFile(root: string, slug: string, page: string, file: string) {
-  if (![slug,page].every(s => /^[\w-]+$/.test(s))) throw new Error('无效页面目录');
-  return readRootFile(root, slug + '/pages/' + page + '/' + file);
-}

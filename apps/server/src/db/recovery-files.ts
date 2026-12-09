@@ -81,24 +81,7 @@ export function verifyReferencedResources(db: DatabaseSync, companion: string) {
     const bytes = readRootFile(companion,'assets-private/' + path) ?? readRootFile(companion,'assets/' + path);
     if (!bytes || bytes.length !== row.size_bytes) throw new Error('附件回读失败：' + path);
   }
-  for (const row of db.prepare('SELECT p.id,p.entry_file,j.slug FROM pages p JOIN projects j ON j.id=p.project_id').iterate()) {
-    const dir = String(row.slug) + '/pages/' + row.id + '/';
-    const hasFiles = lstatSync(join(companion,'assets',dir),{throwIfNoEntry:false})?.isDirectory();
-    if (!hasFiles) {
-      // A database-only draft needs no sidecar. A previously recorded disk package does.
-      const latest = db.prepare(`SELECT CASE WHEN json_valid(summary_json) THEN json_extract(summary_json,'$.packageFiles') END AS files
-        FROM milestones WHERE entity_type='page_html' AND entity_id=? ORDER BY version DESC LIMIT 1`).get(row.id);
-      if (latest?.files && JSON.parse(String(latest.files)).some((file: string) => file.startsWith('pages/' + row.id + '/')))
-        throw new Error('页面包目录缺失：' + row.id);
-      continue;
-    }
-    const read = (file: string) => readRootFile(companion,'assets/' + dir + file);
-    if (!read(String(row.entry_file || 'index.html'))) throw new Error('页面入口缺失：' + row.id);
-    const manifest = read('entries.json');
-    if (manifest) for (const screen of JSON.parse(manifest.toString())) {
-      if (!read(screen.file)) throw new Error('分屏文件缺失：' + row.id);
-    }
-  }
+  // Page content (packages, blobs, milestones) lives in the database and needs no files beside it.
 }
 
 export function verifyCopiedInventory(db: DatabaseSync, companion: string) {

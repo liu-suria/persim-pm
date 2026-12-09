@@ -1,5 +1,4 @@
 import type { RequirementFlowView } from '@persim/shared';
-import { endpointFormFactor } from '@persim/shared';
 import { indexById } from '../lib/collections';
 import { reviewStatusMenuOpener } from './status-menu-event';
 import { Collapse } from '../components/ui/motion';
@@ -216,10 +215,8 @@ export function ReviewSidebar({
     pg: ReviewPage,
     options?: { subtitle?: string; menuPathTag?: string; versionCount?: number; activeOverride?: boolean; indentPx?: number }
   ) => {
-    const ep = endpointById.get(pg.endpointId ?? '');
-    const isDesktopEp = ep ? endpointFormFactor(ep.kind) === 'desktop' : false;
     return (
-      <SidebarPageRow key={pg.id} page={pg} projectId={projectId} mobileViewport={!isDesktopEp}
+      <SidebarPageRow key={pg.id} page={pg} projectId={projectId}
         active={options?.activeOverride ?? (selection.type === 'page' && selection.id === pg.id)}
         versionCount={options?.versionCount ?? 1} menuPathTag={options?.menuPathTag?.trim()} subtitle={options?.subtitle}
         indentPx={options?.indentPx} showStatusBadge={false}
@@ -249,7 +246,6 @@ export function ReviewSidebar({
       {epGroups.map((eg, egIdx) => {
         const epId = eg.pages[0]?.endpointId ?? null;
         const epMeta = epId ? endpoints.find(e => e.id === epId) : undefined;
-        const isDesktopEp = epMeta ? endpointFormFactor(epMeta.kind) === 'desktop' : false;
         const { flows: epFlows, ungroupedPages } = endpointGroupFlows(requirementFlows, r.id, epId, eg.pages);
 
         return (
@@ -261,7 +257,7 @@ export function ReviewSidebar({
             <div className="ml-3 border-l-2 border-[#f3e8d6] pl-1.5 pr-1.5">
               {epFlows.map((fl, fIdx) => (
                 <SidebarFlowRow key={fl.id} flow={fl} previousTitle={fIdx > 0 ? epFlows[fIdx - 1].title : null}
-                  selection={selection} projectId={projectId} pageById={pageById} mobileViewport={!isDesktopEp}
+                  selection={selection} projectId={projectId} pageById={pageById}
                   hideStatus={hideStatus} canChangeStatus={canChangeStatus}
                   onSelect={(pageId) => handleSelect({ type: 'page', id: pageId, flowId: fl.id })}
                   onOpenStatus={e => openStatus(e, 'flow', fl)} />

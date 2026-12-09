@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { resolveAssetsRootDir } from '../../utils/assets-root.js';
-import { recordPreviousPackages } from '../drafts/page-files.js';
-import { collectUnreferencedData, recordPurgedDirectory } from './purge-assets.js';
+import { collectUnreferencedData } from './purge-assets.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import type {
@@ -90,9 +88,6 @@ function pageDeleteImpact(db: DatabaseSync, pageId: string): TrashDeleteImpact {
 function purgePageRows(db: DatabaseSync, pageId: string): void {
   db.prepare(`DELETE FROM working_drafts WHERE entity_type = 'page_html' AND entity_id = ?`).run(pageId);
   db.prepare(`DELETE FROM milestones WHERE entity_type = 'page_html' AND entity_id = ?`).run(pageId);
-  const project = db.prepare('SELECT j.id,j.slug FROM projects j JOIN pages p ON p.project_id=j.id WHERE p.id=?').get(pageId)!;
-  recordPreviousPackages(db, resolveAssetsRootDir(db.location()), String(project.id), pageId);
-  recordPurgedDirectory(db, String(project.id), String(project.slug), pageId);
   // The page FK is SET NULL on purge. Preserve discussion history without reviving its open todos.
   db.prepare("UPDATE annotations SET status='dismissed', updated_at=? WHERE page_id=? AND status='open'").run(nowIso(), pageId);
   db.prepare('DELETE FROM pages WHERE id = ?').run(pageId);

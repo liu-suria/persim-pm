@@ -70,7 +70,6 @@ import {
   handleReportMissingUiComponent
 } from './handlers/ui-library-handlers.js';
 import { registerDevMcpToolPolicy, PRODUCT_TOOL_PERMISSIONS, projectIdsReferencedByToolArgs, productToolDenial, productContentViolation, toolScopeViolation, UI_CONFIG_WRITE_TOOLS } from './tool-scope.js';
-import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 
 export type { ProductMcpActor, ProductToolContext, ProductToolResult };
 
@@ -161,13 +160,11 @@ export function executeProductTool(
   name: string,
   args: Record<string, unknown>,
   auth: ProductMcpActor,
-  assetsRootDir: string,
   origin?: string
 ): ProductToolResult {
   const ctx: ProductToolContext = {
     db,
     auth,
-    assetsRootDir: assetsRootDir ?? '/var/lib/persim-pm/assets',
     origin
   };
 
@@ -306,7 +303,6 @@ export async function registerProductMcpServer(
   options: { dbPath?: string } = {}
 ): Promise<void> {
   registerDevMcpToolPolicy(app);
-  const assetsRootDir = resolveAssetsRootDir(options.dbPath);
 
   // Streamable HTTP GET probe: 401 when unauthenticated, 405 when authenticated
   app.get('/mcp', async (request, reply) => {
@@ -433,7 +429,7 @@ export async function registerProductMcpServer(
           current.allowedRequirementIds=reader.allowedRequirementIds;
           current.canViewPrd=reader.memberPermissions?.canViewPrd;
         }
-        const execute = () => executeProductTool(app.db, toolName, toolArgs, current, assetsRootDir, requestOrigin(request));
+        const execute = () => executeProductTool(app.db, toolName, toolArgs, current, requestOrigin(request));
         if (!UI_CONFIG_WRITE_TOOLS.has(toolName)) return execute();
         if (current.tokenId) return withAuditCredential(current.tokenId, execute);
         const bearer = extractMcpBearerToken(request);

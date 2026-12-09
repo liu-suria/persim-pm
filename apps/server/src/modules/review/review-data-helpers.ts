@@ -12,7 +12,7 @@ import { loadProjectStatusConfigs } from '../project-config/status-config.js';
 import { listProjectVersionsWithBindings } from '../versions/version-query.js';
 import type { GuestSessionPayload } from '../review-access/guest-session.js';
 import type { EnrichedMemberPermissions, resolveReviewActor } from '../review-access/review-actor.js';
-import { loadPageEntries } from '../../utils/page-entries.js';
+import { finalizedScreens, headScreens } from '../prototype-v2/page-source.js';
 import { snapshotRows } from '../review-access/snapshot-store.js';
 import { type Snapshot } from './snapshot-content.js';
 import { liveRequirementPageRefs, snapshotDocument } from '../review-access/snapshot-store.js';
@@ -21,7 +21,6 @@ import { parseJsonObject } from '../../utils/json.js';
 
 export interface AssembleReviewDataParams {
   app: FastifyInstance;
-  assetsRootDir: string;
   project: Record<string, unknown>;
   projectId: string;
   lite: boolean;
@@ -38,7 +37,6 @@ export interface AssembleReviewDataParams {
 export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
   const {
     app,
-    assetsRootDir,
     project,
     projectId,
     lite,
@@ -246,13 +244,13 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
       sourcePageId: (pg.source_page_id ?? pg.sourcePageId)
         ? String(pg.source_page_id ?? pg.sourcePageId)
         : null,
-      // entries.json lives with the live (unconfirmed) page files: readers who may not see drafts
-      // only get it once the page has a confirmed version.
+      // Screens are the views of the package the reader sees: the snapshot's frozen list, the head for
+      // draft readers, else the latest finalized package.
       entries: snapshot
         ? (Array.isArray(pg.entries) ? pg.entries : [])
-        : allowDrafts || ms
-          ? loadPageEntries(assetsRootDir, String(project.slug), String(pg.id))
-          : [],
+        : allowDrafts
+          ? headScreens(app.db, String(pg.id))
+          : finalizedScreens(app.db, projectId, String(pg.id)),
       sortOrder: Number(pg.sort_order ?? pg.sortOrder ?? 0),
       reviewStatus: String(liveStatuses?.get('page:' + pg.id)?.review_status ?? pg.review_status ?? pg.reviewStatus ?? 'ready'),
       confirmedVersion: Number(pg.confirmed_version ?? pg.confirmedVersion ?? 0),

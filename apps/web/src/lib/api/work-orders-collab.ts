@@ -347,7 +347,6 @@ export const workOrdersCollabApi = {
       targets: Array<import('@persim/shared').AcceptanceDecision & {
         id: string;
         draftRevision: string | null;
-        resourceWarning?: string;
         whenUnconfirmed: import('@persim/shared').AcceptanceDecision;
         code: string;
         title: string;

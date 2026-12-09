@@ -2,9 +2,7 @@ import { availableProjectMembers } from '../project-config/available-members.js'
 import { parseJsonOr } from '../../utils/json.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
 import { ARCHIVED_MESSAGE, projectArchived } from '../../utils/project-archive.js';
-import { initializeMilestonePackages } from '../drafts/milestone-packages.js';
 import { upsertProjectReleaseLog } from '../drafts/milestones.js';
-import type { SharedPackageFiles } from '../drafts/package-fingerprint.js';
 import { refinalizeReleaseItem } from './refinalize-item.js';
 import { createNotification } from '../notifications/delivery.js';
 import type { DatabaseSync } from 'node:sqlite';
@@ -13,7 +11,6 @@ import type { ChangelogSuggestionsResponse, ConfirmPendingReleaseResponse, OkIdR
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
-import { captureSharedProjectFiles, RetiredPageDependency } from './snapshot-content.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
@@ -62,9 +59,6 @@ function sendWorkerError(reply: FastifyReply, error: unknown) {
     if (error.code === 'empty_release_pages') {
       return reply.code(409).send({ error: error.message, code: error.code, pageCodes: error.pageCodes ?? [] });
     }
-    if (error.code === 'retired_page_dependency') {
-      return reply.code(409).send({ code: error.code, error: error.message });
-    }
     if (error.statusCode >= 400 && error.statusCode < 500) {
       return reply.code(error.statusCode).send({ error: error.message, ...(error.code ? { code: error.code } : {}) });
     }
@@ -75,7 +69,6 @@ function sendWorkerError(reply: FastifyReply, error: unknown) {
     return reply.code(409).send({ code: 'unconfirmed_changes', error: error.message, unconfirmed });
   }
   if (error instanceof EmptyReleasePages) return reply.code(409).send(error.response());
-  if (error instanceof RetiredPageDependency) return reply.code(409).send({ code: 'retired_page_dependency', error: error.message });
   if (error instanceof Error && (error as { statusCode?: number }).statusCode === 409) {
     return reply.code(409).send({ error: error.message });
   }
@@ -84,7 +77,6 @@ function sendWorkerError(reply: FastifyReply, error: unknown) {
 
 function commitPreparedSnapshot(
   db: DatabaseSync,
-  assetsRootDir: string,
   opts: {
     projectId: string;
     prepared: PreparedPublishResult;
@@ -108,15 +100,11 @@ function commitPreparedSnapshot(
       }
     }
 
-    // Re-verify project shared files & live unconfirmed set before entering the short final transaction.
-    const latestShared = captureSharedProjectFiles(assetsRootDir, prepared.projectSlug, () => {})
-      .map(([path, hash]) => ['assets/' + path, hash] as [string, string])
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    const latestSharedDigest = sha256(JSON.stringify(latestShared));
-    if (latestSharedDigest !== prepared.sharedFilesDigest) {
-      throw new CommandError('发布期间项目共享文件发生变化，请重新发布', 409);
+    // Re-verify the shared asset pins and the live unconfirmed set before entering the short final transaction.
+    const rechecked = selectConfirmedRelease(db, projectId);
+    if ((rechecked.manifest.sharedAssetHash ?? '') !== prepared.sharedFilesDigest) {
+      throw new CommandError('发布期间项目共享资源发生变化，请重新发布', 409);
     }
-    const rechecked = selectConfirmedRelease(db, projectId, assetsRootDir);
     if (JSON.stringify(rechecked.unconfirmed) !== JSON.stringify(prepared.unconfirmed)) {
       throw Object.assign(new Error('冻结期间草稿已变化，请核对排除清单'), {
         statusCode: 409,
@@ -251,8 +239,7 @@ function commitPreparedSnapshot(
   }
 }
 
-export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir: string): void {
-  initializeMilestonePackages(app.db, assetsRootDir);
+export function registerReviewSnapshotRoutes(app: FastifyInstance): void {
 
   app.get<{ Params:{id:string;requestId:string} }>('/api/projects/:id/snapshots/publish-requests/:requestId', async (request,reply) => {
     const project = resolveActiveProject(app.db,request.params.id);
@@ -266,7 +253,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     try {
-      const { unconfirmed } = selectConfirmedRelease(app.db, project.id, assetsRootDir);
+      const { unconfirmed } = selectConfirmedRelease(app.db, project.id);
       return { unconfirmed };
     } catch (error) {
       return sendWorkerError(reply, error);
@@ -290,12 +277,12 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
         if (projectArchived(app.db, project.id)) {
           throw new CommandError(ARCHIVED_MESSAGE, 423);
         }
-        const initial = selectConfirmedRelease(app.db, project.id, assetsRootDir);
+        const initial = selectConfirmedRelease(app.db, project.id);
         const changed = initial.unconfirmed.filter(item => item.reason === 'draft_changed');
         let count = 0;
         for (const item of changed) {
           refinalizeReleaseItem(app.db, {
-            projectId: project.id, type: item.type, id: item.id, note: '同步最新页面资源并重新定稿冻结', actor, assetsRootDir,
+            projectId: project.id, type: item.type, id: item.id, note: '同步最新页面资源并重新定稿冻结', actor,
           });
           count += 1;
         }
@@ -309,7 +296,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
             payload: { refrozenCount: count, itemIds: changed.map(i => i.id) },
           });
         }
-        const after = selectConfirmedRelease(app.db, project.id, assetsRootDir);
+        const after = selectConfirmedRelease(app.db, project.id);
         return { refrozenCount: count, remainingUnconfirmed: after.unconfirmed };
       });
 
@@ -347,7 +334,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
         if (projectArchived(app.db, project.id)) {
           throw new CommandError(ARCHIVED_MESSAGE, 423);
         }
-        const initial = selectConfirmedRelease(app.db, project.id, assetsRootDir);
+        const initial = selectConfirmedRelease(app.db, project.id);
         const targets = initial.unconfirmed.filter(item => {
           if (item.reason === 'draft_unverifiable') return false;
           if (scope === 'changed') return item.reason === 'draft_changed';
@@ -357,7 +344,6 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
           return true;
         });
 
-        const sharedFiles: SharedPackageFiles = new Map();
         let confirmed = 0;
         let skipped = 0;
         const confirmedIds: string[] = [];
@@ -366,8 +352,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
           // Each item converts and freezes in its own savepoint: a refused item is skipped with nothing left behind.
           try {
             refinalizeReleaseItem(app.db, {
-              projectId: project.id, type: item.type, id: item.id, note: confirmNote, actor, assetsRootDir,
-              sharedFiles,
+              projectId: project.id, type: item.type, id: item.id, note: confirmNote, actor,
             });
             confirmed += 1;
             confirmedIds.push(item.id);
@@ -390,7 +375,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
             payload: { scope, requirementId: requirementId || undefined, confirmedCount: confirmed, skippedCount: skipped, itemIds: confirmedIds },
           });
         }
-        const after = selectConfirmedRelease(app.db, project.id, assetsRootDir);
+        const after = selectConfirmedRelease(app.db, project.id);
         return { confirmedCount: confirmed, skippedCount: skipped, remainingUnconfirmed: after.unconfirmed };
       });
 
@@ -427,7 +412,6 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
         return await runSnapshotWorker<ChangelogSuggestionsResponse>(app.db, {
           op: 'changelog',
           projectId: project.id,
-          assetsRootDir,
         });
       } catch (error) {
         return sendWorkerError(reply, error);
@@ -501,7 +485,6 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
             {
               op: 'prepare_publish',
               projectId: project.id,
-              assetsRootDir,
               activate,
               acknowledgeUnconfirmed,
             },
@@ -513,7 +496,7 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
               }
             }
           );
-          commitPreparedSnapshot(app.db, assetsRootDir, {
+          commitPreparedSnapshot(app.db, {
             projectId: project.id,
             prepared,
             versionLabel: body.versionLabel,
@@ -552,11 +535,10 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
       const prepared = await runSnapshotWorker<PreparedPublishResult>(app.db, {
         op: 'prepare_publish',
         projectId: project.id,
-        assetsRootDir,
         activate,
         acknowledgeUnconfirmed,
       });
-      const response = commitPreparedSnapshot(app.db, assetsRootDir, {
+      const response = commitPreparedSnapshot(app.db, {
         projectId: project.id,
         prepared,
         versionLabel: body.versionLabel,
@@ -585,7 +567,6 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
           op: 'activate_check',
           projectId: project.id,
           snapId: request.params.snapId,
-          assetsRootDir,
           acknowledgeUnconfirmed,
         });
       } catch (error) {
@@ -594,14 +575,6 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
 
       if (checked.emptyPageCodes.length) {
         return reply.code(409).send(new EmptyReleasePages(checked.emptyPageCodes).response());
-      }
-      if (checked.inconsistentPackagePageCodes.length) {
-        return reply.code(409).send({
-          error: '旧快照记录的页面包与冻结内容不一致，无法还原定稿页面：' + checked.inconsistentPackagePageCodes.join('、') + '，请重新生成快照',
-        });
-      }
-      if (checked.invalidAssetPath) {
-        return reply.code(409).send({ error: '旧快照含不在发布范围的页面资源，请迁移依赖并重新冻结：' + checked.invalidAssetPath });
       }
 
       return runTransaction(app.db, () => {
@@ -744,5 +717,5 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance, assetsRootDir
     }
   );
 
-  registerVerdictAndConsistencyRoutes(app, assetsRootDir);
+  registerVerdictAndConsistencyRoutes(app);
 }

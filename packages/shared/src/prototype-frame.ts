@@ -2,18 +2,15 @@
 export const prototypeSandbox = 'allow-scripts allow-forms allow-modals allow-popups allow-downloads';
 export const prototypeAssetPath = '/__prototype-assets/';
 
+/** The grant-scoped root a prototype document loads its page package's files from. */
 export interface PrototypeBootstrap {
   assetRoot: string;
-  sharedAssetRoot?: string;
-  projectSlug: string;
   snapshotId?: string;
 }
 
 const WECHAT_SDK = 'https://res.wx.qq.com/open/js/jweixin-1.6.0.js';
-export function prototypePolicy(assetRoot = '', html = '', sharedAssetRoot = ''): string {
-  const roots = [assetRoot, sharedAssetRoot && sharedAssetRoot !== assetRoot ? sharedAssetRoot : '']
-    .filter(Boolean)
-    .join(' ');
+export function prototypePolicy(assetRoot = '', html = ''): string {
+  const roots = assetRoot;
   const scripts = ["'unsafe-inline'", roots].filter(Boolean).join(' ');
   return [
     "default-src 'none'",
@@ -234,20 +231,9 @@ function htmlAttribute(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
-export function rewritePrototypeAssetUrls(input: string, bootstrap: PrototypeBootstrap): string {
-  const prefix = '/project-assets/' + bootstrap.projectSlug + '/';
-  // Authored documents may use either the full project URL or a root-relative URL.
-  const origin = new URL(bootstrap.assetRoot).origin;
-  input = input.replaceAll(origin + prefix, prefix);
-  if (bootstrap.snapshotId)
-    input = input.replaceAll(prefix + '__review/' + bootstrap.snapshotId + '/', prefix);
-  const sharedBase = bootstrap.sharedAssetRoot ?? bootstrap.assetRoot;
-  return input.replaceAll(prefix, sharedBase + 'shared/');
-}
-
 export function isolatePrototypeDocument(raw: string, bootstrap?: PrototypeBootstrap, base?: string): string {
-  const html = bootstrap ? rewritePrototypeAssetUrls(raw, bootstrap) : raw;
-  const policy = prototypePolicy(bootstrap?.assetRoot, html, bootstrap?.sharedAssetRoot);
+  const html = raw;
+  const policy = prototypePolicy(bootstrap?.assetRoot, html);
   const baseTag = bootstrap
     ? '<base href="' + htmlAttribute(base ?? bootstrap.assetRoot + 'page/') + '">'
     : '';

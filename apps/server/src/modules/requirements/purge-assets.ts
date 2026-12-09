@@ -1,11 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { registerManualCleanup } from '../../db/manual-cleanup.js';
 
-export function recordPurgedDirectory(db: DatabaseSync, projectId: string, slug: string, pageId?: string) {
-  const path = pageId ? slug + '/pages/' + pageId : slug;
-  const reason = pageId ? '页面已彻底删除，磁盘目录待人工核对' : '项目已彻底删除，磁盘目录待人工核对';
-  registerManualCleanup(db, 'purge', 'assets', path, pageId ?? projectId, reason);
-  if (!pageId) registerManualCleanup(db, 'purge', 'assets-private', slug, projectId, reason);
+/** A purged project's private attachment folder is left for manual review (page content lives in the database). */
+export function recordPurgedDirectory(db: DatabaseSync, projectId: string, slug: string) {
+  registerManualCleanup(db, 'purge', 'assets-private', slug, projectId, '项目已彻底删除，附件目录待人工核对');
 }
 
 export function collectUnreferencedData(db: DatabaseSync) {

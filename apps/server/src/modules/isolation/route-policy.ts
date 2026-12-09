@@ -57,7 +57,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'review-password', methods: ['POST'], pattern: proj('review-password'), review: 'project', projectFrom: 'param', auth: 'member' },
 
   // ── Review content (guest links may read) ───────────────────────────────────
-  { id: 'project-assets', methods: ['GET'], pattern: /^\/project-assets\/([^/]+)\/.+$/, review: 'any', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'review-data', methods: ['GET'], pattern: proj('review-data'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'review-content', methods: ['GET'], pattern: proj('review-(?:pages|requirements)/[^/]+/.+'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'shared-assets-read', methods: ['GET'], pattern: proj('shared/[^/]+/.+'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
@@ -258,7 +257,7 @@ export function routedPath(request: RoutedRequest): string {
     .join('/');
 }
 
-/** True when the path belongs to a guarded namespace (API, MCP, project assets). */
+/** True when the path belongs to a guarded namespace (API, MCP). */
 export function isGuardedPath(pathOnly: string): boolean {
-  return /^\/(?:api|mcp|dev-mcp|project-assets)(?:\/|$)/.test(pathOnly);
+  return /^\/(?:api|mcp|dev-mcp)(?:\/|$)/.test(pathOnly);
 }

@@ -2,11 +2,31 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AuthenticatedDevToken } from '../review-access/dev-auth.js';
 import { resolveHandoffScope } from './handoff-scope.js';
 import { snapshotRows } from '../review-access/snapshot-store.js';
-import { snapshotDocument, snapshotFile } from '../review-access/snapshot-store.js';
+import { snapshotDocument } from '../review-access/snapshot-store.js';
+import { readPackageFile } from '../prototype-v2/package-store.js';
+import { resolveSharedAsset } from '../prototype-v2/shared-assets.js';
+import type { SharedAssetPins } from '../prototype-v2/page-source.js';
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { readReviewStoryboard } from '../flows/storyboard.js';
 import type { ReleaseMilestone } from '../review/confirmed-release.js';
 import { activeProjectRiskFlags, projectRiskFlagMeta } from '../ai-governance/risk-flags.js';
+
+/** Every file of a sealed page package (index.html and the files it loads), base64-encoded. */
+function packageFiles(db: DatabaseSync, packageId: string): Array<{ path: string; base64: string }> {
+  const paths = db.prepare('SELECT path FROM page_package_files WHERE package_id = ? ORDER BY path').all(packageId) as Array<{ path: string }>;
+  return paths.flatMap(({ path }) => {
+    const file = readPackageFile(db, packageId, path);
+    return file ? [{ path, base64: Buffer.from(file.bytes).toString('base64') }] : [];
+  });
+}
+
+/** The project shared assets at the versions the release pinned: sent once, not inside each page. */
+function pinnedSharedFiles(db: DatabaseSync, projectId: string, pins: SharedAssetPins) {
+  return Object.entries(pins).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).flatMap(([path, pin]) => {
+    const asset = resolveSharedAsset(db, projectId, path, pin.version);
+    return asset ? [{ path, version: pin.version, base64: Buffer.from(asset.bytes).toString('base64') }] : [];
+  });
+}
 
 /** Project confirmed content onto the effective requirement and document permissions before serialization. */
 export function readHandoffRelease(db: DatabaseSync, projectId: string, token: AuthenticatedDevToken | undefined, requirementFilter: string) {
@@ -52,7 +72,7 @@ export function readHandoffRelease(db: DatabaseSync, projectId: string, token: A
     id: string;
     requirement_id: string;
     entries?: unknown;
-    packagePaths?: string[];
+    packageId?: string | null;
     endpoint_id: string | null;
     code: string;
     legacy_code: string;
@@ -79,8 +99,7 @@ export function readHandoffRelease(db: DatabaseSync, projectId: string, token: A
         return [String(r.id), {...meta, content}];
       }));
     }
-    // Legacy snapshots predate package capture. Stay on the versions in their manifest
-    // and read their confirmed milestones, even if a newer version exists in the workbench.
+    // Without a published release: the confirmed milestones of the versions the rows name.
     const versions = JSON.stringify(rows.filter(row => row.confirmed_version > 0).map(row => [row.id, row.confirmed_version]));
     const selected = db.prepare(`SELECT m.entity_id, m.id, m.version, m.label, m.note,
       CASE WHEN ? THEN m.content ELSE '' END AS content, m.content_hash, m.confirmed_by, m.confirmed_at
@@ -95,7 +114,6 @@ export function readHandoffRelease(db: DatabaseSync, projectId: string, token: A
   const prdMilestones = milestones('requirement_prd', reqRows);
   const pageMilestones = milestones('page_html', pageRows);
   const confirmedPagesByReq = new Map<string, Array<Record<string, unknown>>>();
-  const visiblePageIds = new Set(pageRows.map(p => p.id));
   for (const pg of pageRows) {
     const ms = pageMilestones.get(pg.id);
     if (!ms) continue;
@@ -116,10 +134,7 @@ export function readHandoffRelease(db: DatabaseSync, projectId: string, token: A
         source: snapshot ? 'snapshot' : 'current_page', code: pg.code, title: pg.title, menuPath: pg.menu_path || '',
         changeNote: pg.change_note || '', specMd: pg.spec_md || ''
       },
-      ...(snapshot && frozenPackages ? {entries: pg.entries, files: (pg.packagePaths ?? []).filter(path => {
-        const owner = /^pages\/([^/]+)\//.exec(path)?.[1];
-        return !owner || !allowed || visiblePageIds.has(owner);
-      }).map(path => ({path, base64:snapshotFile(db, snapshot.id, 'assets/' + path)!.toString('base64')}))} : {}),
+      ...(snapshot && frozenPackages ? {entries: pg.entries, files: pg.packageId ? packageFiles(db, pg.packageId) : []} : {}),
       confirmedVersion: Number(ms.version),
       confirmedAt: ms.confirmed_at,
       milestone: {
@@ -174,8 +189,7 @@ export function readHandoffRelease(db: DatabaseSync, projectId: string, token: A
   const snapshotFields = {
     ...(snapshot ? {snapshot: {id:snapshot.id, versionLabel:snapshot.versionLabel},
       // Project-level scripts, styles and data shared by every page: sent once, not inside each page.
-      ...(frozenPackages && pageRows.length ? {sharedFiles: (snapshot.manifest.sharedPaths ?? []).map(path =>
-        ({path, base64:snapshotFile(db, snapshot.id, 'assets/' + path)!.toString('base64')}))} : {}),
+      ...(frozenPackages && pageRows.length ? {sharedFiles: pinnedSharedFiles(db, projectId, snapshot.manifest.sharedAssetPins ?? {})} : {}),
       standalonePages: [...confirmedPagesByReq].filter(([id]) => !reqRows.some(r => r.id === id)).flatMap(([,pages]) => pages)} : {}),
   };
   const reqIdSet = new Set(confirmedRequirements.map(r => r.id));

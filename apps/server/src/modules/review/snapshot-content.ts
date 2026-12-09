@@ -2,14 +2,11 @@ import { sha256 } from '../../utils/ids.js';
 import { listProjectFlowBlueprints, listProjectFlows } from '../flows/service.js';
 import { projectReviewFlows } from '../flows/review-projection.js';
 import { readAcceptanceItems } from '../requirements/acceptance-items.js';
-import { isReviewAssetPath } from '../../utils/assets-root.js';
 import { reviewFlowRows, reviewLinkRows, reviewNotificationRows } from '../page-graph/review-relations.js';
 import { scanPageMarkupEdges } from '../page-graph/link-scan.js';
 import type { PageDbRow } from '../page-graph/page-graph-types.js';
-import { pageResourceValidator } from '../drafts/page-resources.js';
-import { lstatSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { readRootFile } from '../../utils/safe-file.js';
+import { listPackageSharedRefs, readPackage } from '../prototype-v2/package-store.js';
+import { missingLocalReferences, packageScreens } from '../prototype-v2/page-source.js';
 import type { ReleaseMilestone } from './confirmed-release.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
@@ -20,17 +17,6 @@ import { liveRequirementPageRefs } from '../review-access/snapshot-store.js';
 import { CommandError } from '../../utils/command.js';
 
 export type { FrozenCatalog, Manifest, RequirementPageRefRow, Row, Snapshot, SnapshotItem };
-
-function captureConflict() {
-  return new CommandError('冻结期间资源已变更，请重新生成快照', 409);
-}
-
-export class RetiredPageDependency extends Error {
-  readonly statusCode = 409;
-  constructor(path: string) {
-    super('冻结失败：资源所属页面已删除或不在发布范围，请先将依赖迁入存活页面或项目共享目录：' + path);
-  }
-}
 
 function reviewEndpointStyles(db: DatabaseSync, projectId: string, endpoints: Row[]) {
   const themes: Record<string, string> = {};
@@ -49,7 +35,6 @@ export function prepareReviewContent(
   project: { id: string; slug: string },
   manifest: Manifest,
   milestones: Map<string, ReleaseMilestone>,
-  assetsRootDir: string,
   inserted?: Set<string>,
   collectNewBlobs?: Map<string, Buffer>
 ) {
@@ -58,9 +43,6 @@ export function prepareReviewContent(
   const addBlob = collectNewBlobs
     ? null
     : db.prepare('INSERT OR IGNORE INTO review_content_blobs(hash,bytes) VALUES(?,?)');
-  const readBlob = db.prepare(inserted || collectNewBlobs
-    ? 'SELECT bytes FROM review_content_blobs WHERE hash=?'
-    : 'SELECT bytes FROM milestone_asset_blobs WHERE hash=?');
   const capturedFiles = new Map<string, string>();
   const localBytes = new Map<string, Buffer>();
   function capture(path: string, bytes: Buffer, hash = sha256(bytes)) {
@@ -77,25 +59,7 @@ export function prepareReviewContent(
     capturedFiles.set(path, hash);
     return hash;
   }
-  function readCaptured(path: string) {
-    const hash = capturedFiles.get(path);
-    if (!hash) return undefined;
-    const local = localBytes.get(hash);
-    if (local) return local;
-    const row = readBlob.get(hash);
-    if (!row) throw captureConflict(); // A concurrent purge collected this as-yet unreferenced blob.
-    return Buffer.from(row.bytes as Uint8Array);
-  }
-
   const activePageIds = new Set(manifest.pages.map(p => p.id));
-  function readDependency(path: string, packageFiles: ReadonlySet<string>) {
-    const owner = /^pages\/([^/]+)\//.exec(path)?.[1];
-    if (owner && !activePageIds.has(owner)) {
-      throw new RetiredPageDependency(path);
-    }
-    // Project-level files come from the publish-time copy; a page's own files from its confirmed package.
-    return !owner || packageFiles.has(path) ? readCaptured('assets/' + path) : undefined;
-  }
   // The candidate owns its criteria from creation, even if activated after another edit.
   for (const requirement of manifest.requirements) {
     const criteria = readAcceptanceItems(db, project.id, requirement.id).map(
@@ -117,42 +81,21 @@ export function prepareReviewContent(
     .all(project.id);
   const { themes, runtimes } = reviewEndpointStyles(db, project.id, endpoints);
   const emptyPageCodes: string[] = [];
-  const pageFiles = db.prepare(`SELECT f.path,f.hash,b.bytes FROM milestone_asset_files f
-    JOIN milestone_asset_blobs b ON b.hash=f.hash WHERE f.milestone_id=? ORDER BY f.path`);
-  const packagePaths = new Map<string, string[]>();
   const pageItems = new Map(manifest.pages.map(page => [page.id, page]));
+  // Each page publishes the sealed package its latest version froze (selectConfirmedRelease checked it):
+  // its views are the page's screens, and every shared asset it loads must be pinned by this release.
+  const pins = manifest.sharedAssetPins ?? {};
   for (const page of manifest.pages) {
-    const ms = milestones.get(page.id)!;
-    if (!ms.entry_file) throw new CommandError('无法还原旧版定稿页面包，请核对并重新定稿：' + page.code, 409);
-    page.entryFile = ms.entry_file;
-    page.bundleHash = ms.package_hash ?? ms.content_hash;
-    const main = 'pages/' + page.id + '/' + ms.entry_file;
-    const paths = [main];
-    packagePaths.set(page.id, paths);
-    for (const file of pageFiles.iterate(ms.id)) {
-      const path = String(file.path);
-      const owner = /^pages\/([^/]+)\//.exec(path)?.[1];
-      if (owner && !activePageIds.has(owner)) throw new RetiredPageDependency(path);
-      // The milestone text is the canonical main document, including for DB-only drafts.
-      if (path === main) continue;
-      // Project-level files (shared scripts, data) are read from disk at publish time below.
-      if (!owner) continue;
-      paths.push(path);
-      capture('assets/' + path, Buffer.from(file.bytes as Uint8Array), String(file.hash));
-    }
+    const packageId = page.packageId;
+    const pkg = packageId ? readPackage(db, packageId) : null;
+    if (!packageId || !pkg) throw new CommandError('页面的定稿版本是旧格式，请重新定稿：' + page.code, 409);
+    const missing = missingLocalReferences(db, packageId);
+    if (missing.length) throw new CommandError('页面引用的本地文件不在定稿包里，请重新定稿：' + page.code + ' → ' + missing.slice(0, 5).join('、'), 409);
+    const unpinned = listPackageSharedRefs(db, packageId).map(r => r.logical_path.toLowerCase()).filter(path => !pins[path]);
+    if (unpinned.length) throw new CommandError('页面引用的共享资源尚未发布：' + page.code + ' → ' + unpinned.slice(0, 5).join('、'), 409);
+    page.bundleHash = pkg.package_hash;
+    page.entries = packageScreens(db, packageId);
   }
-  const sharedFiles = captureSharedProjectFiles(assetsRootDir, project.slug, capture);
-  const existsOnDisk = (path: string) => {
-    try { return readRootFile(join(assetsRootDir, project.slug), path) !== undefined; } catch { return true; }
-  };
-  /** Re-read the shared files right before commit: a release must not mix two batches on disk. */
-  const verifySharedFiles = () => {
-    if (JSON.stringify(captureSharedProjectFiles(assetsRootDir, project.slug, () => {})) !== JSON.stringify(sharedFiles)) {
-      throw new CommandError('发布期间项目共享文件发生变化，请重新发布', 409);
-    }
-  };
-  const shared = sharedFiles.map(([path, hash]) => ['assets/' + path, hash]).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
-  manifest.sharedAssetHash = sha256(JSON.stringify(shared));
   const readContent = db.prepare('SELECT content FROM milestones WHERE id=?');
   for (const kind of ['requirements', 'pages'] as const) {
     for (const row of kind === 'pages' ? pages : requirements) {
@@ -168,36 +111,10 @@ export function prepareReviewContent(
         capture('documents/requirements-confirmed/' + id, bytes);
         continue;
       }
-      const entry = ms.entry_file!;
-      row.entry_file = entry;
-      row.packagePaths = packagePaths.get(id);
-      capture(`assets/pages/${id}/${entry}`, bytes);
+      const item = pageItems.get(id)!;
+      row.packageId = item.packageId;
+      row.entries = item.entries;
       if (!bytes.toString().trim()) emptyPageCodes.push(String(row.code));
-    }
-  }
-  for (const row of pages) {
-    const id = String(row.id);
-    const page = pageItems.get(id)!;
-    const list = readCaptured(`assets/pages/${id}/entries.json`);
-    const entries = list ? JSON.parse(list.toString()) : [];
-    if (!Array.isArray(entries)) throw new Error('无效的分屏清单：' + row.code);
-    page.entries = row.entries = entries;
-    const allowedFiles = new Set(packagePaths.get(id));
-    // A reference missing from the release is an error only when the file exists on disk (it was left
-    // out of the confirmed package). A file that does not exist anywhere was already broken at the
-    // source and is published as it is, instead of blocking the whole project's release.
-    const validate = pageResourceValidator(project.slug, id, path => {
-      const bytes = readDependency(path, allowedFiles);
-      if (bytes || !existsOnDisk(path)) return bytes;
-      throw new CommandError('页面引用的文件不在定稿包里，请重新定稿：' + row.code + ' → ' + path, 409);
-    }, { strictProjectReferences:true, allowMissingAssets:true });
-    validate(page.entryFile!, String(readContent.get(milestones.get(id)!.id)!.content));
-    for (const entry of entries) {
-      if (!entry || typeof entry.file !== 'string' || entry.file.includes('..')) throw new Error('无效分屏路径：' + row.code);
-      if (entry.file === page.entryFile) continue;
-      const sub = readCaptured(`assets/pages/${id}/${entry.file}`);
-      if (!sub?.toString().trim()) throw new Error('分屏文件缺失或为空：' + row.code + ' ' + entry.file);
-      validate(entry.file, sub.toString());
     }
   }
   const pageLinks = reviewLinkRows(db, project.id).filter(link => link.origin !== 'auto_scan' &&
@@ -226,42 +143,6 @@ export function prepareReviewContent(
     versions: listProjectVersionsWithBindings(app.db, project.id).map(v => ({ ...v, requirementIds: v.requirementIds.filter(id =>
       reqIds.has(id) || pages.some(page => String(page.requirement_id) === id)) }))
   };
-  return { catalog, files: capturedFiles, emptyPageCodes, sharedPaths: sharedFiles.map(([path]) => path), verifySharedFiles };
+  return { catalog, files: capturedFiles, emptyPageCodes };
 }
 
-/**
- * Project-level files (shared scripts, styles, data) are taken from disk when a release is published:
- * which of them a page loads at runtime cannot be known reliably at confirmation time. Each page's own
- * folder comes from its confirmed package instead, so other pages' folders, hidden files and reserved
- * upload folders are skipped here.
- */
-export function captureSharedProjectFiles(assetsRootDir: string, slug: string, capture: (path: string, bytes: Buffer) => void) {
-  if (!/^[\w-]+$/.test(slug)) return [];
-  const root = join(assetsRootDir, slug);
-  for (const dir of [assetsRootDir, root]) {
-    if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) {
-      throw new CommandError('项目资源目录不能重定向', 409);
-    }
-  }
-  const found: Array<[string, string]> = [];
-  const walk = (dir: string) => {
-    let entries;
-    try { entries = readdirSync(join(root, dir), { withFileTypes: true }); } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-      throw error;
-    }
-    for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
-      const path = dir + entry.name;
-      if (entry.name.startsWith('.') || (!dir && entry.name.toLowerCase() === 'pages') || !isReviewAssetPath(path)) continue;
-      if (entry.isDirectory()) walk(path + '/');
-      else if (entry.isFile()) {
-        const bytes = readRootFile(root, path);
-        if (bytes) { capture('assets/' + path, bytes); found.push([path, sha256(bytes)]); }
-      }
-    }
-  };
-  walk('');
-  return found;
-}
-
-// A release-specific base also pins relative CSS imports, scripts and images.

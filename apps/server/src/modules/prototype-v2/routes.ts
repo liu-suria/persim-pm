@@ -1,9 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
-import { readHead } from './heads.js';
-import { recordedFrozenPackage } from './frozen-identity.js';
-import { readPackage, readPackageFile } from './package-store.js';
-import { activeReviewSnapshot, snapshotRows } from '../review-access/snapshot-store.js';
+import { readPackageFile } from './package-store.js';
+import { isPagePackage, resolvePagePackage } from './page-source.js';
+import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
 import { canViewUnconfirmedDrafts, resolveReviewActor } from '../review-access/review-actor.js';
 import { resolveSharedAsset } from './shared-assets.js';
@@ -98,39 +97,19 @@ export function registerPrototypeV2Routes(app: FastifyInstance, options: { requi
       guestSession,
       reviewHost: Boolean(request.reviewSiteProjectId),
     });
-    // A formal review shows only the pages its active snapshot publishes (as the page render does).
-    if (!draftsAllowed && snapshot && !snapshotRows(snapshot, 'pages').some(row => row.id === page.id)) {
-      return reply.code(404).send({ error: '页面不在当前评审版本中' });
-    }
-    // Only packages versions recorded when they were finalized (recordedFrozenPackage), never one written onto a
-    // version afterwards.
-    const confirmed = (app.db
-      .prepare(
-        `SELECT package_id, content_hash, confirmed_at FROM milestones
-         WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND package_id IS NOT NULL
-         ORDER BY version DESC`
-      )
-      .all(project.id, page.id) as Array<{ package_id: string; content_hash: string; confirmed_at: string | null }>)
-      .map(r => recordedFrozenPackage(app.db, r))
-      .filter((id): id is string => Boolean(id));
-
+    // Exactly the package the page render shows this reader (resolvePagePackage); `?pkg=` may only name it.
+    const source = resolvePagePackage(app.db, {
+      projectId: project.id,
+      pageId: page.id,
+      snapshot: draftsAllowed ? undefined : snapshot,
+      draftsAllowed,
+    });
+    if (!source.ok) return reply.code(source.status).send({ error: source.error });
     const requestedPkg = request.query?.pkg?.trim();
-    let packageId: string | null = null;
-    if (requestedPkg) {
-      const pkg = readPackage(app.db, requestedPkg);
-      if (pkg && pkg.page_id === page.id && pkg.project_id === project.id && (draftsAllowed || confirmed.includes(pkg.id))) {
-        packageId = pkg.id;
-      }
-    } else if (draftsAllowed) {
-      const head = readHead(app.db, page.id);
-      packageId = head && head.project_id === project.id ? head.draft_package_id : null;
-    } else {
-      packageId = confirmed[0] ?? null;
-    }
-
-    if (!packageId) {
+    if (requestedPkg && requestedPkg !== source.packageId && !(draftsAllowed && isPagePackage(app.db, requestedPkg, project.id, page.id))) {
       return reply.code(404).send({ error: '页面包不存在' });
     }
+    const packageId = requestedPkg || source.packageId;
 
     const file = readPackageFile(app.db, packageId, `assets/${relAsset}`);
     if (!file) {

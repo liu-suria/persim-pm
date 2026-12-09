@@ -1,4 +1,3 @@
-import { loadPageEntries } from '../../utils/page-entries.js';
 import { runTransaction } from '../../db/connection.js';
 import { listPageSpecRevisions, restorePageSpecRevision, searchProjectPages } from '../../db/page-storage-index.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
@@ -11,8 +10,8 @@ import { isValidPageChangeRole } from '../project-config/dictionaries.js';
 import type { PageChangeRole } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nextSequentialCode, nowIso } from '../../utils/ids.js';
-import { readLegacyPageSource } from '../drafts/legacy-page-source.js';
 import { cloneAtomicPage } from '../prototype-v2/clone-page.js';
+import { headScreens, PAGE_HEAD_FLAGS_SQL } from '../prototype-v2/page-source.js';
 import { normalizeCanonicalKey } from '../page-graph/link-scan.js';
 import { getDefaultProjectStatus } from '../project-config/status-config.js';
 import {
@@ -26,13 +25,8 @@ import { workbenchActor } from '../../utils/actor.js';
 
 /** Page (prototype) CRUD under a requirement: list, create, clone, patch, delete. */
 export function registerPageRoutes(
-  app: FastifyInstance,
-  ctx: {
-    assetsRootDir: string;
-    loadPageEntriesForProject: (projectId: string) => (pageId: string) => Array<{ code: string; title: string; file: string }>;
-  }
+  app: FastifyInstance
 ): void {
-  const { assetsRootDir, loadPageEntriesForProject } = ctx;
 
   app.get<{ Params: { id: string } }>('/api/projects/:id/pages', async (request, reply) => {
     const id = request.params.id;
@@ -46,17 +40,14 @@ export function registerPageRoutes(
     const params = allowedRequirementIds ? [id, JSON.stringify([...allowedRequirementIds])] : [id];
     const rows = app.db.prepare(`SELECT pg.id, pg.project_id, pg.requirement_id, pg.endpoint_id, pg.code, pg.title,
       pg.entry_file, pg.confirmed_version, pg.confirmed_at, pg.updated_at,
-      EXISTS(SELECT 1 FROM working_drafts d WHERE d.entity_type='page_html' AND d.entity_id=pg.id AND d.slot='current') AS has_current_draft,
-      EXISTS(SELECT 1 FROM working_drafts d WHERE d.entity_type='page_html' AND d.entity_id=pg.id AND d.slot='previous') AS has_previous_draft
+      ${PAGE_HEAD_FLAGS_SQL}
       FROM pages pg JOIN requirements r ON r.id=pg.requirement_id AND r.project_id=pg.project_id
       WHERE pg.project_id=? AND pg.deleted_at IS NULL AND r.deleted_at IS NULL ${scope}
       ORDER BY r.code, pg.sort_order, pg.created_at, pg.id`).all(...params);
     const pages: PageItem[] = rows.map(pg => ({
       id: String(pg.id), projectId: id, requirementId: String(pg.requirement_id),
       endpointId: pg.endpoint_id === null ? null : String(pg.endpoint_id), code: String(pg.code), title: String(pg.title),
-      entryFile: String(pg.entry_file), entries: loadPageEntries(assetsRootDir, String(project.slug), String(pg.id))
-        .filter(e => e && typeof e.file === 'string')
-        .map(e => ({ file: e.file, code: typeof e.code === 'string' ? e.code : '', title: typeof e.title === 'string' ? e.title : '' })),
+      entryFile: String(pg.entry_file), entries: headScreens(app.db, String(pg.id)),
       confirmedVersion: Number(pg.confirmed_version), confirmedAt: pg.confirmed_at === null ? null : String(pg.confirmed_at),
       hasCurrentDraft: Boolean(pg.has_current_draft), hasPreviousDraft: Boolean(pg.has_previous_draft), updatedAt: String(pg.updated_at)
     }));
@@ -75,9 +66,8 @@ export function registerPageRoutes(
     const rows = app.db
       .prepare(`${PAGE_SELECT} WHERE pg.requirement_id = ? ORDER BY pg.sort_order ASC, pg.created_at ASC`)
       .all(req.id) as unknown as PageRow[];
-    const entries = loadPageEntriesForProject(req.project_id);
     return {
-      pages: rows.map(pg => mapPageRow(pg, entries(pg.id)))
+      pages: rows.map(pg => mapPageRow(pg, headScreens(app.db, pg.id)))
     } satisfies PagesListResponse;
   });
 
@@ -124,9 +114,8 @@ export function registerPageRoutes(
     const rows = app.db
       .prepare(`${PAGE_SELECT} WHERE pg.requirement_id = ? ORDER BY pg.sort_order ASC, pg.created_at ASC`)
       .all(req.id) as unknown as PageRow[];
-    const entries = loadPageEntriesForProject(req.project_id);
     return {
-      pages: rows.map(pg => mapPageRow(pg, entries(pg.id)))
+      pages: rows.map(pg => mapPageRow(pg, headScreens(app.db, pg.id)))
     } satisfies PagesListResponse;
   });
 
@@ -222,8 +211,6 @@ export function registerPageRoutes(
         if (!sourcePage) {
           return reply.code(404).send({ error: '该项目中不存在源页面' });
         }
-        // A headless source is read (and a multi-screen or incomplete one refused) before anything is written.
-        const legacySource = readLegacyPageSource(app.db, assetsRootDir, sourcePage.id);
 
         let canonicalKey = String(sourcePage.canonical_key ?? '').trim();
         if (!canonicalKey) {
@@ -326,15 +313,12 @@ export function registerPageRoutes(
             ts
           );
 
-        // The copy is always an atomic v2 head of its own: a v2 source's current package is copied, a legacy
-        // source's HTML (draft, folder or latest milestone) is converted through the gate, or the copy is refused
-        // with 422. No legacy draft or page folder is written; the source is never touched.
+        // The copy is an atomic v2 head of its own, copied from the source's current package.
         cloneAtomicPage(app.db, {
           projectId: req.project_id,
           sourcePageId: sourcePage.id,
           newPageId,
-          actor: workbenchActor(request),
-          legacySource
+          actor: workbenchActor(request)
         });
 
         app.db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, req.project_id);
@@ -357,7 +341,7 @@ export function registerPageRoutes(
           .get(newPageId) as unknown as PageRow;
         reply.code(201);
         return {
-          page: mapPageRow(row, loadPageEntriesForProject(row.project_id)(row.id)),
+          page: mapPageRow(row, headScreens(app.db, row.id)),
           clonedFrom: sourcePage.id
         } satisfies PageCloneResponse;
       });

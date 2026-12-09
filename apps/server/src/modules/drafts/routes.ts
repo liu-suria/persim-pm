@@ -12,7 +12,6 @@ import { batchConfirmRequirementMilestones, requirementChecklist, ChecklistConfl
 import { confirmMilestone } from './milestones.js';
 import { readEditableDraft, externalDraftPrecondition, isDraftEntityType, resolveEntityProjectId, restorePreviousDraft, saveWorkingDraft } from './service.js';
 import { listMilestones } from './milestone-history.js';
-import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { CommandError } from '../../utils/command.js';
 
@@ -118,8 +117,6 @@ export async function registerDraftRoutes(
   app: FastifyInstance,
   options: { dbPath?: string } = {}
 ): Promise<void> {
-  const assetsRootDir =
-    resolveAssetsRootDir(options.dbPath);
 
   // A page_html save or restore is refused (409 LEGACY_WRITE_ON_V2_PAGE) inside the service: page content is
   // atomic v2 only. PRD drafts save and restore as before.
@@ -154,7 +151,6 @@ export async function registerDraftRoutes(
     try {
       const milestone = confirmMilestone(app.db, {
         expectedRevision: body.expectedRevision,
-        assetsRootDir,
         projectId,
         entityType,
         entityId,
@@ -179,7 +175,7 @@ export async function registerDraftRoutes(
       return reply.code(400).send({ error: `entityType 无效：${entityType}` });
     }
     draftProjectId(entityType, entityId, undefined, request.workbenchProjectScope);
-    return readEditableDraft(app.db, entityType, entityId, assetsRootDir) satisfies DraftResponse;
+    return readEditableDraft(app.db, entityType, entityId) satisfies DraftResponse;
   });
 
   app.put<{
@@ -199,7 +195,7 @@ export async function registerDraftRoutes(
 
     try {
       const result = saveOrRestore('save', {
-        ...externalDraftPrecondition(body.expectedRevision, assetsRootDir),
+        ...externalDraftPrecondition(body.expectedRevision),
         projectId,
         entityType,
         entityId,
@@ -259,7 +255,7 @@ export async function registerDraftRoutes(
       const projectId = draftProjectId(entityType, entityId, body.projectId, request.workbenchProjectScope);
       try {
         const result = saveOrRestore('restore', {
-          ...externalDraftPrecondition(body.expectedRevision, assetsRootDir),
+          ...externalDraftPrecondition(body.expectedRevision),
           projectId,
           entityType,
           entityId,
@@ -296,7 +292,7 @@ export async function registerDraftRoutes(
   });
 
   app.get<{ Params: { id: string } }>('/api/requirements/:id/confirm-all/preview', async request => ({
-    checklist: runTransaction(app.db, () => requirementChecklist(app.db, request.params.id, assetsRootDir))
+    checklist: runTransaction(app.db, () => requirementChecklist(app.db, request.params.id))
   }));
 
   app.post<{
@@ -313,7 +309,6 @@ export async function registerDraftRoutes(
     try {
       const result = batchConfirmRequirementMilestones(app.db, {
         checklist: body.checklist,
-        assetsRootDir,
         requirementId: request.params.id,
         summaryNote,
         confirmedBy

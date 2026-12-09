@@ -78,7 +78,6 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
         lines.push(
           `  ${item.type === 'page_html' ? '页面' : 'PRD'} · ${item.code} ${item.title} · ${action}`
         );
-        if (item.resourceWarning) lines.push(`    ⚠ ${item.resourceWarning}`);
       }
       if (scope.lintErrors?.length) {
         const findings=scope.lintErrors.map(issue=>{

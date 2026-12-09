@@ -20,14 +20,13 @@ export function HomeRequirementDeliverables({
   hideStatus = false,
   onNavigateMode,
 }: HomeRequirementDeliverablesProps) {
-  const warmPage = (pageId?: string, entryFile?: string, isMobile = true) => {
+  // Warms a page's default view (what a click opens), keyed by its confirmed revision.
+  const warmPage = (pageId?: string) => {
     if (!projectId || !pageId) return;
     const pg = pages.find(x => x.id === pageId);
     const rev = pg ? `r2-${pg.confirmedVersion ?? 0}-${pg.updatedAt ?? ''}` : undefined;
     prefetchPageRender(
       reviewRenderHref(projectId, pageId, {
-        entryFile: entryFile || pg?.entryFile,
-        mobileViewport: isMobile,
         rev: rev && rev !== 'r2-0-' ? rev : undefined,
       })
     );
@@ -53,7 +52,7 @@ export function HomeRequirementDeliverables({
             key={fl.id}
             type="button"
             disabled={!firstPageId}
-            onMouseEnter={() => warmPage(firstPageId, firstPageNode?.page?.entryFile, true)}
+            onMouseEnter={() => warmPage(firstPageId)}
             onClick={() => {
               if (firstPageId) {
                 onNavigateMode('requirements', {
@@ -88,7 +87,7 @@ export function HomeRequirementDeliverables({
         <button
           key={p.id}
           type="button"
-          onMouseEnter={() => warmPage(p.id, p.entryFile, false)}
+          onMouseEnter={() => warmPage(p.id)}
           onClick={() =>
             onNavigateMode('requirements', {
               type: 'page',

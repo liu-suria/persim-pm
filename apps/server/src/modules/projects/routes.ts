@@ -4,8 +4,6 @@ import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runTransaction } from '../../db/connection.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
-import { reserveProjectDirectories } from '../../utils/project-assets.js';
-import { recordPreviousPackages } from '../drafts/page-files.js';
 import { collectUnreferencedData, recordPurgedDirectory } from '../requirements/purge-assets.js';
 import { mapEndpointRow, type EndpointRow } from '../project-config/endpoint-mapper.js';
 import type { EndpointCreateResponse, EndpointsListResponse, ProjectDeleteResponse, ProjectResponse, ProjectRestoreResponse, ProjectsListResponse } from '@persim/shared';
@@ -119,7 +117,6 @@ function purgeProject(
     if (expectedDeletedAt === undefined && app.db.prepare(
       "SELECT 1 FROM project_trash_history WHERE project_id=?"
     ).get(existing.id)) throw new CommandError('请提供回收站中的 deletedAt 确认本次删除', 409);
-    recordPreviousPackages(app.db, resolveAssetsRootDir(app.db.location()), existing.id);
     recordPurgedDirectory(app.db, existing.id, existing.slug);
     // Capture even noncanonical attachment paths before the project cascades remove their owners.
     app.db.prepare(`INSERT OR IGNORE INTO manual_cleanup_items(kind,root,relative_path,source_id,reason)
@@ -259,8 +256,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       .replace(/[^A-Z0-9_]/g, '')
       .slice(0, 16);
 
-    let rollbackDirectories: (() => void) | undefined;
-    try {
+    {
       runTransaction(app.db, () => {
         if (key) {
           const prior = app.db.prepare(`SELECT r.intent_hash, r.project_id, p.deleted_at FROM project_create_requests r
@@ -282,14 +278,10 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         const reserved = app.db.prepare(`SELECT 1 FROM projects WHERE slug=?
           UNION ALL SELECT 1 FROM manual_cleanup_items
           WHERE disposition IS NULL AND (relative_path=? OR relative_path LIKE ?) LIMIT 1`);
-        const assetsRoot = resolveAssetsRootDir(app.db.location());
-        const privateRoot = join(dirname(assetsRoot), 'assets-private');
+        // A slug still named by a pending cleanup item, or by a private attachment folder, is not reused.
+        const privateRoot = join(dirname(resolveAssetsRootDir(app.db.location())), 'assets-private');
         let slug = baseSlug;
-        while (true) {
-          if (!reserved.get(slug, slug, slug + '/%') && !lstatSync(join(privateRoot, slug), { throwIfNoEntry: false })) {
-            rollbackDirectories = reserveProjectDirectories(assetsRoot, slug);
-            if (rollbackDirectories) break;
-          }
+        while (reserved.get(slug, slug, slug + '/%') || lstatSync(join(privateRoot, slug), { throwIfNoEntry: false })) {
           slug = baseSlug + '-' + createId('slug').slice(-4);
         }
 
@@ -318,9 +310,6 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
             .run(actor, key, fingerprint, id);
         }
       });
-    } catch (error) {
-      rollbackDirectories?.();
-      throw error;
     }
 
     const row = app.db
