@@ -429,12 +429,30 @@ it('a snapshot item an earlier build wrote naming a back-filled package is not a
   });
   assert.deepEqual(resolved, { packageId: null, recordedRejected: false });
   assert.deepEqual(snapshotPageMissingFiles(app.db, { snapshotId: snapshot.id, page: { id: page, packageId: later }, mainHtml: html, resolved }), []);
-  // Had the frozen document linked a file only the back-filled package holds, rendering it would lose that file.
-  const linking = doc('<main><img src="./assets/price-chart.png" alt=""></main>');
-  assert.deepEqual(
-    snapshotPageMissingFiles(app.db, { snapshotId: snapshot.id, page: { id: page, packageId: later }, mainHtml: linking, resolved }),
-    ['assets/price-chart.png'],
-  );
+});
+
+it('a snapshot falling back to its frozen document is checked only on files the named package holds, as the asset route reads them', async () => {
+  saveAtomicPage(app.db, page, doc('<main>V1</main>'));
+  await confirm('page_html', page);
+  const snapshot = (await ok('POST', base + '/snapshots', { activate: false })).snapshot as { id: string };
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  const digest = createHash('sha256').update(png).digest('hex');
+  const named = saveAtomicPage(app.db, page, doc('<main>B</main>'), {
+    assets: { 'assets/price-chart.png': png, ['assets/' + digest + '.png']: png },
+  }).packageId;
+  const missing = (body: string) => snapshotPageMissingFiles(app.db, {
+    snapshotId: snapshot.id, page: { id: page, packageId: named }, mainHtml: doc(body), resolved: { packageId: null, recordedRejected: false },
+  });
+  // A file only the named package holds, however the link spells it, is missing from the frozen files.
+  assert.deepEqual(missing('<img src="./assets/price-chart.png">'), ['assets/price-chart.png']);
+  assert.deepEqual(missing('<img src="./assets/./price%2Dchart.png">'), ['assets/price-chart.png']);
+  // A script's directory string or a file the package does not hold is not judged.
+  assert.deepEqual(missing('<script>const dir="./assets/images/";</script><img src="./assets/other.png">'), []);
+  // A content-addressed file frozen at its verified content address is readable.
+  app.db.prepare('INSERT OR IGNORE INTO review_content_blobs(hash, bytes) VALUES (?, ?)').run(digest, png);
+  app.db.prepare('INSERT INTO review_snapshot_files(snapshot_id, path, hash) VALUES (?, ?, ?)')
+    .run(snapshot.id, 'assets/project-assets/content/' + digest + '.png', digest);
+  assert.deepEqual(missing(`<img src="./assets/${digest}.png">`), []);
 });
 
 it('a candidate snapshot whose own frozen package lacks a linked file is not activated, even acknowledged', async () => {
@@ -448,6 +466,12 @@ it('a candidate snapshot whose own frozen package lacks a linked file is not act
   const refused = await send('POST', base + '/snapshots/' + snap.id + '/activate', { acknowledgeUnconfirmed: true });
   assert.equal(refused.statusCode, 409, refused.body.slice(0, 300));
   assert.equal((app.db.prepare('SELECT status FROM review_snapshots WHERE id=?').get(snap.id) as { status: string }).status, 'candidate');
+  // An older manifest that names no package renders the version's package all the same, so it is refused too.
+  const manifest = JSON.parse((app.db.prepare('SELECT manifest_json FROM review_snapshots WHERE id=?').get(snap.id) as { manifest_json: string }).manifest_json);
+  for (const item of manifest.pages) delete item.packageId;
+  app.db.prepare('UPDATE review_snapshots SET manifest_json = ? WHERE id = ?').run(JSON.stringify(manifest), snap.id);
+  const unnamed = await send('POST', base + '/snapshots/' + snap.id + '/activate', { acknowledgeUnconfirmed: true });
+  assert.equal(unnamed.statusCode, 409, unnamed.body.slice(0, 300));
 });
 
 it('a percent-encoded package asset is inlined in the review render', async () => {
@@ -493,4 +517,11 @@ it('a headless page linking its own file through a path that normalizes into its
   assert.equal(res.statusCode, 409, res.body.slice(0, 300));
   assert.match(res.json().error, /P-001 Page/);
   assert.match(res.json().error, /manual\.pdf/);
+});
+
+it('a headless page linking its own file whose name starts with two dots fails the export', async () => {
+  headlessPage(doc('<main>DL<a href="./..manual.pdf" download>manual</a></main>'), { '..manual.pdf': '%PDF-1.4 manual' });
+  const res = await exportBundle();
+  assert.equal(res.statusCode, 409, res.body.slice(0, 300));
+  assert.match(res.json().error, /\.\.manual\.pdf/);
 });

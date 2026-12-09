@@ -1,4 +1,7 @@
+import { posix } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-content.js';
+import { snapshotFile } from '../review-access/snapshot-store.js';
 import { sha256 } from '../../utils/ids.js';
 import { localAssetReferences } from '../prototype-v2/gate.js';
 import { isSealedV2Package, missingLocalReferences, recordedFrozenPackage, resolveFrozenPackage } from '../prototype-v2/frozen-identity.js';
@@ -92,11 +95,15 @@ export function resolveSnapshotPackage(
 }
 
 /**
- * The package-local files a snapshot page would render without, judged on what the snapshot itself froze (never
- * the current head or precheck). Rendering from a package: the local files its index.html links that it lacks.
- * Rendering a v2 page's frozen document instead (its item named a package that does not stand in): the local
- * files that document links that the snapshot did not freeze under the page's folder. Activation refuses a page
- * with any, so a release never goes live with a broken image or download.
+ * The files a snapshot page would render without, judged on what the snapshot itself froze (never the current
+ * head or precheck). Activation refuses a page with any, so a release never goes live missing a linked file.
+ *
+ * - Rendering from a package: the package-local files its index.html links that it lacks.
+ * - A v2 page item whose named package does not stand in renders the snapshot's frozen document. Only the files
+ *   that package holds and the document links are judged (a file an earlier build may have kept only in that
+ *   package), each looked up the way the frozen asset route reads it: the browser's normalized, decoded path
+ *   under the page's folder, or its verified content address. Anything else in the frozen document is the
+ *   legacy page's own business, as it was before; it is never judged by the v2 reference walk.
  */
 export function snapshotPageMissingFiles(
   db: DatabaseSync,
@@ -105,15 +112,25 @@ export function snapshotPageMissingFiles(
   const { snapshotId, page, mainHtml, resolved } = input;
   if (resolved.packageId) return missingLocalReferences(db, resolved.packageId);
   if (!page.packageId) return [];
-  const frozen = db.prepare('SELECT 1 FROM review_snapshot_files WHERE snapshot_id = ? AND path = ?');
-  const held = (path: string) => Boolean(frozen.get(snapshotId, 'assets/pages/' + page.id + '/' + path));
-  const decoded = (path: string) => {
+  const packageFiles = new Set(
+    (db.prepare("SELECT path FROM page_package_files WHERE package_id = ? AND path <> 'index.html'").all(page.packageId) as Array<{ path: string }>)
+      .map(f => String(f.path))
+  );
+  if (!packageFiles.size) return [];
+  const browserPath = (ref: string) => {
+    let path = ref.split(/[?#]/)[0]!;
     try {
-      return decodeURIComponent(path);
+      path = decodeURIComponent(path);
     } catch {
-      return path;
+      // kept as written
     }
+    return posix.normalize(path).replace(/^\.\//, '');
   };
-  const refs = localAssetReferences(mainHtml).map(ref => ref.split(/[?#]/)[0]!);
-  return [...new Set(refs)].filter(path => !held(path) && !held(decoded(path)));
+  const readable = (path: string) => {
+    if (snapshotFile(db, snapshotId, 'assets/pages/' + page.id + '/' + path)) return true;
+    const alias = legacyContentPath(path);
+    return Boolean(alias && verifiedLegacyContent(alias, snapshotFile(db, snapshotId, 'assets/' + alias)));
+  };
+  const linked = new Set(localAssetReferences(mainHtml).map(browserPath));
+  return [...linked].filter(path => packageFiles.has(path) && !readable(path));
 }

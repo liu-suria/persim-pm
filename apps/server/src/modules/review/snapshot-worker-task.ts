@@ -240,7 +240,9 @@ export function executeSnapshotWorkerOp(
       // same package. Otherwise the frozen document alone cannot stand in for a v2 page.
       inconsistentPackagePageCodes = (manifest.pages ?? [])
         .filter(page => {
-          if (!page.packageId) return false;
+          // A page item without a package id still renders the package its confirmed version recorded, so it
+          // is checked as well; one that resolves to none and names none renders its legacy frozen files.
+          if (!page.packageId && !page.confirmedVersion) return false;
           const mainHtml = snapshotFile(db, existing.id, 'documents/pages/' + page.id)?.toString() ?? '';
           const resolved = resolveSnapshotPackage(db, { projectId: project.id, snapshotId: existing.id, page, mainHtml });
           if (resolved.recordedRejected && !resolved.packageId) return true;

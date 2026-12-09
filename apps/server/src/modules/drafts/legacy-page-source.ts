@@ -129,7 +129,7 @@ function carryRef(
   }
   // A link the gate does not judge is refused by where it lands (`sub/../manual.pdf` is the page's own file), so
   // it is never left out silently; any other reference with `../` stays for the gate to refuse.
-  const gateRefuses = self || rel.startsWith('..') || (!link && raw.includes('../'));
+  const gateRefuses = self || rel === '..' || rel.startsWith('../') || (!link && raw.includes('../'));
   const target = packageAssetPath(rel, ctx.files);
   const bytes = ctx.files.get(rel);
   // A link is carried only when it opens a page file that exists: a screen link (`*.html`) is navigation the
