@@ -5,6 +5,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
 import { assertWorkbenchProjectAccess } from '../auth/project-scope.js';
+import { versionLaunchDateSql } from './version-query.js';
 import { localDate } from '../../utils/time-zone.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
 import { refuse } from '../../utils/command.js';
@@ -31,7 +32,7 @@ export function registerRolloutRoutes(app: FastifyInstance) {
     const { id, versionId } = req.params;
     const version = db
       .prepare(
-        `SELECT p.id AS project,p.time_zone AS zone,v.launched_date AS legacyDate,v.unverified_launch_date AS previousReport
+        `SELECT p.id AS project,p.time_zone AS zone,${versionLaunchDateSql} AS launchDate
       FROM project_versions v JOIN projects p ON p.id=v.project_id WHERE p.deleted_at IS NULL AND v.id=? AND (p.id=? OR p.slug=?)`
       )
       .get(versionId, id, id);
@@ -44,19 +45,18 @@ export function registerRolloutRoutes(app: FastifyInstance) {
       zone: String(version.zone),
       allowed,
       versionId,
-      legacyDate: version.legacyDate,
-      previousReport: version.previousReport
+      launchDate: version.launchDate
     };
   }
   const eligibleRequirements =
     db.prepare(`SELECT r.id,r.code,r.title FROM project_version_requirements b JOIN requirements r ON r.id=b.requirement_id
     WHERE b.version_id=? AND r.project_id=? AND r.deleted_at IS NULL ORDER BY r.id`);
   app.get<Route>(path, (req) => {
-    const { project, versionId, allowed, legacyDate, previousReport } = context(req);
+    const { project, versionId, allowed } = context(req);
     const rows = db
       .prepare(
         `SELECT id,released_at AS releasedAt,coverage,evidence,requirements_json AS targets,recorded_by AS recordedBy
-      FROM version_rollouts WHERE version_id=? ORDER BY released_at DESC,recorded_at DESC,id`
+      FROM version_rollouts WHERE version_id=? AND kind='confirmed' ORDER BY released_at DESC,recorded_at DESC,id`
       )
       .all(versionId) as unknown as Array<Omit<VersionRollout, 'requirements'> & { targets: string }>;
     const rollouts = rows
@@ -65,14 +65,15 @@ export function registerRolloutRoutes(app: FastifyInstance) {
     const eligible = eligibleRequirements.all(versionId, project) as VersionRollout['requirements'];
     return {
       rollouts,
-      unverifiedDate: allowed ? null : rows.length ? previousReport : legacyDate,
+      unverifiedDate: allowed ? null : db.prepare(`SELECT local_date FROM version_rollouts
+        WHERE version_id=? AND kind='reported' ORDER BY rowid LIMIT 1`).get(versionId)?.local_date ?? null,
       choices: eligible.filter((r) => !allowed || allowed.has(r.id)),
       canRecordUnbound: !eligible.length && !allowed
     };
   });
   app.post<Route>(path, (req, reply) =>
     runTransaction(db, () => {
-      const { project, versionId, zone, allowed, legacyDate } = context(req);
+      const { project, versionId, zone, allowed, launchDate } = context(req);
       const body = req.body;
       const requestId = field(body?.requestId, 150, '发布批次请求标识');
       const coverage = field(body?.coverage, 500, '实际覆盖范围');
@@ -111,9 +112,6 @@ export function registerRolloutRoutes(app: FastifyInstance) {
       const targets = eligible.filter((r) => ids.includes(String(r.id)));
       if (targets.length !== ids.length || (!targets.length && eligible.length))
         refuse('请从本版本绑定的需求中选择实际已上线的需求', 409);
-      if (!db.prepare('SELECT 1 FROM version_rollouts WHERE version_id=?').get(versionId)) {
-        db.prepare('UPDATE project_versions SET unverified_launch_date=launched_date WHERE id=?').run(versionId);
-      }
       const id = createId('rollout');
       const actor = workbenchActor(req);
       const now = nowIso();
@@ -134,17 +132,14 @@ export function registerRolloutRoutes(app: FastifyInstance) {
         now
       );
       remember.run(versionId, requestId, id);
-      db.prepare(
-        `UPDATE project_versions SET launched_date=(SELECT local_date FROM version_rollouts WHERE version_id=?
-      ORDER BY released_at,recorded_at,id LIMIT 1),updated_at=? WHERE id=?`
-      ).run(versionId, now, versionId);
+      db.prepare('UPDATE project_versions SET updated_at=? WHERE id=?').run(now, versionId);
       logAudit(db, {
         projectId: project,
         actor,
         action: 'version.rollout_confirmed',
         entityType: 'version',
         entityId: versionId,
-        payload: { rolloutId: id, requirementIds: ids, previousLaunchDate: legacyDate }
+        payload: { rolloutId: id, requirementIds: ids, previousLaunchDate: launchDate }
       });
       return reply.code(201).send({ id });
     })

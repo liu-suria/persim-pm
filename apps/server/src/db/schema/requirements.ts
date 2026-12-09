@@ -138,7 +138,6 @@ export const REQUIREMENTS_DDL = `
       status TEXT NOT NULL DEFAULT 'planning',
       notes TEXT NOT NULL DEFAULT '',
       planned_date TEXT,
-      launched_date TEXT,
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,

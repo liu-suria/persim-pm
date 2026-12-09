@@ -1,5 +1,5 @@
 import { availableProjectMembers } from '../project-config/available-members.js';
-import { requirementInProject } from '../../utils/primitives.js';
+import { parseJsonObject, requirementInProject } from '../../utils/primitives.js';
 import { releaseLogInScope, workOrderInScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { normalizeScopeType, parseScopeIdsJson, resolveMemberAllowedRequirementIds, resolveProjectRolePermissions } from '../project-config/permissions.js';
@@ -21,7 +21,7 @@ export interface NotificationAudience {
   entityType?: string;
   entityId?: string | null;
   annotationId?: string | null;
-  targetMemberIds: string[];
+  targetMemberIds: string[] | null;
 }
 
 export function memberNotificationFilter(db: DatabaseSync, projectId: string, memberId: string) {
@@ -65,7 +65,7 @@ export function memberNotificationFilter(db: DatabaseSync, projectId: string, me
     return !!page && (!allowed || allowed.has(String(page.requirement_id)));
   }
   return (event: NotificationAudience) => {
-    if (event.targetMemberIds.length && !event.targetMemberIds.includes(memberId)) return false;
+    if (event.targetMemberIds !== null && !event.targetMemberIds.includes(memberId)) return false;
     if (['status_changed', 'version_status_changed'].includes(event.type) && !permissions.canViewStatusLogs) return false;
     const isIssue = ['dev_issue.created', 'dev_issue.replied', 'dev_issue_created'].includes(event.type);
     const isOrder = ['work_order.created', 'work_order.rework', 'work_order.accepted', 'work_order.reopened'].includes(event.type);
@@ -74,17 +74,12 @@ export function memberNotificationFilter(db: DatabaseSync, projectId: string, me
       const log = db.prepare('SELECT label,value_json FROM project_release_logs WHERE project_id=? AND id=?').get(projectId, event.entityId ?? '');
       if (!log) return false;
       try {
-        const value = JSON.parse(String(log.value_json));
+        const value = parseJsonObject(log.value_json);
         // A scope edit must not expose an older notification containing different prose.
         if (event.title !== '发版更新：' + String(value.title ?? log.label) ||
             event.body !== String(value.content ?? value.summary ?? '').trim()) return false;
         return releaseLogInScope(value, !allowed && Boolean(member.can_view_prd), seesReleaseRequirement, seesReleasePage);
       } catch { return false; }
-    }
-    // Historical log notifications lack a stable log ID. Their first target cannot
-    // authorize the remaining prose for a restricted reader.
-    if (event.type === 'release_published' && (event.entityType === 'requirement' || event.title?.startsWith('发版更新：'))) {
-      return !allowed && Boolean(member.can_view_prd);
     }
     // R6 carries the editor's unstructured, whole-snapshot notes. Never forward that
     // copy after either kind of grant was narrowed, even for an old addressed event.

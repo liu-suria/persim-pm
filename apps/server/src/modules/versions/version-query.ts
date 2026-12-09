@@ -8,16 +8,24 @@ export interface ProjectVersionRow {
   status: string;
   notes: string;
   planned_date: string | null;
-  launched_date: string | null;
+  launchedDate: string | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
 }
 
+// A confirmed instant takes precedence over a date-only report. local_date is the
+// calendar date captured by the project at the time, independent of later zone edits.
+export const versionLaunchDateSql = `(SELECT local_date FROM version_rollouts
+  WHERE version_id=v.id ORDER BY kind, released_at, recorded_at, CASE WHEN kind='reported' THEN rowid END, id LIMIT 1)`;
+
+export const selectVersionSql = `SELECT v.id,v.project_id,v.code,v.title,v.status,v.notes,v.planned_date,
+  v.sort_order,v.created_at,v.updated_at,${versionLaunchDateSql} AS launchedDate FROM project_versions v`;
+
 export function listProjectVersionsWithBindings(db: DatabaseSync, projectId: string) {
   const rows = db
     .prepare(
-      `SELECT * FROM project_versions
+      `${selectVersionSql}
        WHERE project_id = ?
        ORDER BY sort_order DESC, created_at DESC`
     )
@@ -48,7 +56,7 @@ export function listProjectVersionsWithBindings(db: DatabaseSync, projectId: str
     status: r.status,
     notes: r.notes,
     plannedDate: r.planned_date,
-    launchedDate: r.launched_date,
+    launchedDate: r.launchedDate,
     sortOrder: Number(r.sort_order ?? 0),
     requirementIds: reqsByVersion.get(r.id) ?? [],
     createdAt: r.created_at,

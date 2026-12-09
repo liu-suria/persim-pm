@@ -63,7 +63,8 @@ export function GovernanceOpsCard({
       setMonthlyBudgetUsd(String(data.config.monthlyBudgetUsd));
       setWarnThresholdPct(String(data.config.warnThresholdPct));
     } catch (err) {
-      setBudgetError(errorText(err, '读取预算配置失败'));
+      setBudget(null);
+      setBudgetError('预算不可用。' + errorText(err, '读取预算配置失败'));
     }
   }, []);
   useEffect(() => {
@@ -125,7 +126,8 @@ export function GovernanceOpsCard({
       setBudget(saved);
       onNotify('AI 成本预算配置已更新', 'success');
     } catch (err) {
-      onNotify(errorText(err, '更新预算失败'), 'error');
+      setBudget(null);
+      setBudgetError('预算不可用。' + errorText(err, '更新预算失败'));
     } finally {
       setSavingBudget(false);
     }

@@ -22,7 +22,7 @@ export interface NotificationRow {
   entity_type?: string;
   entity_id?: string | null;
   source_annotation_id?: string | null;
-  target_member_ids_json?: string;
+  target_member_ids_json: string | null;
   is_read: number;
   reader_read_at?: string | null;
   created_at: string;
@@ -42,8 +42,13 @@ export interface CreateNotificationInput {
   targetMemberIds?: string[] | null;
 }
 
-export function parseMemberIdsJson(raw?: string | null): string[] {
-  return parseJsonArray(raw).map(String).filter(Boolean);
+function memberIds(value: unknown): string[] {
+  return Array.isArray(value) && value.every(id => typeof id === 'string' && id.length > 0)
+    ? [...new Set<string>(value)] : [];
+}
+
+export function parseMemberIdsJson(raw: string | null): string[] | null {
+  return raw === null ? null : memberIds(parseJsonArray(raw));
 }
 
 export function mapNotificationRow(row: NotificationRow) {
@@ -75,14 +80,11 @@ export function createNotification(db: DatabaseSync, input: CreateNotificationIn
   const projectId = input.projectId ?? null;
   const entityType = String(input.entityType ?? '').trim();
   const entityId = input.entityId ?? null;
-  const targetMemberIds = Array.isArray(input.targetMemberIds)
-    ? Array.from(new Set(input.targetMemberIds.map(String).filter(Boolean)))
-    : [];
-  // Historical [] rows are broadcasts. Keep an empty selection distinct both in storage and on push.
-  if (Array.isArray(input.targetMemberIds) && !targetMemberIds.length) targetMemberIds.push('__none__');
+  const targetMemberIds = input.targetMemberIds == null ? null : memberIds(input.targetMemberIds);
 
   if (type === 'release_published' && entityId && projectId) {
     const snapshot = db.prepare('SELECT status FROM review_snapshots WHERE id=? AND project_id=?').get(entityId, projectId);
+    if (entityType === 'release' && !snapshot) throw new CommandError('正式发布通知需要本项目的快照标识', 409);
     if (snapshot && snapshot.status !== 'active') throw new CommandError('快照激活后才能发布正式通知', 409);
   }
 
@@ -101,25 +103,19 @@ export function createNotification(db: DatabaseSync, input: CreateNotificationIn
     targetId,
     entityType,
     entityId,
-    JSON.stringify(targetMemberIds),
+    targetMemberIds === null ? null : JSON.stringify(targetMemberIds),
     input.annotationId ?? null,
     ts
   );
 
-  const row = db
-    .prepare('SELECT * FROM notifications WHERE id = ?')
-    .get(id) as unknown as NotificationRow;
-
-  // Fire-and-forget external push dispatch to matching members & workbench admins
-  if (!options?.deferPush) afterCommit(db, () => triggerExternalPushesAsync(db, {
-    projectId,
-    type,
-    title,
-    body,
-    entityType, entityId, targetId, annotationId: input.annotationId,
-    targetMemberIds
-  }));
-
+  const read = db.prepare('SELECT * FROM notifications WHERE id = ?');
+  const row = read.get(id) as unknown as NotificationRow;
+  if (!options?.deferPush) afterCommit(db, () => {
+    const committed = read.get(id) as unknown as NotificationRow | undefined;
+    if (committed) triggerExternalPushesAsync(db, {
+      ...mapNotificationRow(committed), annotationId: committed.source_annotation_id
+    });
+  });
   return mapNotificationRow(row);
 }
 

@@ -269,6 +269,9 @@ describe('v2.7.4 audit fixes', () => {
         url: `/api/projects/${projectId}/members`,
         payload: { scopeType: 'project', username: 'adm', displayName: '管理员', role: 'admin', password: 'Password123!' }
       });
+      const recipient = await app.inject({ method: 'POST', url: `/api/projects/${projectId}/members`,
+        payload: { scopeType: 'project', username: 'status_qa', role: 'qa', password: 'Password123!' } });
+      assert.equal(recipient.statusCode, 201, recipient.body);
       const adm = await memberLogin(app, projectId, 'adm');
       const upd = await app.inject({
         method: 'POST',

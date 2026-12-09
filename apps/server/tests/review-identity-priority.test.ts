@@ -203,7 +203,7 @@ it('version notifications sign and exclude the same actor on both hosts', async 
   const id = created.json().version.id;
   for (const [host, status, signer, targets] of [
     ['localhost', 'published', 'staff', [memberId]],
-    [reviewHost, 'planning', 'pmb', ['__none__']],
+    [reviewHost, 'planning', 'pmb', []],
   ] as const) {
     const res = await app.inject({ method: 'POST', url: root + '/review-status', headers: { host, cookie: both },
       payload: { kind: 'version', id, status } });
@@ -351,7 +351,7 @@ it('a suspended role receives neither annotation notices nor personal pushes', a
   assert.deepEqual({
     recipients: JSON.parse(String(notice.target_member_ids_json)),
     totalPushes: transport.mock.callCount()
-  }, { recipients: ['__none__'], totalPushes: 1 });
+  }, { recipients: [], totalPushes: 1 });
 });
 
 it('preview inbox read and read-all belong to the displayed workbench user', async t => {
