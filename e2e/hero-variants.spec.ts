@@ -32,8 +32,9 @@ test('a reviewer compares draft hero visuals side by side and records a preferen
   // The AI delivers the variants as views of one v2 page (style-a/b/c), via MCP.
   const token = await issueDevToken(request, playwright, baseURL, pid, { track: 'product', label: 'e2e-hero' });
   const mcp = await playwright.request.newContext({ baseURL: test.info().config.metadata.apiURL });
+  // A fresh code per run: a retry must not land on the page (and votes) an earlier attempt left behind.
   const pageId = await createV2PageViaMcp(mcp, {
-    url: '/mcp', token, requirementId, code: 'E2E-HERO', title: '首屏主视觉小样',
+    url: '/mcp', token, requirementId, code: 'E2E-HERO-' + crypto.randomUUID().slice(0, 8).toUpperCase(), title: '首屏主视觉小样',
     views: [
       { key: 'style-a', title: '风格 A · 暖色', body: variantBody('A', '#fde68a'), default: true },
       { key: 'style-b', title: '风格 B · 冷色', body: variantBody('B', '#bfdbfe') },
@@ -70,6 +71,10 @@ test('a reviewer compares draft hero visuals side by side and records a preferen
     expect(box).not.toBeNull();
     expect(Math.abs(box!.width - boxes[0]!.width)).toBeLessThan(1);
     expect(Math.abs(box!.height - boxes[0]!.height)).toBeLessThan(1);
+  }
+  // Each frame renders its own view, not the page's default one.
+  for (const [i, label] of ['A', 'B', 'C'].entries()) {
+    await expect(dialog.frameLocator('iframe').nth(i).getByRole('heading', { name: '主视觉 ' + label })).toBeVisible();
   }
 
   await dialog.getByRole('button', { name: '选择方案 B为首选' }).click();

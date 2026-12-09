@@ -2,12 +2,19 @@ import { expect, type APIRequestContext } from '@playwright/test';
 
 export type V2View = { key: string; title: string; body: string; default?: boolean };
 
-/** A single-source v2 page: one index.html whose screens are `<template data-view>`, addressed by view key. */
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/**
+ * A single-source v2 page: one index.html whose screens are `<template data-view>`, addressed by view key.
+ * Titles are text (escaped); `body` is an HTML fragment.
+ */
 export function v2PageHtml(views: V2View[]): string {
+  for (const v of views) expect(v.key, 'view key').toMatch(/^[a-z0-9][a-z0-9_-]*$/);
   const templates = views
-    .map(v => `<template data-view="${v.key}" data-view-title="${v.title}"${v.default ? ' data-default' : ''}>${v.body}</template>`)
+    .map(v => `<template data-view="${v.key}" data-view-title="${escapeHtml(v.title)}"${v.default ? ' data-default' : ''}>${v.body}</template>`)
     .join('\n');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${views[0]?.title ?? 'page'}</title></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(views[0]?.title ?? 'page')}</title></head><body>
 <div data-view-outlet></div>
 ${templates}
 </body></html>`;

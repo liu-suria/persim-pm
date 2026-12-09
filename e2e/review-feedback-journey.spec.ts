@@ -276,7 +276,7 @@ test('a prototype annotation reopens the published secondary screen that owns it
   await login(page);
   const note = '核对第二屏的明细 ' + stamp();
   const result = await page.request.post('/api/projects/' + projectId + '/annotations', { data: {
-    targetType: 'page', pageId: target, targetId: target, content: note, xPct: 30, yPct: 40, anchorText: 'detail · pin:30.0,40.0',
+    targetType: 'page', pageId: target, targetId: target, content: note, xPct: 30, yPct: 40, anchorText: code + '-DETAIL · pin:30.0,40.0',
   } });
   const ann = (await result.json()).annotation;
   await page.goto(site + '&view=home&comments=1&annotation=' + ann.id);
