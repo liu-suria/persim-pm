@@ -54,7 +54,6 @@ export interface FlowNodeView {
     requirementTitle: string;
     endpointId: string | null;
     canonicalKey: string;
-    entryFile: string;
     changeNote?: string;
     specBullets?: string[];
   } | null;

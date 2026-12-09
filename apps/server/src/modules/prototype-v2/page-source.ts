@@ -77,7 +77,10 @@ export function resolvePagePackage(
 export type PageScreen = { code: string; title: string; file: string };
 
 export function packageScreens(db: DatabaseSync, packageId: string): PageScreen[] {
-  return listPackageViews(db, packageId).map(v => ({ code: v.view_key, title: v.title, file: v.view_key }));
+  // The default view first (what the page opens on), then the package's own order.
+  return listPackageViews(db, packageId)
+    .sort((a, b) => b.is_default - a.is_default || a.sort_order - b.sort_order)
+    .map(v => ({ code: v.view_key, title: v.title, file: v.view_key }));
 }
 
 /** The screens of a page's head (what workbench readers see live), or none for a page without a prototype. */

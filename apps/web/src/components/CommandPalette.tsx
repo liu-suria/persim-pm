@@ -472,7 +472,6 @@ export function CommandPalette({
                         </div>
                         <div className="text-[11px] text-stone-500 truncate">
                           原型页{pg.projectName ? ` · ${pg.projectName}` : ''}
-                          {pg.entryFile ? ` · ${pg.entryFile}` : ''}
                         </div>
                       </div>
                       <ArrowRight className={arrowCls} />

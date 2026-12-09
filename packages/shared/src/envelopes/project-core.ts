@@ -472,7 +472,6 @@ export interface SearchPageRow {
   versionNum: number;
   legacyCode: string;
   title: string;
-  entryFile: string;
   updatedAt: string;
 }
 

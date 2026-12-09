@@ -240,7 +240,7 @@ export function AppPanoramaMapView({
                           style={{ width: thumb.width, height: thumb.height }}
                         >
                           <LazyStoryboardFrame
-                            src={buildRenderUrl(page.id, page.entryFile)}
+                            src={buildRenderUrl(page.id)}
                             title={`${page.code} ${page.title}`}
                             nativeWidth={frameMetrics.nativeW}
                             nativeHeight={frameMetrics.nativeH}

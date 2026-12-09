@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, it } from 'node:test';
+import type { FastifyInstance, HTTPMethods } from 'fastify';
+import { createApp } from './fixtures/authenticated-setup.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
+import { baselineFinalizeLegacyVersions } from '../src/modules/drafts/baseline-finalize.js';
+import { resolvePagePackage } from '../src/modules/prototype-v2/page-source.js';
+
+/**
+ * Pages have one source: a sealed v2 package. Finalize records it, a release freezes it, render and assets
+ * serve from it; a version or release without one is a read-only record that is never rendered or activated.
+ */
+let app: FastifyInstance, root: string, cookie: string, project: string, base: string, req: string, page: string;
+const send = (method: HTTPMethods, url: string, payload?: Record<string, unknown>) =>
+  app.inject({ method, url, payload, headers: { cookie } });
+async function ok(method: HTTPMethods, url: string, payload?: Record<string, unknown>) {
+  const res = await send(method, url, payload);
+  assert.ok(res.statusCode < 300, method + ' ' + url + ' ' + res.body.slice(0, 400));
+  return res.headers['content-type']?.includes('application/json') ? res.json() : res.body;
+}
+const confirm = (entityType: string, entityId: string) => ok('POST', '/api/milestones', { entityType, entityId });
+const render = (query = '') => send('GET', base + '/review-pages/' + page + '/render' + query);
+const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1"/></svg>');
+const html = (marker: string) => `<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body>
+<div data-view-outlet></div>
+<template data-view="default" data-default><main>${marker}-DEFAULT<img src="./assets/t.svg" alt="t"><button data-nav="view:receipt">go</button></main></template>
+<template data-view="receipt"><main>${marker}-RECEIPT</main></template>
+</body></html>`;
+const latestPageMilestone = () =>
+  app.db.prepare("SELECT id, version, package_id FROM milestones WHERE entity_type='page_html' AND entity_id=? ORDER BY version DESC LIMIT 1")
+    .get(page) as { id: string; version: number; package_id: string | null };
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'v2-single-source-'));
+  app = await createApp({ dbPath: join(root, 'db.sqlite'), requireAuth: true, seedDemo: false });
+  const setup = await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { username: 'owner', password: 'Test-single-source' } });
+  cookie = 'suria_v2_session=' + setup.cookies.find(c => c.name === 'suria_v2_session')!.value;
+  project = (await ok('POST', '/api/projects', { name: 'Single', slug: 'single' })).id;
+  base = '/api/projects/' + project;
+  req = (await ok('POST', base + '/requirements', { title: 'Requirement' })).id;
+  page = (await ok('POST', '/api/requirements/' + req + '/pages', { title: 'Page' })).id;
+  await ok('PUT', '/api/drafts/requirement_prd/' + req, {
+    content: 'PRD', expectedRevision: (await ok('GET', '/api/drafts/requirement_prd/' + req)).revision,
+  });
+  await confirm('requirement_prd', req);
+});
+afterEach(async () => { await app.close(); rmSync(root, { recursive: true, force: true }); });
+
+it('finalizing records the head package; an unchanged head reuses the version, a new package makes a new one', async () => {
+  const packageA = saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } }).packageId;
+  await confirm('page_html', page);
+  const first = latestPageMilestone();
+  assert.equal(first.package_id, packageA);
+
+  const again = await confirm('page_html', page);
+  assert.equal(again.reused, true);
+  assert.equal(latestPageMilestone().id, first.id);
+
+  const packageB = saveAtomicPage(app.db, page, html('B'), { assets: { 'assets/t.svg': svg } }).packageId;
+  await confirm('page_html', page);
+  assert.deepEqual([latestPageMilestone().version, latestPageMilestone().package_id], [first.version + 1, packageB]);
+});
+
+it('a page without a prototype cannot be finalized', async () => {
+  const res = await send('POST', '/api/milestones', { entityType: 'page_html', entityId: page });
+  assert.equal(res.statusCode, 409, res.body);
+});
+
+it('a release freezes each page package and renders its views by view key only', async () => {
+  const packageA = saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } }).packageId;
+  await confirm('page_html', page);
+  const snap = (await ok('POST', base + '/snapshots', { activate: true })).snapshot;
+  const manifest = JSON.parse(String(app.db.prepare('SELECT manifest_json FROM review_snapshots WHERE id=?').get(snap.id)!.manifest_json));
+  const item = manifest.pages.find((p: { id: string }) => p.id === page);
+  assert.equal(item.packageId, packageA);
+  assert.deepEqual(item.entries.map((e: { file: string }) => e.file).sort(), ['default', 'receipt']);
+
+  saveAtomicPage(app.db, page, html('LATER'), { assets: { 'assets/t.svg': svg } });
+  for (const [query, marker] of [['', 'A-DEFAULT'], ['?entry=receipt', 'A-RECEIPT']] as const) {
+    const res = await render(query);
+    assert.equal(res.statusCode, 200, query + ' ' + res.body.slice(0, 200));
+    assert.match(res.body, new RegExp(marker));
+  }
+  assert.equal((await render('?entry=index.html')).statusCode, 404, 'an old entry file name is not a view');
+  assert.equal((await render('?entry=nope')).statusCode, 404);
+});
+
+it('a version finalized before packages is never rendered, held back from release, and baselined silently', async () => {
+  saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } });
+  await confirm('page_html', page);
+  // What production holds for versions finalized before packages were recorded.
+  const legacy = latestPageMilestone();
+  app.db.prepare('UPDATE milestones SET package_id = NULL WHERE id = ?').run(legacy.id);
+  const before = app.db.prepare('SELECT code, review_status FROM pages WHERE id=?').get(page) as { code: string; review_status: string };
+  const logsBefore = Number(app.db.prepare('SELECT COUNT(*) AS n FROM project_release_logs WHERE project_id=?').get(project)!.n);
+
+  const source = resolvePagePackage(app.db, { projectId: project, pageId: page, draftsAllowed: false });
+  assert.equal(source.ok, false);
+  assert.equal(!source.ok && source.status, 410);
+
+  const publish = await send('POST', base + '/snapshots', { activate: true, acknowledgeUnconfirmed: true });
+  assert.equal(publish.statusCode, 409, publish.body);
+  assert.equal(publish.json().code, 'milestone_unavailable');
+
+  const dry = baselineFinalizeLegacyVersions(app.db, { projectId: project, dryRun: true });
+  assert.deepEqual(dry.baselined.map(b => b.pageId), [page]);
+  assert.equal(latestPageMilestone().id, legacy.id, 'a dry run writes nothing');
+
+  const report = baselineFinalizeLegacyVersions(app.db, { projectId: project });
+  assert.deepEqual(report.baselined, [{ pageId: page, code: before.code, version: legacy.version + 1 }]);
+  assert.ok(latestPageMilestone().package_id);
+  const after = app.db.prepare('SELECT code, review_status FROM pages WHERE id=?').get(page) as { code: string; review_status: string };
+  assert.deepEqual(after, before, 'page code and status are untouched');
+  assert.equal(Number(app.db.prepare('SELECT COUNT(*) AS n FROM project_release_logs WHERE project_id=?').get(project)!.n), logsBefore);
+  assert.deepEqual(baselineFinalizeLegacyVersions(app.db, { projectId: project }).baselined, [], 'idempotent');
+
+  await ok('POST', base + '/snapshots', { activate: true });
+  assert.match((await render()).body, /A-DEFAULT/);
+});
+
+it('a baseline skips a page whose head moved on since its last finalized version', async () => {
+  saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } });
+  await confirm('page_html', page);
+  app.db.prepare('UPDATE milestones SET package_id = NULL WHERE id = ?').run(latestPageMilestone().id);
+  saveAtomicPage(app.db, page, html('B'), { assets: { 'assets/t.svg': svg } });
+  const report = baselineFinalizeLegacyVersions(app.db, { projectId: project });
+  assert.deepEqual(report.baselined, []);
+  assert.deepEqual(report.skipped.map(s => s.reason), ['draft_changed']);
+});
+
+it('a release whose pages carry no package is an archive: it cannot be activated again', async () => {
+  saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } });
+  await confirm('page_html', page);
+  const snap = (await ok('POST', base + '/snapshots', { activate: false })).snapshot;
+  const row = app.db.prepare('SELECT manifest_json FROM review_snapshots WHERE id=?').get(snap.id)!;
+  const manifest = JSON.parse(String(row.manifest_json));
+  for (const p of manifest.pages) delete p.packageId;
+  app.db.prepare('UPDATE review_snapshots SET manifest_json=? WHERE id=?').run(JSON.stringify(manifest), snap.id);
+
+  const res = await send('POST', base + '/snapshots/' + snap.id + '/activate', {});
+  assert.equal(res.statusCode, 409, res.body);
+});
+
+it('package assets are served from the package the reader sees, never from a later draft', async () => {
+  saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } });
+  await confirm('page_html', page);
+  await ok('POST', base + '/snapshots', { activate: true });
+  saveAtomicPage(app.db, page, html('B'));
+  const res = await send('GET', base + '/review-pages/' + page + '/v2/assets/t.svg');
+  assert.equal(res.statusCode, 200, res.body.slice(0, 200));
+  assert.equal(res.rawPayload.toString(), svg.toString());
+});

@@ -74,7 +74,7 @@ function fromPrototypeFrame(ev: MessageEvent): boolean {
     .some(frame => frame.contentWindow === ev.source);
 }
 
-type NavigablePage = { code: string; baseCode?: string | null; entryFile?: string | null };
+type NavigablePage = { code: string; baseCode?: string | null };
 
 interface FlowNavigateAnchorsInput {
   pinMode: boolean;

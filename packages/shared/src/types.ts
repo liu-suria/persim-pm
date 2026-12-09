@@ -219,7 +219,6 @@ export interface PageItem {
   sourcePageId?: string | null;
   isReusable?: boolean;
   title: string;
-  entryFile: string;
   entries?: Array<{ code: string; title: string; file: string }>;
   /** v2.15: UI library version the page HTML was last saved with (0 = none). */
   uiLibraryVersion?: number;

@@ -56,7 +56,6 @@ export interface ReviewPage {
   specMd?: string;
   isReusable?: boolean;
   title: string;
-  entryFile: string;
   entries?: ReviewPageEntry[];
   menuPath?: string;
   canonicalKey?: string;
@@ -110,7 +109,6 @@ export interface RelatedPageVersion {
   requirementTitle: string;
   code: string;
   title: string;
-  entryFile?: string;
   entries?: ReviewPageEntry[];
   updatedAt?: string;
   isCurrent: boolean;

@@ -22,7 +22,6 @@ export interface CreatePageInput {
   code?: string;
   title: string;
   endpointId?: string | null;
-  entryFile?: string;
   initialHtml?: string;
   isReusable?: boolean;
   menuPath?: string;
@@ -37,7 +36,6 @@ export interface CreatePageInput {
 export interface UpdatePageInput {
   title?: string;
   code?: string;
-  entryFile?: string;
   endpointId?: string | null;
   sortOrder?: number;
   isReusable?: boolean;

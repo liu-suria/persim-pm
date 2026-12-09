@@ -12,7 +12,6 @@ export interface PageGraphNode {
   endpointKind: string;
   code: string;
   title: string;
-  entryFile: string;
   menuPath: string;
   canonicalKey: string;
   sourcePageId: string | null;
@@ -69,7 +68,6 @@ export interface MenuTreePageSummary {
   id: string;
   code: string;
   title: string;
-  entryFile: string;
   menuPath: string;
   canonicalKey: string;
   requirementId: string;
