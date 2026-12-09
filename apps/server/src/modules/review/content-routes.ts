@@ -207,8 +207,8 @@ export function registerReviewContentRoutes(
     if (snapshot) {
       const pid = String(page.id);
       const snapPage = snapshot.manifest.pages.find(p => p.id === pid);
-      // The package is resolved from the frozen MAIN document first (resolveSnapshotPackage: only a package
-      // consistent with this snapshot's frozen files); a requested view is then a view of that package, since a
+      // The package is resolved first (resolveSnapshotPackage: only the package the item's confirmed version
+      // froze, never another package of the page); a requested view is then a view of that package, since a
       // view key is not a frozen file. Only without a package do the frozen files render.
       let mainHtml: string | undefined;
       try {
@@ -306,28 +306,35 @@ export function registerReviewContentRoutes(
     if (!draftsAllowed) {
       const confirmed = app.db
         .prepare(
-          `SELECT content FROM milestones
+          `SELECT id, content FROM milestones
              WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ?
              ORDER BY version DESC LIMIT 1`
         )
-        .get(project.id, String(page.id)) as { content: string } | undefined;
+        .get(project.id, String(page.id)) as { id: string; content: string } | undefined;
       // Any spelling of the main document (./index.html, INDEX.HTML, its index.html mirror) is the
       // main document: it comes from the milestone, never from disk.
       const isMain = !requestedEntry || isMainEntryFile(app.db, assetsRootDir, project.id, String(page.id), effectiveEntry);
       if (!confirmed && !isMain) {
         return reply.code(404).header('Cache-Control', 'no-store').send({ error: '页面尚未定稿' });
       }
-      if (!confirmed || isMain) {
+      if (confirmed && !isMain) {
+        // Another screen is the bytes that version froze (milestone_asset_files), never the disk: the disk
+        // may have changed or lost it since. A screen the version did not freeze is not part of it.
+        rawHtml = frozenScreen(app.db, confirmed.id, String(page.id), effectiveEntry) ?? '';
+        if (!rawHtml.trim()) {
+          return reply.code(404).header('Cache-Control', 'no-store').send({ error: '该分屏不在已定稿版本中：' + effectiveEntry });
+        }
+      } else {
         rawHtml = confirmed ? String(confirmed.content ?? '') : '';
-        const endpointCss = page.endpoint_id
-          ? endpointRenderCss(app.db, project.id, String(page.endpoint_id))
-          : undefined;
-        return sendPrototypeHtml(
-          reply,
-          buildRenderedPageHtml(withLibraryRuntime(fillPageIdentity(app.db, project.id, page.endpoint_id ? String(page.endpoint_id) : null, rawHtml), endpointRuntimeJs(app.db, page.endpoint_id ? String(page.endpoint_id) : null)), String(page.title), effectiveEntry, endpointCss, mobileMode),
-          bootstrap
-        );
       }
+      const endpointCss = page.endpoint_id
+        ? endpointRenderCss(app.db, project.id, String(page.endpoint_id))
+        : undefined;
+      return sendPrototypeHtml(
+        reply,
+        buildRenderedPageHtml(withLibraryRuntime(fillPageIdentity(app.db, project.id, page.endpoint_id ? String(page.endpoint_id) : null, rawHtml), endpointRuntimeJs(app.db, page.endpoint_id ? String(page.endpoint_id) : null)), String(page.title), effectiveEntry, endpointCss, mobileMode),
+        bootstrap
+      );
     }
 
     if (!rawHtml && effectiveEntry && !effectiveEntry.includes('..')) {
@@ -544,4 +551,16 @@ export function registerReviewContentRoutes(
       };
     }
   );
+}
+
+/** A screen file of a page exactly as a finalized version froze it (milestone_asset_files), or undefined. */
+function frozenScreen(db: FastifyInstance['db'], milestoneId: string, pageId: string, file: string): string | undefined {
+  const path = 'pages/' + pageId + '/' + file.replace(/^(?:\.\/)+/, '');
+  const row = db
+    .prepare(
+      `SELECT b.bytes FROM milestone_asset_files f JOIN milestone_asset_blobs b ON b.hash = f.hash
+       WHERE f.milestone_id = ? AND f.path = ?`
+    )
+    .get(milestoneId, path) as { bytes: Uint8Array } | undefined;
+  return row ? Buffer.from(row.bytes).toString('utf8') : undefined;
 }

@@ -234,9 +234,10 @@ export function executeSnapshotWorkerOp(
           break;
         }
       }
-      // A page item naming a package (possibly a draft head an earlier build recorded) goes live only if that
-      // package, or another frozen package resolveSnapshotPackage accepts, matches the frozen files; rendering
-      // resolves the same package. Otherwise the frozen document alone cannot stand in for a v2 page.
+      // A page item naming a package (possibly a draft head an earlier build recorded) goes live only if
+      // resolveSnapshotPackage finds the package its confirmed version froze (that version's recorded package,
+      // or for a version without one the package checked against the frozen files); rendering resolves the
+      // same package. Otherwise the frozen document alone cannot stand in for a v2 page.
       inconsistentPackagePageCodes = (manifest.pages ?? [])
         .filter(page => {
           if (!page.packageId) return false;

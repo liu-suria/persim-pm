@@ -282,16 +282,17 @@ describe('v2.16.2 isolation gaps', () => {
     const entryHost = 'review.gap-entry.example.com';
     const projectId = (await call('POST', '/api/projects', { name: 'Gap Entry', slug, publicDomain: `https://${entryHost}` })).id as string;
     const reqId = (await call('POST', `/api/projects/${projectId}/requirements`, { title: '入口需求' })).id as string;
-    const mkConfirmed = async (code: string, entryFile: string) => {
+    const mkConfirmed = async (code: string, entryFile: string, screens?: Array<{ file: string; html?: string }>) => {
       const id = (await call('POST', `/api/requirements/${reqId}/pages`, { title: code, code, entryFile })).id as string;
       // Entry-file variants are old legacy pages (an older version's draft row and folder).
-      writeLegacyBundle(app.db, join(root, 'assets'), { projectId, pageId: id }, { content: `<main>${code}-CONFIRMED-V1</main>` });
+      writeLegacyBundle(app.db, join(root, 'assets'), { projectId, pageId: id }, { content: `<main>${code}-CONFIRMED-V1</main>`, entries: screens });
       await call('POST', `/api/drafts/page_html/${id}/confirm`, {});
       return id;
     };
     const plain = await mkConfirmed('E1', 'index.html');
     const custom = await mkConfirmed('E2', 'main.html');
-    const digit = await mkConfirmed('E4', '1.html');
+    // Finalized-only viewers see a second screen only as the version froze it (never from disk).
+    const digit = await mkConfirmed('E4', '1.html', [{ file: '1.html' }, { file: '①.html', html: '<main>CIRCLED-SUB-SCREEN</main>' }]);
     const draftOnly = (await call('POST', `/api/requirements/${reqId}/pages`, { title: 'E3', code: 'E3', entryFile: 'index.html' })).id as string;
     const pageDir = (pid: string) => join(root, 'assets', slug, 'pages', pid);
     // Disk already holds the next, unconfirmed V2 of each main document (custom entry + its index.html mirror).
@@ -323,7 +324,6 @@ describe('v2.16.2 isolation gaps', () => {
       assert.ok(res.body.includes('E2-CONFIRMED-V1') && !res.body.includes('NEXT-V2-UNCONFIRMED'), `custom entry render ?entry=${entry}`);
     }
     // A distinct screen whose name is only compatibility-equivalent to the entry stays its own file.
-    writeFileSync(join(pageDir(digit), '①.html'), '<main>CIRCLED-SUB-SCREEN</main>');
     const circled = await get(`/api/projects/${projectId}/review-pages/${digit}/render?entry=${encodeURIComponent('①.html')}`, customer);
     assert.equal(circled.statusCode, 200, circled.body.slice(0, 120));
     assert.ok(circled.body.includes('CIRCLED-SUB-SCREEN'), '①.html is mistaken for the 1.html entry');

@@ -128,6 +128,31 @@ function addIssue(
 
 /** Runs all 17 atomic prototype v2 gate rules for the given stage (§7). */
 export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
+  return inspectGate(stage, artifact).report;
+}
+
+/**
+ * The package-local resources (`assets/...`, without a leading `./`) an index.html references, found by the
+ * same walk P2_ASSET_CLOSURE checks: href/src/poster/srcset attributes, inline styles, <style> url()/@import
+ * and script string literals. Shared refs (`persim:shared/...`) and external URLs are not package-local.
+ */
+export function localAssetReferences(html: string): string[] {
+  const { localAssetRefs } = inspectGate('save', {
+    html,
+    assets: {},
+    endpointKind: 'desktop',
+    views: [],
+    navRefs: [],
+    sharedRefs: [],
+    publishedSharedPaths: new Set(),
+  });
+  return [...new Set(localAssetRefs.map(ref => ref.ref))];
+}
+
+function inspectGate(
+  stage: GateStage,
+  artifact: GateArtifact
+): { report: GateReport; localAssetRefs: ReadonlyArray<{ ref: string; loc: string }> } {
   const errors: GateIssue[] = [];
   const warnings: GateIssue[] = [];
   const doc = artifact.doc ?? parseHtmlDoc(artifact.html);
@@ -249,6 +274,9 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
       for (const candidate of srcset.split(',')) {
         const url = candidate.trim().split(/\s+/)[0];
         if (url && isForbiddenPath(url)) emit('P2_NO_ABS_PROJECT_PATH', `Forbidden path "${url}" in srcset`, loc);
+        if (url && (url.startsWith('./assets/') || url.startsWith('assets/'))) {
+          localAssetRefs.push({ ref: url.replace(/^\.\//, ''), loc });
+        }
       }
     }
     // Check URL attributes (P2_NO_ABS_PROJECT_PATH, P2_NO_FILE_NAV, P2_NO_LOCAL_CSS_COPY, P2_ASSET_CLOSURE)
@@ -486,5 +514,5 @@ export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
     if (!(ref.ref in artifact.assets)) emit('P2_ASSET_CLOSURE', `Missing local asset "./${ref.ref}"`, ref.loc);
   }
 
-  return { ok: errors.length === 0, stage, rulesVersion: ATOMIC_RULES_VERSION, errors, warnings };
+  return { report: { ok: errors.length === 0, stage, rulesVersion: ATOMIC_RULES_VERSION, errors, warnings }, localAssetRefs };
 }
