@@ -60,9 +60,10 @@ describe('v2.18.2 review suggestions', () => {
       const pack = await call(app, 'GET', `/api/projects/${project.id}/export/spec-pack?requirementId=${req.id}`);
       assert.match(pack.body, /v2182-confirmed-marker/);
       assert.doesNotMatch(pack.body, /v2182-draft-marker/);
-      // The same snapshot exports the same text after the requirement (and its milestones) is purged.
+      // The same snapshot exports the same text after the requirement is trashed; purging it is refused
+      // while the release still contains it.
       await call(app, 'DELETE', `/api/requirements/${req.id}`);
-      await call(app, 'DELETE', `/api/requirements/${req.id}/purge`);
+      assert.equal((await app.inject({ method: 'DELETE', url: `/api/requirements/${req.id}/purge` })).statusCode, 409);
       const again = await call(app, 'GET', `/api/projects/${project.id}/export/spec-pack`);
       assert.match(again.body, /v2182-confirmed-marker/);
       assert.doesNotMatch(again.body, /v2182-draft-marker/);

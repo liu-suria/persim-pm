@@ -228,7 +228,12 @@ it('keeps same-code pages and manifests independent across requirements and reje
 it('aborts an incomplete candidate without deactivating A', async () => {
   await draft(a, 'stable A');
   await snap('A');
-  app.db.prepare("UPDATE milestones SET package_id=NULL WHERE entity_type='page_html' AND entity_id=?").run(a);
+  // A later version finalized before packages (A keeps the packaged version it released).
+  app.db.prepare(`INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, note, content, content_hash,
+      package_id, summary_json, confirmed_by, confirmed_at)
+    SELECT id || '-legacy', project_id, entity_type, entity_id, version + 1, label, note, content, content_hash,
+      NULL, summary_json, confirmed_by, confirmed_at FROM milestones
+    WHERE entity_type='page_html' AND entity_id=? ORDER BY version DESC LIMIT 1`).run(a);
   const res = await app.inject({
     method: 'POST',
     url: '/api/projects/' + project + '/snapshots',
