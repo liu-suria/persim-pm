@@ -23,7 +23,6 @@ import type { DomainProvisioningDeps } from './modules/domain-provisioning/route
 import { registerPrototypeRuntime, tokenOnlyApi } from './modules/review/prototype-runtime.js';
 import { routedPath } from './modules/isolation/route-policy.js';
 import { registerHostIsolationGuard } from './modules/isolation/host-guard.js';
-import { resolveAssetsRootDir } from './utils/assets-root.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -111,7 +110,6 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   verifyPersimDatabaseBeforeWrite(dbPath);
   const db = openDatabase(dbPath);
   initSchema(db);
-  const assetsRootDir = resolveAssetsRootDir(dbPath);
   if (seedDemo) {
     seedDemoIfEmpty(db);
   }
@@ -182,7 +180,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
     };
   });
 
-  const domainDeps = { dbPath, requireAuth, assetsRootDir, domainProvisioningDeps };
+  const domainDeps = { dbPath, requireAuth, domainProvisioningDeps };
   await registerCoreDomainModules(app, domainDeps);
 
   await registerIntegrationDomainModules(app, domainDeps);

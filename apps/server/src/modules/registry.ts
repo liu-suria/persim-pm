@@ -71,7 +71,6 @@ import { registerDevicePairingRoutes } from './mcp/device-pairing.js';
 export interface DomainRegistryDeps {
   dbPath: string;
   requireAuth: boolean;
-  assetsRootDir: string;
   domainProvisioningDeps?: Partial<DomainProvisioningDeps>;
 }
 
@@ -161,14 +160,14 @@ export async function registerIntegrationDomainModules(
   app: FastifyInstance,
   deps: DomainRegistryDeps
 ): Promise<void> {
-  const { dbPath, assetsRootDir } = deps;
+  const { dbPath } = deps;
 
   // 5b. Dev Collaboration & Gateway
   await registerDevCollabRoutes(app);
   await registerDevGatewayRoutes(app);
 
   // 6. AI, QA, Command Palette & MCP Domain
-  await registerBuiltinAiRoutes(app, { assetsRootDir });
+  await registerBuiltinAiRoutes(app);
   await registerQaCasesRoutes(app);
   await registerCommandSearchRoutes(app);
   await registerMcpRoutes(app);

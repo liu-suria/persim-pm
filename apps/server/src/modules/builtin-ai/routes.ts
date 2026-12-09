@@ -8,12 +8,7 @@ import { normalizeNumberedLines, normalizePlainParagraph, normalizeTargetUsersLi
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 
-export async function registerBuiltinAiRoutes(
-  app: FastifyInstance,
-  opts: { assetsRootDir: string }
-): Promise<void> {
-  const { } = opts;
-
+export async function registerBuiltinAiRoutes(app: FastifyInstance): Promise<void> {
   // 1. POST /api/projects/:id/polish-summary — Built-in AI Project Summary Generator
   app.post<{
     Params: { id: string };
