@@ -1,6 +1,7 @@
 import { issueDevToken } from './support/dev-token';
 import { expect, test, type Page } from '@playwright/test';
 import { confirmAllAndPublish } from './support/release';
+import { createV2PageViaMcp, finalizePage } from './support/v2-page';
 
 let projectId: string, reqId: string, reqCode: string, pageId: string, member: string;
 const password = 'Review-Fixture-2468!';
@@ -263,26 +264,19 @@ test('narrow PRD comments return to the document to pick a paragraph and retain 
 test('a prototype annotation reopens the published secondary screen that owns its pin', async ({ page, request, playwright, baseURL }, info) => {
   const code = 'PIN-' + stamp().toUpperCase();
   const token = await issueDevToken(request, playwright, baseURL, projectId, { label: '原型定位测试', track: 'product' });
-  const created = await request.post(String(info.config.metadata.apiURL) + '/mcp', {
-    headers: { authorization: 'Bearer ' + token },
-    data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'create_or_update_page', arguments: {
-      projectId, requirementId: reqId, code, title: '多入口结算', entryFile: 'main.html', content: '<h1>结算入口</h1>',
-      entries: [
-        { code: 'MAIN', title: '结算入口', file: 'main.html', html: '<h1>结算入口</h1>' },
-        { code: 'DETAIL', title: '结算明细', file: 'detail.html', html: '<h1>结算明细</h1>' },
-      ],
-    } } },
+  const target = await createV2PageViaMcp(request, {
+    url: String(info.config.metadata.apiURL) + '/mcp', token, requirementId: reqId, code, title: '多入口结算',
+    views: [
+      { key: 'main', title: '结算入口', body: '<h1>结算入口</h1>', default: true },
+      { key: 'detail', title: '结算明细', body: '<h1>结算明细</h1>' },
+    ],
   });
-  const rpc = await created.json();
-  expect(rpc.result?.isError, JSON.stringify(rpc)).toBeFalsy();
-  const entity = JSON.parse(rpc.result.content[0].text);
-  const target = entity.page?.id ?? entity.pageId;
-  expect(target).toBeTruthy();
+  await finalizePage(request, target);
   await confirmAllAndPublish(request, projectId);
   await login(page);
   const note = '核对第二屏的明细 ' + stamp();
   const result = await page.request.post('/api/projects/' + projectId + '/annotations', { data: {
-    targetType: 'page', pageId: target, targetId: target, content: note, xPct: 30, yPct: 40, anchorText: code + '-DETAIL · pin:30.0,40.0',
+    targetType: 'page', pageId: target, targetId: target, content: note, xPct: 30, yPct: 40, anchorText: 'detail · pin:30.0,40.0',
   } });
   const ann = (await result.json()).annotation;
   await page.goto(site + '&view=home&comments=1&annotation=' + ann.id);
@@ -291,7 +285,7 @@ test('a prototype annotation reopens the published secondary screen that owns it
   const detail = page.frameLocator('iframe').first().getByRole('heading', { name: '结算明细' });
   await expect(detail).toBeVisible();
   await expect(page.getByTitle(new RegExp(note))).toBeVisible();
-  await expect(page).toHaveURL(/entry=detail.html/);
+  await expect(page).toHaveURL(/entry=detail(&|$)/);
   await page.reload();
   await expect(detail).toBeVisible();
   await expect(page.getByTitle(new RegExp(note))).toBeVisible();
