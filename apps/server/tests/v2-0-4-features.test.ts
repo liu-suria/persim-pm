@@ -300,14 +300,12 @@ describe('Suria PM v2.0.4 System Settings, Site Context, CRUD, Notifications & S
       payload: {
         title: '新页面标题',
         code: 'PG-NEW',
-        entryFile: 'new-page.html',
         sortOrder: 5
       }
     });
     assert.equal(patchPage.statusCode, 200);
     assert.equal(patchPage.json().title, '新页面标题');
     assert.equal(patchPage.json().code, 'PG-NEW');
-    assert.equal(patchPage.json().entryFile, 'new-page.html');
     assert.equal(patchPage.json().sortOrder, 5);
 
     // DELETE /api/pages/:id
@@ -478,6 +476,11 @@ describe('Suria PM v2.0.4 System Settings, Site Context, CRUD, Notifications & S
       url: `/api/work-orders/${woId}/accept`,
       payload: { note: '已达标' }
     });
+
+    // The issue notification needs a recipient matched by its project rule.
+    const memberRes = await app.inject({ method: 'POST', url: `/api/projects/${projectAId}/members`,
+      payload: { username: 'issue_reader', password: 'review-password-123', role: 'pm', scopeType: 'project' } });
+    assert.equal(memberRes.statusCode, 201, memberRes.body);
 
     // Create dev issue & reply -> notifications
     const issueRes = await app.inject({

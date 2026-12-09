@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { runTransaction } from '../../db/connection.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { setJsonSystemSetting } from '../../utils/system-settings.js';
@@ -35,15 +36,17 @@ export async function registerAuditAndBudgetRoutes(app: FastifyInstance): Promis
           ? request.body.pricingPer1MTokens
           : cur.pricingPer1MTokens
     };
-    setJsonSystemSetting(app.db, BUDGET_SETTING_KEY, next);
-    logAudit(app.db, {
-      projectId: null,
-      actor: workbenchActor(request),
-      action: 'system.ai_budget_updated',
-      entityType: 'system',
-      entityId: BUDGET_SETTING_KEY,
-      payload: { monthlyBudgetUsd: next.monthlyBudgetUsd, warnThresholdPct: next.warnThresholdPct }
+    return runTransaction(app.db, () => {
+      setJsonSystemSetting(app.db, BUDGET_SETTING_KEY, next);
+      logAudit(app.db, {
+        projectId: null,
+        actor: workbenchActor(request),
+        action: 'system.ai_budget_updated',
+        entityType: 'system',
+        entityId: BUDGET_SETTING_KEY,
+        payload: { monthlyBudgetUsd: next.monthlyBudgetUsd, warnThresholdPct: next.warnThresholdPct }
+      });
+      return { config: next, spend: queueBudgetWarning(app.db, next) };
     });
-    return { config: next, spend: queueBudgetWarning(app.db, next) };
   });
 }

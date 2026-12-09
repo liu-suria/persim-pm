@@ -139,7 +139,7 @@ export function listProjectFlows(
               p.code AS page_code, COALESCE(p.base_code, '') AS base_code,
               COALESCE(p.version_num, 1) AS version_num, p.title AS page_title,
               p.requirement_id AS page_req_id, p.endpoint_id AS page_endpoint_id,
-              COALESCE(p.canonical_key, '') AS canonical_key, p.entry_file,
+              COALESCE(p.canonical_key, '') AS canonical_key,
               COALESCE(p.change_note, '') AS page_change_note,
               COALESCE(p.spec_md, '') AS page_spec_md,
               pr.id AS joined_req_id,
@@ -176,7 +176,6 @@ export function listProjectFlows(
     page_req_id: string | null;
     page_endpoint_id: string | null;
     canonical_key: string;
-    entry_file: string | null;
     page_change_note: string;
     page_spec_md: string;
     joined_req_id: string | null;
@@ -315,7 +314,6 @@ export function listProjectFlows(
         requirementTitle: row.page_req_title ?? '',
         endpointId: row.page_endpoint_id,
         canonicalKey: row.canonical_key,
-        entryFile: row.entry_file ?? 'index.html',
         ...(row.page_change_note ? { changeNote: row.page_change_note } : {}),
         ...(specBullets.length > 0 ? { specBullets } : {})
       };

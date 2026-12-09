@@ -372,16 +372,6 @@ describe('v2.15 endpoint colour contract', () => {
     assert.equal(resolveUiTokens('desktop', { values: { controlHeight: '3rem' } }).tokens.controlHeightSm, '2.4rem');
   });
 
-  it('upgrades legacy kits without visual drift of hand-picked values', async () => {
-    const { upgradeLegacyTokens, resolveEndpointTokens } = await import('../src/modules/templates/design-system.js');
-    const legacy = { primary: '#2563eb', primaryHover: '#1d4ed8', primarySoft: '#eff6ff', navBg: '#ffffff', textSecondary: '#64748b' };
-    const up = upgradeLegacyTokens(legacy);
-    assert.deepEqual(up.manualKeys.sort(), ['navBg', 'primaryHover', 'primarySoft', 'textSecondary']);
-    const r = resolveEndpointTokens(up.values, 'desktop', null, up.manualKeys);
-    assert.equal(r.tokens.primaryHover, '#1d4ed8');
-    assert.equal(r.tokens.headerBg, '#ffffff', 'old navBg painted the top bar');
-  });
-
   it('flags raw colours and unknown --ui-* variables, and lifts :root defaults out of baseCss', async () => {
     const { scanCssForRawColors, scanHtmlForRawColors, extractRootTokenDefaults } = await import('@persim/shared');
     assert.deepEqual(scanCssForRawColors('.a { color: var(--ui-text); border: 1px solid var(--ui-border, #eee); white-space: nowrap; }'), []);
@@ -404,8 +394,8 @@ describe('v2.15 endpoint colour contract', () => {
     assert.match(noLogo, /var\(--ui-primary\)[^>]*>运</);
     assert.match(noLogo, /<b data-slot="endpoint.name">运营后台<\/b>/);
     assert.match(noLogo, /星河&lt;管家&gt;/);
-    const withLogo = fillEndpointSlots(html, { endpointName: 'A', projectName: 'P', logoUrl: '/project-assets/p/logo.png' });
-    assert.match(withLogo, /<img src="\/project-assets\/p\/logo.png"/);
+    const withLogo = fillEndpointSlots(html, { endpointName: 'A', projectName: 'P', logoUrl: '/branding/logo.png' });
+    assert.match(withLogo, /<img src="\/branding\/logo.png"/);
     assert.ok(!fillEndpointSlots(html, { endpointName: 'A', projectName: 'P', logoUrl: 'javascript:alert(1)' }).includes('javascript'));
   });
 });

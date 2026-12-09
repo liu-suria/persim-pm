@@ -191,20 +191,12 @@ export function HistoryVersionCompareModal({
       currentVersion.pageId === page.id
         ? pageEntries
         : normalizePageEntries(currentVersion.entries, currentVersion.title);
-    if (normalized.length > 0) return normalized;
-    const fallbackFile =
-      currentVersion.entryFile || (currentVersion.pageId === page.id ? page.entryFile : '');
-    if (!fallbackFile) return [];
-    return [{ code: currentVersion.code || '', title: currentVersion.title, file: fallbackFile }];
-  }, [currentVersion, page.entryFile, page.id, pageEntries]);
+    return normalized;
+  }, [currentVersion, page.id, pageEntries]);
 
   const compareRightEntries = useMemo<ReviewPageEntry[]>(() => {
     if (!compareVersion) return [];
-    const normalized = normalizePageEntries(compareVersion.entries, compareVersion.title);
-    if (normalized.length > 0) return normalized;
-    const fallbackFile = compareVersion.entryFile || '';
-    if (!fallbackFile) return [];
-    return [{ code: compareVersion.code || '', title: compareVersion.title, file: fallbackFile }];
+    return normalizePageEntries(compareVersion.entries, compareVersion.title);
   }, [compareVersion]);
 
   const alignedComparison = useMemo<AlignedVersionResult>(() => {
@@ -252,13 +244,9 @@ export function HistoryVersionCompareModal({
     ? activeAlignedRow.rightEntry !== null
     : Boolean(compareVersion);
 
-  const leftEntryFile = activeAlignedRow
-    ? activeAlignedRow.leftEntry?.file
-    : currentVersion.entryFile ||
-      (currentVersion.pageId === page.id ? page.entryFile : undefined);
-  const rightEntryFile = activeAlignedRow
-    ? activeAlignedRow.rightEntry?.file
-    : compareVersion?.entryFile || undefined;
+  // No aligned row: each side opens on its default view.
+  const leftEntryFile = activeAlignedRow?.leftEntry?.file;
+  const rightEntryFile = activeAlignedRow?.rightEntry?.file;
 
   const leftFrameUrl = hasLeftScreen
     ? buildPreviewUrl(currentVersion.pageId, leftEntryFile)

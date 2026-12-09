@@ -6,21 +6,19 @@ import { MISSING_LLM_ERROR, loadActiveLlmConfig } from '../builtin-ai/model-conf
 import { runTransaction } from '../../db/connection.js';
 import { copyRevision, extractPageCopyBundle, readPageCopyHtml, replacePageCopy } from './page-copy.js';
 import { readHead } from '../prototype-v2/heads.js';
-import { commitNewPageContent, commitPageHtmlEdit } from '../prototype-v2/new-page-content.js';
+import { commitPageHtmlEdit } from '../prototype-v2/new-page-content.js';
 import { CommandError } from '../../utils/command.js';
-import { readLegacyPageSource } from './legacy-page-source.js';
 
 /**
  * A page's interface copy: read it as a bundle, let the built-in model propose plainer wording,
  * and apply chosen replacements to the working draft. Paths keep their /api/ai-governance prefix.
  */
-export function registerPageCopyRoutes(app: FastifyInstance, options: { assetsRootDir: string }): void {
-  const { assetsRootDir } = options;
+export function registerPageCopyRoutes(app: FastifyInstance): void {
 
   app.get<{ Params: { pageId: string } }>(
     '/api/ai-governance/pages/:pageId/copy-bundle',
     async (request, reply) => {
-      const bundle = extractPageCopyBundle(app.db, request.params.pageId, assetsRootDir);
+      const bundle = extractPageCopyBundle(app.db, request.params.pageId);
       if (!bundle) return reply.code(404).send({ error: '页面不存在' });
       return bundle satisfies PageCopyBundleResponse;
     }
@@ -46,16 +44,15 @@ export function registerPageCopyRoutes(app: FastifyInstance, options: { assetsRo
     if (typeof body.specMd === 'string' && typeof body.expectedRevision !== 'string') {
       return reply.code(428).send({ error: '请重新读取文案包后再回写页面旁注' });
     }
-    // Read, compare and write in one transaction. Replaced copy is new page content: a v2 revision (other
-    // package files kept) through the gate, or, for a page without a head, its first package carrying the
-    // files the legacy screen loads. A refusal (409 / 422) changes neither the page nor its note.
+    // Read, compare and write in one transaction. Replaced copy is a new head revision (other package files
+    // kept) through the gate. A refusal (409 / 422) changes neither the page nor its note.
     return runTransaction(app.db, () => {
       const page = app.db
         .prepare('SELECT id, project_id, spec_md FROM pages WHERE id = ? AND deleted_at IS NULL')
         .get(pageId) as { id: string; project_id: string; spec_md: string | null } | undefined;
       if (!page) throw new CommandError('页面不存在', 404);
       const spec = page.spec_md || '';
-      const html = readPageCopyHtml(app.db, page.id, assetsRootDir);
+      const html = readPageCopyHtml(app.db, page.id);
       const revision = copyRevision(html, spec);
       if (body.expectedRevision !== undefined && body.expectedRevision !== revision) {
         throw new CommandError('页面正文或旁注已更新，请重新读取文案包', 409);
@@ -65,11 +62,8 @@ export function registerPageCopyRoutes(app: FastifyInstance, options: { assetsRo
       if (next.count > 0) {
         const edit = { projectId: page.project_id, pageId: page.id, actor: 'copy-advisor', origin: 'editor' as const,
           rejectedPrefix: '替换后的页面未通过原子原型 v2 门禁，未保存：' };
-        if (readHead(app.db, page.id)) commitPageHtmlEdit(app.db, { ...edit, html: next.html });
-        else {
-          const source = readLegacyPageSource(app.db, assetsRootDir, page.id, next.html);
-          commitNewPageContent(app.db, { ...edit, html: source?.html ?? next.html, assets: source?.assets });
-        }
+        if (!readHead(app.db, page.id)) throw new CommandError('页面还没有原型，无法回写文案', 409);
+        commitPageHtmlEdit(app.db, { ...edit, html: next.html });
       }
       if (typeof body.specMd === 'string' && body.specMd.trim() !== spec) {
         app.db.prepare('UPDATE pages SET spec_md = ?, updated_at = ? WHERE id = ?').run(body.specMd.trim(), nowIso(), page.id);
@@ -85,7 +79,7 @@ export function registerPageCopyRoutes(app: FastifyInstance, options: { assetsRo
       tone?: 'concise' | 'friendly';
     };
   }>('/api/ai-governance/pages/:pageId/humanize-copy', async (request, reply) => {
-    const bundle = extractPageCopyBundle(app.db, request.params.pageId, assetsRootDir);
+    const bundle = extractPageCopyBundle(app.db, request.params.pageId);
     if (!bundle) return reply.code(404).send({ error: '页面不存在' });
 
     const pageRow = app.db

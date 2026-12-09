@@ -253,9 +253,8 @@ export function seedDemoIfEmpty(db: DatabaseSync): boolean {
   const projectId = createId('prj');
 
   db.prepare(
-    // Like every new project, the demo is pure atomic v2.
-    `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, status, prototype_mode, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'active', 'atomic', ?, ?)`
+    `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'active', ?, ?)`
   ).run(
     projectId,
     'persim-demo',
@@ -383,12 +382,12 @@ export function seedDemoIfEmpty(db: DatabaseSync): boolean {
 
   const insertPage = db.prepare(
     `INSERT INTO pages (
-       id, project_id, requirement_id, endpoint_id, code, title, entry_file,
+       id, project_id, requirement_id, endpoint_id, code, title,
        confirmed_version, confirmed_at, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)`
+     ) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)`
   );
-  insertPage.run(page1Id, projectId, req1Id, epCustomerId, 'PG-001', '清洗极速预约页', 'booking-fast.html', tick(), tick());
-  insertPage.run(page2Id, projectId, req2Id, epTechId, 'PG-002', '师傅端接单大厅', 'tech-dispatch.html', tick(), tick());
+  insertPage.run(page1Id, projectId, req1Id, epCustomerId, 'PG-001', '清洗极速预约页', tick(), tick());
+  insertPage.run(page2Id, projectId, req2Id, epTechId, 'PG-002', '师傅端接单大厅', tick(), tick());
 
   // Demo pages are atomic v2 heads like every other page (never legacy drafts).
   commitNewPageContent(db, {

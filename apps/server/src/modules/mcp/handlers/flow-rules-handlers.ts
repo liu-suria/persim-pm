@@ -30,9 +30,9 @@ function seesRule(ctx: ProductToolContext, row: FlowRuleRow) {
 }
 
 function formatFlowRuleForMcp(row: FlowRuleJoinRow) {
-  const rule = mapFlowRuleRow(row);
-  return { ...rule, pageCode: row.page_code, pageTitle: row.page_title, externalChannel: rule.externalEntryType,
-    conditionLabel: rule.conditionExpr, targetSubView: rule.targetEntryCode, toastText: rule.feedbackText, note: rule.paramsNote };
+  const { externalEntryType, conditionExpr, targetEntryCode, feedbackText, paramsNote, ...rule } = mapFlowRuleRow(row);
+  return { ...rule, pageCode: row.page_code, pageTitle: row.page_title, externalChannel: externalEntryType,
+    conditionLabel: conditionExpr, targetSubView: targetEntryCode, toastText: feedbackText, note: paramsNote };
 }
 
 function normalizeExternalChannel(raw?: string | null): FlowExternalEntryType {
@@ -61,21 +61,16 @@ function resolvePageByCodeInProject(
        WHERE project_id = ? AND deleted_at IS NULL
          AND (
            LOWER(code) = LOWER(?)
-           OR (legacy_code != '' AND LOWER(legacy_code) = LOWER(?))
            OR (base_code != '' AND LOWER(base_code) = LOWER(?))
          )
        ORDER BY
-         CASE
-           WHEN LOWER(code) = LOWER(?) THEN 0
-           WHEN legacy_code != '' AND LOWER(legacy_code) = LOWER(?) THEN 1
-           ELSE 2
-         END,
+         CASE WHEN LOWER(code) = LOWER(?) THEN 0 ELSE 1 END,
          version_num DESC,
          confirmed_version DESC,
          updated_at DESC
        LIMIT 1`
     )
-    .get(projectId, pageCode, pageCode, pageCode, pageCode, pageCode) as
+    .get(projectId, pageCode, pageCode, pageCode) as
     | { id: string; code: string; title: string }
     | undefined;
 }
@@ -166,19 +161,17 @@ export function handleListPageFlowRules(
 
 const batchItemSchema = PRODUCT_TOOLS.find(tool => tool.name === 'upsert_page_flow_rules')!.inputSchema.properties.rules.items;
 
-// The handler also accepts these legacy names. Give them the same input contract as their published aliases.
-const fields = batchItemSchema.properties;
-const batchFields = { ...fields, externalEntryType: fields.externalChannel, conditionExpr: fields.conditionLabel,
-  targetEntryCode: fields.targetSubView, feedbackText: fields.toastText, paramsNote: fields.note };
-
 function validateBatchItems(rules: unknown[]) {
   for (const [index, item] of rules.entries()) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return `rules[${index}] must be an object`;
     const row = item as Record<string, unknown>;
+    for (const key of Object.keys(row)) {
+      if (!Object.hasOwn(batchItemSchema.properties, key)) return `未知参数：rules[${index}].${key}`;
+    }
     for (const key of batchItemSchema.required) {
       if (!Object.hasOwn(row, key)) return `rules[${index}].${key} is required`;
     }
-    for (const [key, field] of Object.entries(batchFields)) {
+    for (const [key, field] of Object.entries(batchItemSchema.properties)) {
       if (!Object.hasOwn(row, key)) continue;
       const value = row[key];
       if (value === null && Array.isArray(field.type) && field.type.includes('null')) continue;
@@ -250,11 +243,7 @@ export function handleUpsertPageFlowRules(
     }
 
     const rawExternalChannel =
-      typeof item.externalChannel === 'string' && item.externalChannel.trim()
-        ? item.externalChannel.trim()
-        : typeof item.externalEntryType === 'string'
-          ? item.externalEntryType.trim()
-          : '';
+      typeof item.externalChannel === 'string' ? item.externalChannel.trim() : '';
     const externalEntryType =
       sourceType === 'external' ? normalizeExternalChannel(rawExternalChannel) : '';
     const rawExternalLabel =
@@ -276,29 +265,13 @@ export function handleUpsertPageFlowRules(
       throw new CommandError('规则目标超出当前令牌的授权范围', 403);
     }
     const conditionExpr =
-      typeof item.conditionLabel === 'string' && item.conditionLabel.trim()
-        ? item.conditionLabel.trim()
-        : typeof item.conditionExpr === 'string'
-          ? item.conditionExpr.trim()
-          : '';
+      typeof item.conditionLabel === 'string' ? item.conditionLabel.trim() : '';
     const targetEntryCode =
-      typeof item.targetSubView === 'string' && item.targetSubView.trim()
-        ? item.targetSubView.trim()
-        : typeof item.targetEntryCode === 'string'
-          ? item.targetEntryCode.trim()
-          : '';
+      typeof item.targetSubView === 'string' ? item.targetSubView.trim() : '';
     const feedbackText =
-      typeof item.toastText === 'string' && item.toastText.trim()
-        ? item.toastText.trim()
-        : typeof item.feedbackText === 'string'
-          ? item.feedbackText.trim()
-          : '';
+      typeof item.toastText === 'string' ? item.toastText.trim() : '';
     const paramsNote =
-      typeof item.note === 'string' && item.note.trim()
-        ? item.note.trim()
-        : typeof item.paramsNote === 'string'
-          ? item.paramsNote.trim()
-          : '';
+      typeof item.note === 'string' ? item.note.trim() : '';
     const scenarioName =
       typeof item.scenarioName === 'string' && item.scenarioName.trim()
         ? item.scenarioName.trim()

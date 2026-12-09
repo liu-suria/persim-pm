@@ -245,7 +245,6 @@ export const PRODUCT_TOOLS = [
       type: 'object',
       properties: {
         attemptId: { type: 'string', description: 'Step claim ID.' },
-        html: { type: 'string', description: 'Alias for content.' },
         expectedRevision: { type: ['string', 'null'], description: 'get_working_draft; omit on create.' },
         pageId: { type: 'string' },
         content: { type: 'string' },
@@ -423,16 +422,6 @@ export const PRODUCT_TOOLS = [
         ruleId: { type: 'string', description: 'Read enabled rule text and version.' }
       },
       required: ['projectId']
-    }
-  },
-  {
-    name: 'get_prototype_template',
-    description: '[Deprecated] Legacy page template lookup. Use get_project_specs / get_ui_library.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        templateId: { type: 'string' }
-      }
     }
   },
   ENDPOINT_THEME_TOOL,

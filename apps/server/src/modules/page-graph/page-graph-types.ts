@@ -7,7 +7,6 @@ export interface PageDbRow {
   endpoint_id: string | null;
   code: string;
   title: string;
-  entry_file: string;
   sort_order: number;
   menu_path: string;
   canonical_key: string;

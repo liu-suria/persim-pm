@@ -5,7 +5,6 @@ import { availableActions } from './status-machine.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { nowIso, sha256 } from '../../utils/ids.js';
 import { parseJsonStringArray } from '../../utils/json.js';
-import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { previewMilestone } from '../drafts/milestone-preview.js';
 import type { AcceptanceReceiptItem, HumanDeliveryCard, ModelPersonaDialect } from '@persim/shared';
 import { parseRiskFlagsJson } from '../ai-governance/model-dialects.js';
@@ -764,7 +763,7 @@ export function acceptanceScope(db: DatabaseSync, wo: WorkOrderRow) {
         throw new CommandError('工单交付对象已变更，请重新核对范围', 409);
       targets.push({
         type, ...item,
-        ...previewMilestone(db, type, id, item.version, resolveAssetsRootDir(db.location())),
+        ...previewMilestone(db, type, id, item.version),
         whenUnconfirmed: { action: 'keep' as const, resultVersion: item.version, actionLabel: '保持版本' }
       });
     }

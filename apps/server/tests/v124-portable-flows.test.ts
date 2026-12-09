@@ -1,3 +1,4 @@
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -30,6 +31,7 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
         "INSERT INTO pages(id,project_id,requirement_id,endpoint_id,code,title,canonical_key,created_at,updated_at) VALUES(?,'p',?,'ep',?,?,?,?,?)",
       )
       .run('pg' + id, id, id, id, 'ep::' + id, at, at);
+    saveAtomicPage(app.db, 'pg' + id, '<main>页面</main>');
   }
   const request = async (method: 'POST' | 'PUT' | 'GET', url: string, payload?: object, status = 200) => {
     const res = await app.inject({ method, url, payload });

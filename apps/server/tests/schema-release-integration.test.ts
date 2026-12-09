@@ -13,6 +13,7 @@ test('repeat upgrades retain QA cases and pending deliveries from an outbox with
   db.prepare(`INSERT INTO requirement_qa_cases(id, project_id, requirement_id, title, created_at, updated_at)
               VALUES ('old-case', ?, ?, '已有验收条件', 't', 't')`).run(requirement.project_id, requirement.id);
   db.exec(`
+    DELETE FROM schema_migrations WHERE version='2026_12_legacy_b_operational_columns';
     ALTER TABLE outbound_webhook_deliveries DROP COLUMN lease_token;
     INSERT INTO outbound_webhooks(id,name,url,created_at,updated_at)
     VALUES ('old-hook','existing hook','https://example.invalid/hook','t','t');

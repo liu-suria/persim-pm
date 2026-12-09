@@ -38,11 +38,7 @@ function resolvePolicyProjectId(db: DatabaseSync, hit: RoutePolicyMatch): string
       | undefined;
     return row?.project_id ?? null;
   }
-  const row = (
-    hit.policy.id === 'project-assets'
-      ? db.prepare('SELECT id FROM projects WHERE slug = ?').get(hit.ref)
-      : resolveAnyProject(db, hit.ref)
-  ) as { id: string } | undefined;
+  const row = resolveAnyProject(db, hit.ref) as { id: string } | undefined;
   return row?.id ?? null;
 }
 

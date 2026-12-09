@@ -2,9 +2,8 @@ import { nowIso, sha256 } from '../../utils/ids.js';
 import { projectLive } from '../../utils/project-archive.js';
 import { activeReviewProject, cookieRevoked, memberSessionCurrent } from '../review-access/review-credentials.js';
 import { getWorkbenchProjectScope } from '../auth/project-scope.js';
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { requestOrigin } from '../../utils/request-origin.js';
-import { extname, resolve, sep } from 'node:path';
+import { extname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -13,23 +12,20 @@ import {
   prototypeAssetPath,
   prototypePolicy,
   prototypeSandbox,
-  rewritePrototypeAssetUrls,
   type PrototypeBootstrap
 } from '@persim/shared';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
-import { confirmedLivePageFile, isPageFolderPath, memberRoleMayViewDrafts, resolveReviewActor } from '../review-access/review-actor.js';
+import { memberRoleMayViewDrafts, resolveReviewActor } from '../review-access/review-actor.js';
 import { MEMBER_COOKIE_NAME } from '../project-config/config-shared.js';
 import {
   normalizeScopeType,
   parseScopeIdsJson,
   resolveMemberAllowedRequirementIds
 } from '../project-config/permissions.js';
-import { legacyContentPath, projectAssetCacheControl, verifiedLegacyContent } from '../../utils/legacy-content.js';
-import { PAGE_ASSET_MIME } from './helpers.js';
 import { BoundedCache } from '../../utils/bounded-cache.js';
-import { snapshotFile } from '../review-access/snapshot-store.js';
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
-import { isReviewAssetPath, resolveAssetsRootDir } from '../../utils/assets-root.js';
+import { resolvePagePackage } from '../prototype-v2/page-source.js';
+import { readPackageFile } from '../prototype-v2/package-store.js';
 import { routedPath } from '../isolation/route-policy.js';
 import { ifNoneMatchHits } from '../../utils/etag.js';
 
@@ -48,11 +44,8 @@ interface Grant {
   id: string;
   key: string;
   projectId: string;
-  slug: string;
   pageId: string;
   requirementId: string;
-  sharedOnly?: boolean;
-  sharedGrantId?: string;
   loginFingerprint?: string;
   memberVersion?: number;
   snapshotId?: string;
@@ -69,6 +62,21 @@ interface Grant {
   expires: number;
 }
 
+const PAGE_ASSET_MIME: Record<string, string> = {
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.html': 'text/html; charset=utf-8'
+};
+
+
+
 const RESOURCE_MIME: Record<string, string> = {
   ...PAGE_ASSET_MIME,
   '.woff': 'font/woff',
@@ -79,34 +87,11 @@ const RESOURCE_MIME: Record<string, string> = {
   '.mp4': 'video/mp4'
 };
 
-const localFileCache = new BoundedCache<string, { bytes: Buffer; hash: string }>({
-  maxEntries: 1024,
-  maxWeight: 64 * 1024 * 1024,
-  maxItemWeight: 2 * 1024 * 1024,
-  weigh: file => file.bytes.length
-});
-
-function readLocalCached(projectRoot: string, relative: string): { bytes: Buffer; hash: string } | undefined {
-  const path = resolve(projectRoot, relative);
-  if (!path.startsWith(projectRoot + sep) || !existsSync(path)) return undefined;
-  const st = statSync(path);
-  if (!st.isFile()) return undefined;
-  const stamp = st.mtimeMs + ':' + st.size;
-  const hit = localFileCache.get(path, stamp);
-  if (hit) return hit;
-  // Permit an explicitly mounted project directory but not links from the
-  // requested bundle into another page or anywhere outside the project.
-  if (realpathSync(path) !== resolve(realpathSync(projectRoot), relative)) return undefined;
-  const bytes = readFileSync(path);
-  const hash = sha256(bytes);
-  return localFileCache.set(path, { bytes, hash }, stamp);
-}
-
 function publicOrigin(request: FastifyRequest) {
   return new URL(requestOrigin(request)).origin;
 }
 
-const registries = new WeakMap<FastifyInstance, { grants: Map<string, Grant>; keys: Map<string, string>; assets: string }>();
+const registries = new WeakMap<FastifyInstance, { grants: Map<string, Grant>; keys: Map<string, string> }>();
 
 function issuingSubject(app: FastifyInstance, request: FastifyRequest, project: string): Subject {
   const actor = resolveReviewActor(app.db, request, project);
@@ -154,7 +139,6 @@ function mayRead(db: DatabaseSync, g: Grant): boolean {
           )
           .get(g.subject.id, g.projectId, now);
   if (!row) return false;
-  if (g.sharedOnly) return true;
   const ids = resolveMemberAllowedRequirementIds(
     db,
     g.projectId,
@@ -217,49 +201,6 @@ export function previewBootstrap(
         snapshotId,
         confirmedOnly
       ]));
-  const sharedKey = sha256(JSON.stringify([
-        'shared',
-        subject.kind,
-        subject.id,
-        draftSessionId,
-        loginFingerprint,
-        origin,
-        project.id,
-        draft,
-        snapshotId,
-        confirmedOnly
-      ]));
-  let sharedGrant = registry.grants.get(registry.keys.get(sharedKey) ?? '');
-  if (!sharedGrant || sharedGrant.expires <= Date.now()) {
-    for (const old of registry.grants.values()) {
-      if (old.expires <= Date.now() || registry.grants.size >= MAX_GRANTS) {
-        registry.keys.delete(old.key);
-        registry.grants.delete(old.id);
-      }
-    }
-    const sid = randomBytes(24).toString('base64url');
-    sharedGrant = {
-      id: sid,
-      key: sharedKey,
-      projectId: project.id,
-      slug: project.slug,
-      pageId: '',
-      requirementId: '',
-      sharedOnly: true,
-      draft,
-      snapshotId,
-      confirmedOnly,
-      subject,
-      draftSessionId,
-      loginFingerprint,
-      memberVersion: actor.memberSession?.version,
-      origin,
-      expires: Math.min(subject.until, Date.now() + GRANT_LIFETIME)
-    };
-    registry.grants.set(sid, sharedGrant);
-    registry.keys.set(sharedKey, sid);
-  }
-
   let grant = registry.grants.get(registry.keys.get(key) ?? '');
   if (!grant || grant.expires <= Date.now()) {
     for (const old of registry.grants.values()) {
@@ -273,10 +214,8 @@ export function previewBootstrap(
       id,
       key,
       projectId: project.id,
-      slug: project.slug,
       pageId,
       requirementId,
-      sharedGrantId: sharedGrant.id,
       draft,
       snapshotId,
       confirmedOnly,
@@ -289,177 +228,46 @@ export function previewBootstrap(
     };
     registry.grants.set(id, grant);
     registry.keys.set(key, id);
-  } else if (grant.sharedGrantId !== sharedGrant.id) {
-    grant.sharedGrantId = sharedGrant.id;
   }
-  return {
-    assetRoot: origin + prototypeAssetPath + grant.id + '/',
-    sharedAssetRoot: origin + prototypeAssetPath + sharedGrant.id + '/',
-    projectSlug: project.slug,
-    snapshotId
-  };
+  return { assetRoot: origin + prototypeAssetPath + grant.id + '/', snapshotId };
 }
 
-function protect(reply: FastifyReply, assetRoot = '', html = '', nested = false, sharedAssetRoot = '') {
+function protect(reply: FastifyReply, assetRoot = '', html = '', nested = false) {
   reply.header(
     'Content-Security-Policy',
     'sandbox ' +
       prototypeSandbox +
       (nested ? '; ' : "; frame-ancestors 'self'; ") +
-      prototypePolicy(assetRoot, html, sharedAssetRoot)
+      prototypePolicy(assetRoot, html)
   );
   reply.header('Referrer-Policy', 'no-referrer').header('X-Content-Type-Options', 'nosniff');
 }
 
-const MAX_INLINED_CSS_BYTES = 180 * 1024;
-const MAX_INLINED_JS_PER_FILE = 25 * 1024;
-const MAX_INLINED_JS_TOTAL = 80 * 1024;
-
-/** Shared files an inlined render read, by path relative to the project root, with the hash it saw ('' = absent). */
-type InlinedInputs = Map<string, string>;
-
-function readInlineInput(projectRoot: string, rel: string, inputs: InlinedInputs) {
-  const loaded = readLocalCached(projectRoot, rel);
-  inputs.set(rel, loaded?.hash ?? '');
-  return loaded;
-}
-
-function inlineSmallSharedScripts(html: string, assetsDir: string | undefined, bootstrap: PrototypeBootstrap, inputs: InlinedInputs): string {
-  if (!assetsDir || bootstrap.snapshotId || !bootstrap.sharedAssetRoot) return html;
-  const prefix = bootstrap.sharedAssetRoot + 'shared/';
-  const projectRoot = resolve(assetsDir, bootstrap.projectSlug.replace(/[^a-zA-Z0-9_-]/g, ''));
-  let totalBytes = 0;
-
-  return html.replace(/<script\b([^>]*)>\s*<\/script>/gi, (full, attrs: string) => {
-    if (/\b(?:async|defer|nomodule)\b/i.test(attrs)) return full;
-    const typeMatch = /\btype\s*=\s*["']([^"']+)["']/i.exec(attrs);
-    if (typeMatch && !/^(?:text|application)\/javascript$/i.test(typeMatch[1].trim())) return full;
-    const srcMatch = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attrs);
-    if (!srcMatch) return full;
-    const src = srcMatch[1];
-    if (!src.startsWith(prefix)) return full;
-    const rel = src.slice(prefix.length).split(/[?#]/)[0]?.replace(/^\/+/, '') ?? '';
-    if (!rel || !isReviewAssetPath(rel) || isPageFolderPath(rel) || !rel.toLowerCase().endsWith('.js')) return full;
-    const loaded = readInlineInput(projectRoot, rel, inputs);
-    if (!loaded || loaded.bytes.length > MAX_INLINED_JS_PER_FILE || totalBytes + loaded.bytes.length > MAX_INLINED_JS_TOTAL) {
-      return full;
-    }
-    const rawJs = loaded.bytes.toString('utf8');
-    // Scripts using document.currentScript.src to resolve sibling URLs must stay external.
-    if (rawJs.includes('currentScript')) return full;
-    totalBytes += loaded.bytes.length;
-    const js = rewritePrototypeAssetUrls(rawJs, bootstrap).replace(/<\/script/gi, '<\\/script');
-    const safeSrc = src.replace(/"/g, '&quot;');
-    return `<script data-inlined-src="${safeSrc}">${js}</script>`;
-  });
-}
-
-function inlineSharedStylesheets(html: string, assetsDir: string | undefined, bootstrap: PrototypeBootstrap, inputs: InlinedInputs): string {
-  if (!assetsDir || bootstrap.snapshotId || !bootstrap.sharedAssetRoot) return html;
-  const prefix = bootstrap.sharedAssetRoot + 'shared/';
-  const projectRoot = resolve(assetsDir, bootstrap.projectSlug.replace(/[^a-zA-Z0-9_-]/g, ''));
-  let totalBytes = 0;
-
-  const loadCss = (relRaw: string, depth: number, seen: Set<string>): string | undefined => {
-    if (depth > 3) return undefined;
-    const rel = relRaw.split(/[?#]/)[0]?.replace(/^\/+/, '') ?? '';
-    if (!rel || seen.has(rel) || !isReviewAssetPath(rel) || isPageFolderPath(rel) || !rel.toLowerCase().endsWith('.css')) {
-      return undefined;
-    }
-    const loaded = readInlineInput(projectRoot, rel, inputs);
-    if (!loaded || totalBytes + loaded.bytes.length > MAX_INLINED_CSS_BYTES) return undefined;
-    seen.add(rel);
-    totalBytes += loaded.bytes.length;
-    let css = rewritePrototypeAssetUrls(loaded.bytes.toString('utf8'), bootstrap);
-    css = css.replace(/@import\s+(?:url\(\s*)?["']([^"']+)["']\s*\)?\s*;/gi, (full, target: string) => {
-      const clean = target.trim();
-      let subRel = '';
-      if (clean.startsWith(prefix)) subRel = clean.slice(prefix.length);
-      else if (clean.startsWith(`/project-assets/${bootstrap.projectSlug}/`)) {
-        subRel = clean.slice(`/project-assets/${bootstrap.projectSlug}/`.length);
-      }
-      if (!subRel) return full;
-      const inlined = loadCss(subRel, depth + 1, seen);
-      return inlined !== undefined ? inlined : full;
-    });
-    return css.replace(/<\/style>/gi, '<\\/style>');
-  };
-
-  return html.replace(/<link\b[^>]*>/gi, (tag) => {
-    if (!/\brel\s*=\s*["']stylesheet["']/i.test(tag)) return tag;
-    const hrefMatch = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag);
-    if (!hrefMatch) return tag;
-    const href = hrefMatch[1];
-    if (!href.startsWith(prefix)) return tag;
-    const rel = href.slice(prefix.length);
-    const css = loadCss(rel, 0, new Set());
-    if (css === undefined) return tag;
-    const safeHref = href.replace(/"/g, '&quot;');
-    return `<style data-inlined-src="${safeHref}">${css}</style>`;
-  });
-}
-
-interface RenderedPrototype {
-  isolated: string;
-  etag: string;
-  projectRoot: string;
-  /** Inlined shared CSS/JS: a changed or newly added file makes the cached render stale. */
-  inputs: InlinedInputs;
-}
-
-const renderedHtmlCache = new BoundedCache<string, RenderedPrototype>({
+const renderedHtmlCache = new BoundedCache<string, { isolated: string; etag: string }>({
   maxEntries: 256,
   maxWeight: 24 * 1024 * 1024,
   maxItemWeight: 512 * 1024,
   weigh: entry => Buffer.byteLength(entry.isolated, 'utf8')
 });
 
-function renderInputsUnchanged(entry: RenderedPrototype): boolean {
-  for (const [rel, hash] of entry.inputs) {
-    if ((readLocalCached(entry.projectRoot, rel)?.hash ?? '') !== hash) return false;
-  }
-  return true;
-}
-
-/**
- * The isolated prototype document, reused while nothing it was built from changed: the page HTML,
- * the grant roots, the snapshot, the project, and every shared CSS/JS file inlined into it.
- */
-export function renderPrototypeHtml(html: string, bootstrap: PrototypeBootstrap, assetsDir: string | undefined): { isolated: string; etag: string } {
-  const projectRoot = assetsDir ? resolve(assetsDir, bootstrap.projectSlug.replace(/[^a-zA-Z0-9_-]/g, '')) : '';
+/** The isolated prototype document, reused while the page HTML, the grant roots and the snapshot are unchanged. */
+function renderPrototypeHtml(html: string, bootstrap: PrototypeBootstrap): { isolated: string; etag: string } {
   const cacheKey = createHash('sha256')
     .update(html)
     .update('\0')
     .update(bootstrap.assetRoot)
     .update('\0')
-    .update(bootstrap.sharedAssetRoot ?? '')
-    .update('\0')
     .update(bootstrap.snapshotId ?? '')
-    .update('\0')
-    .update(bootstrap.projectSlug)
-    .update('\0')
-    .update(projectRoot)
     .digest('hex');
   const hit = renderedHtmlCache.get(cacheKey);
-  if (hit && renderInputsUnchanged(hit)) return hit;
-  const inputs: InlinedInputs = new Map();
-  const isolated = inlineSmallSharedScripts(
-    inlineSharedStylesheets(
-      isolatePrototypeDocument(html, bootstrap),
-      assetsDir,
-      bootstrap,
-      inputs
-    ),
-    assetsDir,
-    bootstrap,
-    inputs
-  );
-  return renderedHtmlCache.set(cacheKey, { isolated, etag: '"r2-' + sha256(isolated).slice(0, 22) + '"', projectRoot, inputs });
+  if (hit) return hit;
+  const isolated = isolatePrototypeDocument(html, bootstrap);
+  return renderedHtmlCache.set(cacheKey, { isolated, etag: '"r3-' + sha256(isolated).slice(0, 22) + '"' });
 }
 
 export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: PrototypeBootstrap) {
-  protect(reply, bootstrap.assetRoot, html, false, bootstrap.sharedAssetRoot);
-  const { isolated, etag } = renderPrototypeHtml(html, bootstrap, registries.get(reply.server)?.assets);
+  protect(reply, bootstrap.assetRoot, html, false);
+  const { isolated, etag } = renderPrototypeHtml(html, bootstrap);
   // HTML embeds an in-memory grant token that resets on server restart; use ETag revalidation
   // so unchanged live sessions get instant 304 while restarts never serve stale grant URLs.
   reply
@@ -472,10 +280,9 @@ export function sendPrototypeHtml(reply: FastifyReply, html: string, bootstrap: 
   return reply.type('text/html; charset=utf-8').send(isolated);
 }
 
-export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
-  const assets = resolveAssetsRootDir(dbPath);
+export function registerPrototypeRuntime(app: FastifyInstance) {
   const grants = new Map<string, Grant>();
-  registries.set(app, { grants, keys: new Map(), assets });
+  registries.set(app, { grants, keys: new Map() });
   app.addHook('onRequest', async (request, reply) => {
     const src = request.headers.origin;
     const path = routedPath(request);
@@ -497,10 +304,7 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
   app.addHook('onSend', async (request, reply, payload) => {
     const type = String(reply.getHeader('content-type') ?? '');
     const path = routedPath(request);
-    if (
-      path.startsWith('/project-assets/') ||
-      /^\/api\/projects\/[^/]+\/review-pages\//.test(path)
-    ) {
+    if (/^\/api\/projects\/[^/]+\/review-pages\//.test(path)) {
       reply.header('X-Content-Type-Options', 'nosniff');
       if (ACTIVE_DOCUMENT.test(type) && !reply.hasHeader('Content-Security-Policy')) protect(reply);
     }
@@ -525,67 +329,36 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
         /[\\\x00-\x1f?#%]/.test(path)
       )
         return reply.code(400).send({ error: '无效的原型资源路径' });
-      if (request.params.bucket !== 'page' && request.params.bucket !== 'shared')
-        return reply.code(404).send({ error: '未知资源类型' });
-      if (
-        !isReviewAssetPath(path) ||
-        path.startsWith('__review/') ||
-        (g.sharedOnly && (request.params.bucket !== 'shared' || isPageFolderPath(path))) ||
-        (request.params.bucket === 'page' && /^(?:render|content)$/.test(path)) ||
-        (request.params.bucket === 'shared' &&
-          isPageFolderPath(path) &&
-          !path.startsWith('pages/' + g.pageId + '/'))
-      )
-        return reply.code(403).send({ error: '超出页面资源范围' });
+      if (request.params.bucket !== 'page') return reply.code(404).send({ error: '未知资源类型' });
       const snap = g.draft ? undefined : activeReviewSnapshot(app.db, g.projectId);
       if (g.snapshotId !== snap?.id) return reply.code(409).send({ error: '快照已切换，请重新加载此原型' });
       if (!mayRead(app.db, g)) return reply.code(403).send({ error: '原型会话已失效或范围已变更' });
-      const relative = path.split('/').map(encodeURIComponent).join('/');
-      const bundlePath = request.params.bucket === 'page' ? 'pages/' + g.pageId + '/' + path : path;
-      if (!snap && !g.sharedOnly) {
+      if (!snap) {
         const current = app.db
           .prepare('SELECT requirement_id FROM pages WHERE id=? AND project_id=? AND deleted_at IS NULL')
           .get(g.pageId, g.projectId);
         if (current?.requirement_id !== g.requirementId) return reply.code(404).send({ error: '页面已变更' });
-        // Same version rule as the render entry: live page files are unconfirmed work.
-        const fileInPage = request.params.bucket === 'page'
-          ? path
-          : path.startsWith('pages/' + g.pageId + '/') ? path.slice(('pages/' + g.pageId + '/').length) : undefined;
-        if (fileInPage !== undefined && confirmedOnlyNow(app.db, g) && !confirmedLivePageFile(app.db, assets, g.projectId, g.pageId, fileInPage))
-          return reply.code(404).header('Cache-Control', 'no-store').send({ error: '页面尚未定稿' });
       }
-      const projectRoot = resolve(assets, g.slug.replace(/[^a-zA-Z0-9_-]/g, ''));
-      const read = (relative: string): { bytes: Buffer; hash?: string } | undefined => {
-        if (snap) {
-          const b = snapshotFile(app.db, snap.id, 'assets/' + relative);
-          return b ? { bytes: b } : undefined;
-        }
-        return readLocalCached(projectRoot, relative);
-      };
-      let loaded = read(bundlePath);
-      if (!loaded) {
-        const alias = legacyContentPath(path);
-        if (alias) {
-          const aliased = read(alias);
-          const verified = aliased ? verifiedLegacyContent(alias, aliased.bytes) : undefined;
-          if (verified) loaded = { bytes: verified, hash: aliased?.hash };
-        }
-      }
-      if (!loaded) return reply.code(404).send({ error: '原型资源不存在' });
-      const bytes = loaded.bytes;
+      // A page-relative file is a file of the package this reader sees (resolvePagePackage), nothing else.
+      const source = resolvePagePackage(app.db, {
+        projectId: g.projectId,
+        pageId: g.pageId,
+        snapshot: snap,
+        draftsAllowed: !confirmedOnlyNow(app.db, g)
+      });
+      if (!source.ok) return reply.code(source.status).header('Cache-Control', 'no-store').send({ error: source.error });
+      const file = readPackageFile(app.db, source.packageId, path);
+      if (!file) return reply.code(404).send({ error: '原型资源不存在' });
+      const bytes = Buffer.from(file.bytes);
+      const hash = file.blobHash;
       const mime = RESOURCE_MIME[extname(path).toLowerCase()] ?? 'application/octet-stream';
       const bootstrap: PrototypeBootstrap = {
         assetRoot: g.origin + prototypeAssetPath + g.id + '/',
-        sharedAssetRoot: g.origin + prototypeAssetPath + (g.sharedGrantId || g.id) + '/',
-        projectSlug: g.slug,
         snapshotId: g.snapshotId
       };
-      const hash = loaded.hash ?? sha256(bytes);
-      let cacheControl = projectAssetCacheControl(bundlePath, hash);
-      if (!cacheControl) return reply.code(404).send({error:'资源内容与地址不符'});
-      // Published snapshot assets never change at their URL. Live files can be edited behind the
-      // same grant URL, so they keep the revalidating policy above (an unchanged file is a 304).
-      if (snap) cacheControl = 'private, max-age=86400, immutable';
+      // The grant URL follows the reader's current package: only a release grant (its key names the snapshot)
+      // always serves the same package; the latest finalized version and drafts move, so they revalidate.
+      const cacheControl = source.mode === 'snapshot' ? 'private, max-age=86400' : 'private, no-cache';
       reply
         .type(mime)
         .header('Referrer-Policy', 'no-referrer')
@@ -593,22 +366,14 @@ export function registerPrototypeRuntime(app: FastifyInstance, dbPath: string) {
         .header('Cache-Control', cacheControl)
         .header('Access-Control-Allow-Origin', '*')
         .removeHeader('Access-Control-Allow-Credentials');
-      if (ACTIVE_DOCUMENT.test(mime)) protect(reply, bootstrap.assetRoot, bytes.toString(), true, bootstrap.sharedAssetRoot);
+      if (ACTIVE_DOCUMENT.test(mime)) protect(reply, bootstrap.assetRoot, bytes.toString(), true);
       const etag = '"' + g.id + '-' + hash + '"';
       reply.header('ETag', etag);
       if (ifNoneMatchHits(request.headers['if-none-match'], etag)) return reply.code(304).send();
       if (/^text\/html/i.test(mime)) {
-        const dir = relative.substring(0, relative.lastIndexOf('/') + 1);
-        return reply.send(
-          isolatePrototypeDocument(
-            bytes.toString(),
-            bootstrap,
-            bootstrap.assetRoot + request.params.bucket + '/' + dir
-          )
-        );
+        const dir = path.substring(0, path.lastIndexOf('/') + 1).split('/').map(encodeURIComponent).join('/');
+        return reply.send(isolatePrototypeDocument(bytes.toString(), bootstrap, bootstrap.assetRoot + 'page/' + dir));
       }
-      if (/javascript|css|json|svg/i.test(mime))
-        return reply.send(rewritePrototypeAssetUrls(bytes.toString(), bootstrap));
       return reply.send(bytes);
     }
   );

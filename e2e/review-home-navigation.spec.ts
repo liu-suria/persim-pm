@@ -73,7 +73,7 @@ test('the customer home opens a published prototype when its PRD is still a draf
   const base = '/api/projects/' + project.id;
   const req = await post(request, base + '/requirements', { title: '未定稿需求' });
   await post(request, '/api/requirements/' + req.id + '/pages', {
-    title: '已定稿页面', entryFile: 'index.html', initialHtml: '<h1>现场凭证</h1>',
+    title: '已定稿页面', initialHtml: '<h1>现场凭证</h1>',
   });
   await confirmAllAndPublish(request, project.id);
   await customer(page, base);

@@ -1,19 +1,27 @@
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
-import { createHash } from 'node:crypto';
 import { strict as assert } from 'node:assert';
 import { after, before, describe, it } from 'node:test';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
+import { createSharedAsset, publishSharedAsset } from '../src/modules/prototype-v2/shared-assets.js';
 
 describe('isolated prototype runtime', () => {
   let app: FastifyInstance, root: string, project: string, req: string, id: string, admin: string;
   function cookie(res: { headers: Record<string, unknown> }) {
     const header = res.headers['set-cookie'];
     return String(Array.isArray(header) ? header[0] : header).split(';')[0];
+  }
+  function save(value: number) {
+    saveAtomicPage(app.db, id, '<link rel="stylesheet" href="persim:shared/theme/style.css"><main>Scoped demo</main><img src="./assets/icon.svg">', {
+      assets: {
+        'assets/icon.svg': Buffer.from('<svg><title>' + value + '</title></svg>'),
+        'assets/data.json': Buffer.from(JSON.stringify({ value })),
+      },
+    });
   }
   before(async () => {
     root = mkdtempSync(join(tmpdir(), 'suria-opaque-'));
@@ -33,89 +41,57 @@ describe('isolated prototype runtime', () => {
     req = (await make('/api/projects/' + project + '/requirements', { title: 'Test' })).id;
     id = (
       await make('/api/requirements/' + req + '/pages', {
-        title: 'Demo',
-        entryFile: 'index.html'
+        title: 'Demo'
       })
     ).id;
-    // An older legacy page on disk: its runtime isolation still applies while it is read as migration input.
-    app.db.prepare("UPDATE projects SET prototype_mode='legacy' WHERE id=?").run(project);
-    const pageDir = join(root, 'assets', 'opaque-qa', 'pages', id);
-    mkdirSync(pageDir, { recursive: true });
-    writeLegacyBundle(app.db, join(root, 'assets'), { projectId: project, pageId: id }, {
-      content:
-        '<html><head><link href="/project-assets/opaque-qa/style.css" rel="stylesheet"></head><body><h1>Scoped demo</h1><script type="module" src="module.mjs"></script></body></html>'
+    const css = createSharedAsset(app.db, { projectId: project, logicalPath: 'theme/style.css', kind: 'css', content: 'h1{color:green}' });
+    publishSharedAsset(app.db, css.id, 'test');
+    const sibling = await make('/api/requirements/' + req + '/pages', { title: 'Sibling' });
+    saveAtomicPage(app.db, sibling.id, '<main>Sibling</main>', {
+      assets: { 'assets/sibling.json': Buffer.from('{"sibling":true}') },
     });
-    writeFileSync(join(pageDir, 'module.mjs'), 'export const value=7;');
-    writeFileSync(join(pageDir, 'data.json'), '{"value":7}');
-    writeFileSync(join(root, 'assets', 'opaque-qa', 'style.css'), 'h1{color:green}');
+    save(7);
   });
   after(async () => {
     await app.close();
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('requires entry authorization and grants opaque read access to only its page and shared assets', async () => {
+  it('requires entry authorization and grants opaque read access to only its package assets', async () => {
     const path = '/api/projects/' + project + '/review-pages/' + id + '/render';
     assert.equal((await app.inject({ url: path })).statusCode, 401);
     const bootstrap = await app.inject({ url: path + '?bootstrap=1', headers: { cookie: admin } });
     assert.equal(bootstrap.statusCode, 200);
     const asset = new URL(bootstrap.json().assetRoot).pathname;
-    const sharedAsset = new URL(bootstrap.json().sharedAssetRoot ?? bootstrap.json().assetRoot).pathname;
     const rendered = await app.inject({ url: path, headers: { cookie: admin } });
     assert.equal(rendered.statusCode, 200);
     assert.match(String(rendered.headers['content-security-policy']), /^sandbox allow-scripts /);
     assert.doesNotMatch(String(rendered.headers['content-security-policy']), /allow-same-origin/);
-    assert.ok(rendered.body.includes(sharedAsset + 'shared/style.css') && rendered.body.includes(asset + 'page/'));
-    assert.equal(
-      (await app.inject({ url: asset + 'page/module.mjs', headers: { origin: 'null' } })).body,
-      'export const value=7;'
-    );
-    assert.equal(
-      (await app.inject({ url: sharedAsset + 'shared/style.css', headers: { origin: 'null' } })).body,
-      'h1{color:green}'
-    );
-    const json = await app.inject({ url: asset + 'page/data.json', headers: { origin: 'null' } });
+    assert.match(rendered.body, /h1\{color:green\}/);
+    const shared = '/api/projects/' + project + '/shared/latest/theme/style.css';
+    assert.equal((await app.inject({ url: shared })).statusCode, 401);
+    assert.match((await app.inject({ url: shared, headers: { cookie: admin } })).body, /h1\{color:green\}/);
+    assert.ok(rendered.body.includes(asset + 'page/'));
+    const icon = Buffer.from('<svg><title>7</title></svg>').toString('base64');
+    assert.ok(rendered.body.includes('data:image/svg+xml;base64,' + icon));
+    assert.equal((await app.inject({ url: asset + 'page/assets/icon.svg', headers: { origin: 'null' } })).body,
+      '<svg><title>7</title></svg>');
+    const json = await app.inject({ url: asset + 'page/assets/data.json', headers: { origin: 'null' } });
     assert.equal(json.json().value, 7);
     assert.equal(json.headers['access-control-allow-origin'], '*');
     assert.equal(json.headers['access-control-allow-credentials'], undefined);
-    assert.equal((await app.inject({ url: asset + 'shared/pages/another-page/data.json' })).statusCode, 403);
-    assert.equal((await app.inject({ url: sharedAsset + 'shared/pages/' + id + '/data.json' })).statusCode, 403);
-    assert.equal((await app.inject({ url: sharedAsset + 'page/data.json' })).statusCode, 403);
+    assert.equal((await app.inject({ url: asset + 'shared/pages/another-page/data.json' })).statusCode, 404);
+    assert.equal((await app.inject({ url: asset + 'shared/theme/style.css' })).statusCode, 404);
+    assert.equal((await app.inject({ url: asset + 'page/assets/sibling.json' })).statusCode, 404);
     assert.equal(
       (await app.inject({ url: '/api/auth/session', headers: { origin: 'null', cookie: admin } })).statusCode,
       403
     );
-    assert.equal((await app.inject({ url: '/project-assets/opaque-qa/style.css' })).statusCode, 401);
-    assert.equal(
-      (await app.inject({ url: '/project-assets/opaque-qa/style.css', headers: { cookie: admin } }))
-        .statusCode,
-      200
-    );
-  });
-
-  it('resolves only hash-verified legacy media in a page and its shared CSS directory', async () => {
-    const source = Buffer.from('demo-image');
-    const digest = createHash('sha256').update(source).digest('hex');
-    const directory = join(root, 'assets/opaque-qa/project-assets/content');
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, digest + '.png'), source);
-    const issued = await app.inject({
-      url: `/api/projects/${project}/review-pages/${id}/render?bootstrap=1`,
-      headers: { cookie: admin }
-    });
-    const origin = new URL(issued.json().assetRoot).pathname;
-    for (const p of ['page/__project-assets__/content/', 'shared/assets/project/assets/']) {
-      const read = await app.inject({ url: origin + p + digest + '.png' });
-      assert.equal(read.statusCode, 200);
-      assert.deepEqual(read.rawPayload, source);
-    }
-    writeFileSync(join(directory, digest + '.png'), 'incomplete');
-    assert.equal((await app.inject({ url: origin + 'page/' + digest + '.png' })).statusCode, 404);
+    assert.equal((await app.inject({ url: asset + 'page/assets/other.js' })).statusCode, 404);
   });
 
   it('pins an isolated asset capability to its active snapshot', async () => {
-    const pageDir = join(root, 'assets', 'opaque-qa', 'pages', id),
-      render = `/api/projects/${project}/review-pages/${id}/render`;
+    const render = `/api/projects/${project}/review-pages/${id}/render`;
     const snap = async (label: string) => {
       confirmReleaseFixture(app, project);
       const r = await app.inject({
@@ -130,15 +106,15 @@ describe('isolated prototype runtime', () => {
     const issue = async () =>
       new URL(
         (await app.inject({ url: render + '?bootstrap=1', headers: { cookie: admin } })).json().assetRoot
-      ).pathname + 'page/module.mjs';
+      ).pathname + 'page/assets/icon.svg';
     const firstId = await snap('A');
     const first = await issue();
-    writeFileSync(join(pageDir, 'module.mjs'), 'export const value=8;');
-    assert.equal((await app.inject({ url: first })).body, 'export const value=7;');
+    save(8);
+    assert.equal((await app.inject({ url: first })).body, '<svg><title>7</title></svg>');
     await snap('B');
     const second = await issue();
     assert.equal((await app.inject({ url: first })).statusCode, 409);
-    assert.equal((await app.inject({ url: second })).body, 'export const value=8;');
+    assert.equal((await app.inject({ url: second })).body, '<svg><title>8</title></svg>');
     await app.inject({
       method: 'POST',
       url: `/api/projects/${project}/snapshots/${firstId}/activate`,
@@ -146,7 +122,7 @@ describe('isolated prototype runtime', () => {
       payload: {}
     });
     assert.equal((await app.inject({ url: second })).statusCode, 409);
-    assert.equal((await app.inject({ url: await issue() })).body, 'export const value=7;');
+    assert.equal((await app.inject({ url: await issue() })).body, '<svg><title>7</title></svg>');
   });
 
   it('revokes resource access when its issuing session ends', async () => {
@@ -154,7 +130,7 @@ describe('isolated prototype runtime', () => {
       url: '/api/projects/' + project + '/review-pages/' + id + '/render?bootstrap=1',
       headers: { cookie: admin }
     });
-    const resource = new URL(issued.json().assetRoot).pathname + 'page/data.json';
+    const resource = new URL(issued.json().assetRoot).pathname + 'page/assets/data.json';
     assert.equal((await app.inject({ url: resource })).statusCode, 200);
     await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie: admin }, payload: {} });
     assert.equal((await app.inject({ url: resource })).statusCode, 403);

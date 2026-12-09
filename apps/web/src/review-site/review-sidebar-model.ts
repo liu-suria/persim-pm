@@ -18,7 +18,6 @@ export function matchesRequirementSearch(q: string, r: ReviewRequirement, reqPag
     pg.title.toLowerCase().includes(q) ||
     (pg.code ?? '').toLowerCase().includes(q) ||
     (pg.baseCode ?? '').toLowerCase().includes(q) ||
-    (pg.legacyCode ?? '').toLowerCase().includes(q) ||
     (pg.menuPath ?? '').toLowerCase().includes(q));
 }
 

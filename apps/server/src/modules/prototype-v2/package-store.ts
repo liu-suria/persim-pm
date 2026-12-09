@@ -31,7 +31,6 @@ export interface PageViewRow {
   scenario_json: string | null;
   is_default: 0 | 1;
   review_only: 0 | 1;
-  legacy_file: string;
 }
 
 export interface PageNavRefRow {
@@ -69,7 +68,6 @@ export interface NewPackageViewInput {
   scenarioJson?: string | null;
   isDefault: boolean;
   reviewOnly?: boolean;
-  legacyFile?: string;
 }
 
 export interface NewPackageNavRefInput {
@@ -236,8 +234,8 @@ export function createPackage(db: DatabaseSync, input: NewPackageInput): string 
     const insertView = db.prepare(
       `INSERT INTO page_views (
          package_id, view_key, title, sort_order, mount_mode,
-         scenario_json, is_default, review_only, legacy_file
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         scenario_json, is_default, review_only
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     );
     for (const v of input.views) {
       insertView.run(
@@ -248,8 +246,7 @@ export function createPackage(db: DatabaseSync, input: NewPackageInput): string 
         v.mountMode,
         v.scenarioJson ?? null,
         v.isDefault ? 1 : 0,
-        v.reviewOnly ? 1 : 0,
-        v.legacyFile ?? ''
+        v.reviewOnly ? 1 : 0
       );
     }
   }
@@ -327,7 +324,7 @@ export function readPackageFile(
 
 export function listPackageViews(db: DatabaseSync, packageId: string): PageViewRow[] {
   return db
-    .prepare('SELECT * FROM page_views WHERE package_id = ? ORDER BY sort_order ASC')
+    .prepare('SELECT package_id, view_key, title, sort_order, mount_mode, scenario_json, is_default, review_only FROM page_views WHERE package_id = ? ORDER BY sort_order ASC')
     .all(packageId) as unknown as PageViewRow[];
 }
 

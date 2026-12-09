@@ -6,7 +6,6 @@ import type { listProjectVersionsWithBindings } from '../versions/version-query.
 
 import type { DatabaseSync } from 'node:sqlite';
 import { BoundedCache } from '../../utils/bounded-cache.js';
-import { isReviewAssetPath } from '../../utils/assets-root.js';
 import { CommandError } from '../../utils/command.js';
 
 export type Row = Record<string, unknown>;
@@ -24,8 +23,6 @@ export type SnapshotItem = {
   title: string;
   contentHash: string;
   acceptanceHash?: string;
-  entryFile?: string;
-  entry_file?: string;
   bundleHash?: string;
   packageId?: string | null;
   requirementId?: string;
@@ -43,8 +40,6 @@ export type SnapshotItem = {
   base_code?: string;
   versionNum?: number;
   version_num?: number;
-  legacyCode?: string;
-  legacy_code?: string;
   changeRole?: string;
   change_role?: string;
   changeNote?: string;
@@ -106,8 +101,6 @@ export interface Manifest {
   confirmedOnly?: boolean;
   sharedAssetHash?: string;
   sharedAssetPins?: Record<string, { version: number; hash?: string }>;
-  /** Project-level files read from disk at publish time (listed once, not per page). */
-  sharedPaths?: string[];
   pages: SnapshotItem[];
   requirements: SnapshotItem[];
   catalog?: FrozenCatalog;
@@ -152,13 +145,11 @@ function mapManifestItemToRow(item: SnapshotItem, kind: 'pages' | 'requirements'
     code: item.code,
     base_code: item.baseCode ?? item.base_code ?? '',
     version_num: Number(item.versionNum ?? item.version_num ?? 1),
-    legacy_code: item.legacyCode ?? item.legacy_code ?? '',
     change_role: item.changeRole ?? item.change_role ?? 'new',
     change_note: item.changeNote ?? item.change_note ?? '',
     spec_md: item.specMd ?? item.spec_md ?? '',
     is_reusable: rawReusable ? 1 : 0,
     title: item.title,
-    entry_file: item.entryFile ?? item.entry_file ?? 'index.html',
     menu_path: item.menuPath ?? item.menu_path ?? '',
     canonical_key: item.canonicalKey ?? item.canonical_key ?? '',
     source_page_id:
@@ -252,7 +243,6 @@ export function liveRequirementPageRefs(db: DatabaseSync, projectId: string): Re
 
 // Each project's active release can serve hundreds of subrequests. Its catalog is immutable.
 export function snapshotFile(db: DatabaseSync, id: string, path: string): Buffer | undefined {
-  if (path.startsWith('assets/') && !isReviewAssetPath(path.slice('assets/'.length))) return undefined;
   const row = db
     .prepare(
       `SELECT b.bytes FROM review_snapshot_files f JOIN review_content_blobs b ON b.hash=f.hash
@@ -276,27 +266,14 @@ export function snapshotDocument(
   id: string
 ): string {
   if (snap.manifest.catalog) return snapshotFile(db, snap.id, `documents/${kind}/${id}`)?.toString() ?? '';
-  // Legacy manifests retained hashes, not bundles. Only return verifiable original text.
+  // An archived release kept hashes, not documents: its text is the finalized version with that hash.
   const item = snap.manifest[kind].find((entry) => entry.id === id);
   if (!item?.contentHash) return '';
   const type = kind === 'pages' ? 'page_html' : 'requirement_prd';
-  const args = [projectId, type, id, item.contentHash];
   const row = db
-    .prepare(
-      `SELECT content FROM milestones WHERE project_id=? AND entity_type=? AND entity_id=? AND content_hash=?
-    UNION ALL SELECT content FROM working_drafts WHERE project_id=? AND entity_type=? AND entity_id=? AND content_hash=? LIMIT 1`
-    )
-    .get(...args, ...args);
+    .prepare('SELECT content FROM milestones WHERE project_id=? AND entity_type=? AND entity_id=? AND content_hash=? LIMIT 1')
+    .get(projectId, type, id, item.contentHash);
   if (!row)
     throw new CommandError('旧快照的原始内容已不可验证，请重新发布完整快照', 409);
   return String(row.content);
-}
-
-// Leave fragment-only and application navigation links under the existing review bridge.
-export function pinAssetUrls(text: string, slug: string, id: string, htmlBase = false): string {
-  const prefix = '/project-assets/' + slug + '/';
-  const pinned = text.replaceAll(prefix, prefix + '__review/' + id + '/');
-  if (!htmlBase) return pinned;
-  const base = '<base href="./__review/' + encodeURIComponent(id) + '/">';
-  return /<head[^>]*>/i.test(pinned) ? pinned.replace(/<head[^>]*>/i, (tag) => tag + base) : base + pinned;
 }

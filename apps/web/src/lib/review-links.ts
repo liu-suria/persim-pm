@@ -19,15 +19,14 @@ export function livePreviewHref(slug: string) {
   return `/preview/${encodeURIComponent(slug)}`;
 }
 
-/** Render one page with the entry and viewport chosen by its caller. */
+/** Render one page, at the view (screen key) its caller chose or the page's default view. */
 export function reviewRenderHref(projectId: string, pageId: string, {
-  queryParams, entryFile, mobileViewport = false, draft = false, rev,
-}: { queryParams?: string; entryFile?: string | null; mobileViewport?: boolean; draft?: boolean; rev?: string | null } = {}) {
+  queryParams, view, draft = false, rev,
+}: { queryParams?: string; view?: string | null; draft?: boolean; rev?: string | null } = {}) {
   const base = `/api/projects/${encodeURIComponent(projectId)}/review-pages/${encodeURIComponent(pageId)}/render`;
   const params = new URLSearchParams(queryParams);
   params.delete('entry');
-  if (entryFile) params.set('entry', entryFile);
-  if (mobileViewport) params.set('viewport', 'mobile');
+  if (view) params.set('entry', view);
   if (draft) params.set('source', 'draft');
   if (rev) params.set('rev', rev);
   const query = params.toString();

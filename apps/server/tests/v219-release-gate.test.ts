@@ -1,5 +1,6 @@
+import { createSharedAsset, saveSharedDraft, publishSharedAsset } from '../src/modules/prototype-v2/shared-assets.js';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -10,7 +11,7 @@ import { resolveAssetsRootDir } from '../src/utils/assets-root.js';
 import { runTransaction } from '../src/db/connection.js';
 import { confirmMilestoneInTx } from '../src/modules/drafts/milestones.js';
 import { saveWorkingDraft } from '../src/modules/drafts/service.js';
-import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 import { resolveMemberAllowedRequirementIds } from '../src/modules/project-config/permissions.js';
 import { activeReviewSnapshot } from '../src/modules/review-access/snapshot-store.js';
 
@@ -44,32 +45,30 @@ describe('v2.19.0 release gate', () => {
   }
   const confirm = (app: FastifyInstance, projectId: string, entityType: 'page_html' | 'requirement_prd', entityId: string, content: string) => {
     const assetsRootDir = resolveAssetsRootDir(app.db.location());
-    // Release-gate cases are about old legacy page packages on disk: a page's draft is seeded as old data.
-    if (entityType === 'page_html') writeLegacyBundle(app.db, assetsRootDir, { projectId, pageId: entityId }, { content });
+    if (entityType === 'page_html') saveAtomicPage(app.db, entityId, content);
     else saveWorkingDraft(app.db, { projectId, entityType, entityId, content });
     runTransaction(app.db, () => confirmMilestoneInTx(app.db, { projectId, entityType, entityId, assetsRootDir }, { skipAutoReleaseLog: true }));
   };
 
-  it('project-level files are published from disk; hidden files and other page folders stay out', () => withApp(async (app, root, ok) => {
-    const project = await ok('POST', '/api/projects', { name: 'Dyn', slug: 'dyn' });
-    const req = await ok('POST', `/api/projects/${project.id}/requirements`, { title: '需求' });
-    const page = await ok('POST', `/api/requirements/${req.id}/pages`, { title: '页' });
-    const other = await ok('POST', `/api/requirements/${req.id}/pages`, { title: '未定稿页' });
-    const base = join(resolveAssetsRootDir(app.db.location()), 'dyn');
-    for (const [path, body] of [['shared/navigation.js', 'window.nav = 1;'], ['.env', 'SECRET=x'], ['.git/config', 'x'],
-      ['Pages/other/ordinary.txt', 'x'], [`pages/${other.id}/draft.js`, 'x'], ['work-order-attachments/a.txt', 'x']]) {
-      mkdirSync(join(base, path, '..'), { recursive: true });
-      writeFileSync(join(base, path), body);
-    }
-    confirm(app, project.id, 'requirement_prd', req.id, '# PRD\n\n正文');
-    confirm(app, project.id, 'page_html', page.id,
-      "<main id=app></main><script>const s = document.createElement('script'); s.src = '/project-assets/dyn/shared/' + 'navigation.js'; document.body.append(s);</script>");
-    const snap = (await ok('POST', `/api/projects/${project.id}/snapshots`, { activate: true, acknowledgeUnconfirmed: true })).snapshot;
-    const paths = (app.db.prepare("SELECT path FROM review_snapshot_files WHERE snapshot_id=? AND path LIKE 'assets/%'").all(snap.id) as Array<{ path: string }>).map(r => r.path);
-    assert.ok(paths.includes('assets/shared/navigation.js'), 'shared script is in the snapshot');
-    for (const hidden of ['assets/.env', 'assets/.git/config', 'assets/Pages/other/ordinary.txt', `assets/pages/${other.id}/draft.js`, 'assets/work-order-attachments/a.txt']) {
-      assert.ok(!paths.includes(hidden), hidden + ' stays out');
-    }
+  it('freezes published shared versions and excludes unpublished and private files', () => withApp(async (app, root, ok) => {
+    const project = await ok('POST', '/api/projects', { name: 'Pins', slug: 'pins' });
+    const asset = createSharedAsset(app.db, { projectId: project.id, logicalPath: 'mobile/theme.css', kind: 'css', content: 'p{}' });
+    const pinned = publishSharedAsset(app.db, asset.id, 'test');
+    createSharedAsset(app.db, { projectId: project.id, logicalPath: 'mobile/draft.css', kind: 'css', content: 'draft' });
+    const privateDir = join(root, 'assets-private', 'pins', 'work-order-attachments');
+    mkdirSync(privateDir, { recursive: true });
+    writeFileSync(join(privateDir, 'private.txt'), 'private');
+    const projectDir = join(root, 'assets', 'pins');
+    mkdirSync(join(projectDir, '.git'), { recursive: true });
+    writeFileSync(join(projectDir, '.env'), 'private environment');
+    writeFileSync(join(projectDir, '.git', 'config'), 'private config');
+    const snap = (await ok('POST', `/api/projects/${project.id}/snapshots`, { activate: true })).snapshot;
+    const manifest = activeReviewSnapshot(app.db, project.id)!.manifest;
+    assert.deepEqual(Object.keys(manifest.sharedAssetPins!), ['mobile/theme.css']);
+    assert.equal(manifest.sharedAssetPins!['mobile/theme.css'].version, pinned.version);
+    assert.ok(manifest.sharedAssetHash);
+    const files = app.db.prepare('SELECT path FROM review_snapshot_files WHERE snapshot_id=?').all(snap.id);
+    for (const file of files) assert.doesNotMatch(String(file.path), /private\.txt|\.env|\.git\//);
   }));
 
   it('a dynamic page in a project without an asset folder can be confirmed', () => withApp(async (app, root, ok) => {
@@ -99,12 +98,12 @@ describe('v2.19.0 release gate', () => {
     const req = await ok('POST', `/api/projects/${project.id}/requirements`, { title: '需求' });
     const a = await ok('POST', `/api/requirements/${req.id}/pages`, { title: 'A' });
     const b = await ok('POST', `/api/requirements/${req.id}/pages`, { title: 'B' });
-    const data = join(resolveAssetsRootDir(app.db.location()), 'data', 'data');
-    mkdirSync(data, { recursive: true });
-    confirm(app, project.id, 'requirement_prd', req.id, '# PRD\n\n正文');
-    writeFileSync(join(data, 'unrelated.json'), '{"v":1}');
+    const asset = createSharedAsset(app.db, { projectId: project.id, logicalPath: 'mobile/theme.css', kind: 'css', content: 'p{}' });
+    publishSharedAsset(app.db, asset.id, 'test');
+    confirm(app, project.id, 'requirement_prd', req.id, 'PRD');
     confirm(app, project.id, 'page_html', a.id, '<main>A</main>');
-    writeFileSync(join(data, 'unrelated.json'), '{"v":2}');
+    saveSharedDraft(app.db, asset.id, 'main{}');
+    publishSharedAsset(app.db, asset.id, 'test');
     confirm(app, project.id, 'page_html', b.id, '<main>B</main>');
     const res = await app.inject({ method: 'POST', url: `/api/projects/${project.id}/snapshots`, payload: { activate: true, acknowledgeUnconfirmed: true } });
     assert.equal(res.statusCode, 201, res.body);
@@ -143,70 +142,57 @@ describe('v2.19.0 release gate', () => {
     const project = await ok('POST', '/api/projects', { name: slug, slug });
     const req = await ok('POST', `/api/projects/${project.id}/requirements`, { title: '需求' });
     const page = await ok('POST', `/api/requirements/${req.id}/pages`, { title: '页' });
-    const shared = join(resolveAssetsRootDir(app.db.location()), slug, 'shared');
-    mkdirSync(shared, { recursive: true });
-    writeFileSync(join(shared, 'app.js'), 'v1');
-    writeFileSync(join(shared, 'data.json'), '{"v":1}');
-    confirm(app, project.id, 'requirement_prd', req.id, '# PRD\n\n正文');
-    confirm(app, project.id, 'page_html', page.id, `<main></main><script src="/project-assets/${slug}/shared/app.js"></script>`);
+    const shared = createSharedAsset(app.db, { projectId: project.id, logicalPath: 'mobile/shared.css', kind: 'css', content: 'p{}' });
+    publishSharedAsset(app.db, shared.id, 'test');
+    confirm(app, project.id, 'requirement_prd', req.id, 'PRD');
+    confirm(app, project.id, 'page_html', page.id, '<link rel="stylesheet" href="persim:shared/mobile/shared.css"><main>Page</main>');
     return { project, page, shared };
   }
 
   it('changing only a shared file is not reported as an excluded page change', () => withApp(async (app, root, ok) => {
     const { project, shared } = await sharedProject(app, ok, 'onlyshared');
-    writeFileSync(join(shared, 'app.js'), 'v2');
+    saveSharedDraft(app.db, shared.id, 'main{}');
+    publishSharedAsset(app.db, shared.id, 'test');
     assert.deepEqual((await ok('GET', `/api/projects/${project.id}/snapshots/preflight`)).unconfirmed, []);
     const snap = (await ok('POST', `/api/projects/${project.id}/snapshots`, { activate: true })).snapshot;
     assert.deepEqual(snap.excludedUnconfirmed ?? [], []);
   }));
 
-  it('a shared folder swapped during publishing is refused instead of mixing two batches', async t => withApp(async (app, root, ok) => {
-    const { project, shared } = await sharedProject(app, ok, 'swap');
-    const db = app.db, prepare = db.prepare.bind(db);
-    let swapped = false;
+  it('rejects a snapshot if shared versions move between preparation and commit', async t => withApp(async (app, _root, ok) => {
+    const { project, shared } = await sharedProject(app, ok, 'concurrent');
+    const db = app.db;
+    const prepare = db.prepare.bind(db);
+    let changed = false;
     t.mock.method(db, 'prepare', (sql: string) => {
       const stmt = prepare(sql);
       if (sql.startsWith('INSERT OR IGNORE INTO review_content_blobs')) {
         const run = stmt.run.bind(stmt);
         t.mock.method(stmt, 'run', (hash: string, bytes: Buffer) => {
-          // Right after shared/app.js v1 is read, another process swaps the whole shared batch.
-          if (!swapped && Buffer.from(bytes).toString() === 'v1') {
-            swapped = true;
-            writeFileSync(join(shared, 'app.js'), 'v2');
-            writeFileSync(join(shared, 'data.json'), '{"v":2}');
+          if (!changed) {
+            changed = true;
+            saveSharedDraft(db, shared.id, 'main{color:blue}');
+            publishSharedAsset(db, shared.id, 'test');
           }
           return run(hash, bytes);
         });
       }
       return stmt;
     });
-    const res = await app.inject({ method: 'POST', url: `/api/projects/${project.id}/snapshots`, payload: { activate: true } });
-    assert.ok(swapped);
+    const res = await app.inject({method:'POST', url:`/api/projects/${project.id}/snapshots`, payload:{activate:true}});
+    assert.ok(changed);
     assert.equal(res.statusCode, 409, res.body);
+    assert.match(res.body, /共享资源发生变化/);
+    assert.equal(activeReviewSnapshot(db, project.id)?.id, undefined);
   }));
 
-  it('an asset root that is a symbolic link is refused when publishing', () => withApp(async (app, root, ok) => {
-    const { project } = await sharedProject(app, ok, 'linked');
-    const assets = resolveAssetsRootDir(app.db.location());
-    renameSync(assets, assets + '-real');
-    symlinkSync(assets + '-real', assets);
-    const res = await app.inject({ method: 'POST', url: `/api/projects/${project.id}/snapshots`, payload: { activate: true, acknowledgeUnconfirmed: true } });
-    assert.equal(res.statusCode, 409, res.body);
-  }));
-
-  it('a reference broken at the source does not block the release; a file left out of the package does', () => withApp(async (app, root, ok) => {
+  it('a page referencing a missing package asset cannot be finalized', () => withApp(async (app, root, ok) => {
     const project = await ok('POST', '/api/projects', { name: 'Broken', slug: 'broken' });
     const req = await ok('POST', `/api/projects/${project.id}/requirements`, { title: '需求' });
     const page = await ok('POST', `/api/requirements/${req.id}/pages`, { title: '页' });
     confirm(app, project.id, 'requirement_prd', req.id, '# PRD\n\n正文');
-    confirm(app, project.id, 'page_html', page.id, '<main>页</main><script src="./never-existed.js"></script><script src="./late.js"></script>');
-    const url = `/api/projects/${project.id}/snapshots`;
-    assert.equal((await app.inject({ method: 'POST', url, payload: { activate: true } })).statusCode, 201);
-    const folder = join(resolveAssetsRootDir(app.db.location()), 'broken', 'pages', page.id);
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, 'late.js'), 'added after confirmation');
-    const res = await app.inject({ method: 'POST', url, payload: { activate: true, acknowledgeUnconfirmed: true } });
-    assert.equal(res.statusCode, 409, res.body);
-    assert.match(res.json().error, /重新定稿/);
+    saveAtomicPage(app.db, page.id, '<main>页</main><img src="./assets/missing.svg">');
+    const res = await app.inject({ method: 'POST', url: '/api/milestones', payload: { entityType: 'page_html', entityId: page.id } });
+    assert.equal(res.statusCode, 422, res.body);
+    assert.match(res.body, /missing.svg/);
   }));
 });

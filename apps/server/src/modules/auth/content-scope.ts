@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { isPlainObject, parseJsonOr } from '../../utils/primitives.js';
 
 export interface AgentContentScope {
   allowedRequirementIds?: ReadonlySet<string> | null;
@@ -75,38 +76,53 @@ export function workOrderInScope(db: DatabaseSync, scope: AgentContentScope, wo:
 }
 
 /**
+ * The value a release log is stored with: every writer passes through here, so a stored log always carries an
+ * explicit `visibilityScope` (the one it already has, else 'referenced' when it names requirements or pages,
+ * else 'project_all'). Readers never infer a scope.
+ */
+export function withReleaseScope<T extends Record<string, unknown>>(value: T): T & { visibilityScope: unknown } {
+  // A scope already stored is kept as it is, even one readers do not recognise (they deny it): writing new
+  // text never widens who may read a log.
+  if (value.visibilityScope !== undefined) return value as T & { visibilityScope: unknown };
+  const nonEmpty = (v: unknown) => Array.isArray(v) && v.length > 0;
+  const referenced = typeof value.requirementId === 'string' || typeof value.pageId === 'string' ||
+    nonEmpty(value.requirementIds) || nonEmpty(value.pageIds);
+  return { ...value, visibilityScope: referenced ? 'referenced' : 'project_all' };
+}
+
+/**
  * Release prose is indivisible.
  * Explicit `visibilityScope` takes precedence:
  * - 'project_all' requires project-wide PRD reading permission (`canReadProjectWide`).
+ * - 'referenced' requires non-empty, readable references.
  * - 'version_scoped' requires explicit snapshotId + versionId AND non-empty readable references (or project-wide).
  * - Unknown explicit scope values are rejected (fail closed).
  */
-export function releaseLogInScope(log: Record<string, unknown>, canReadProjectWide: boolean,
+export function releaseLogInScope(log: unknown, canReadProjectWide: boolean,
   seesRequirement: (id: string) => boolean, seesPage: (id: string) => boolean) {
-  if (!log || typeof log !== 'object' || Array.isArray(log)) return false;
+  if (!isPlainObject(log)) return false;
   const hasRefs =
     typeof log.requirementId === 'string' ||
     typeof log.pageId === 'string' ||
     (Array.isArray(log.requirementIds) && log.requirementIds.length > 0) ||
     (Array.isArray(log.pageIds) && log.pageIds.length > 0);
-  const scopeMode = typeof log.visibilityScope === 'string' ? log.visibilityScope : null;
-  if (scopeMode !== null) {
-    if (scopeMode === 'project_all') {
+  switch (log.visibilityScope) {
+    case 'project_all':
       if (!canReadProjectWide) return false;
-    } else if (scopeMode === 'version_scoped') {
-      if (!log.snapshotId || !log.versionId) return false;
-      if (!canReadProjectWide && !hasRefs) return false;
-    } else {
+      break;
+    case 'version_scoped':
+      if (!log.snapshotId || !log.versionId || (!canReadProjectWide && !hasRefs)) return false;
+      break;
+    case 'referenced':
+      if (!hasRefs) return false;
+      break;
+    default:
       return false;
-    }
-  } else if (!canReadProjectWide && !hasRefs) {
-    // P0-2 fail-closed: legacy release logs with no explicit scope and no requirement/page refs are project-wide.
-    return false;
   }
   if (log.projectWide === true && !canReadProjectWide) return false;
   function includesAll(single: unknown, list: unknown, sees: (id: string) => boolean) {
-    if (single != null && (typeof single !== 'string' || !sees(single))) return false;
-    return list == null || (Array.isArray(list) && list.every(id => typeof id === 'string' && sees(id)));
+    if (single != null && (typeof single !== 'string' || !single.trim() || !sees(single))) return false;
+    return list == null || (Array.isArray(list) && list.every(id => typeof id === 'string' && id.trim() && sees(id)));
   }
   return includesAll(log.requirementId, log.requirementIds, seesRequirement) &&
     includesAll(log.pageId, log.pageIds, seesPage);
@@ -115,9 +131,9 @@ export function releaseLogInScope(log: Record<string, unknown>, canReadProjectWi
 export function specInScope(db: DatabaseSync, scope: AgentContentScope, row: { kind: string; value_json: string }) {
   if (row.kind === 'api_doc') return scope.canViewContracts !== false;
   const allowed = scope.allowedRequirementIds;
-  if (row.kind !== 'release_log' || (!allowed && scope.canViewPrd !== false)) return true;
+  if (row.kind !== 'release_log') return true;
   try {
-    return releaseLogInScope(JSON.parse(row.value_json), false,
+    return releaseLogInScope(parseJsonOr(row.value_json, null), !allowed && scope.canViewPrd !== false,
       id => !allowed || allowed.has(id), id => pageInScope(db, scope, id));
   } catch {
     return false;

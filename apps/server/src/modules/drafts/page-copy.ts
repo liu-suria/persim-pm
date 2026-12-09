@@ -1,6 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { untrustedMaterial, untrustedPolicy } from '../../utils/untrusted-material.js';
-import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { readEditableDraft } from './service.js';
 import { sha256 } from '../../utils/ids.js';
 
@@ -82,31 +81,14 @@ export function replacePageCopy(html: string, replacements: Array<{ from: string
   return { html: parts.join('') + html.slice(cursor), count: changes.length, changes };
 }
 
-export function readPageCopyHtml(db: DatabaseSync, pageId: string, assetsRootDir?: string) {
-  const editable = readEditableDraft(
-    db,
-    'page_html',
-    pageId,
-    assetsRootDir ?? resolveAssetsRootDir(db.location())
-  );
-  let html = editable.current?.content ?? '';
-  if (!html) {
-    const ms = db
-      .prepare(
-        `SELECT content FROM milestones
-         WHERE entity_type = 'page_html' AND entity_id = ?
-         ORDER BY version DESC LIMIT 1`
-      )
-      .get(pageId) as { content: string } | undefined;
-    html = ms?.content ?? '';
-  }
-  return html;
+/** A page's copy is edited on its head: the head's index.html, or '' for a page without a prototype. */
+export function readPageCopyHtml(db: DatabaseSync, pageId: string) {
+  return readEditableDraft(db, 'page_html', pageId).current?.content ?? '';
 }
 
 export function extractPageCopyBundle(
   db: DatabaseSync,
-  pageId: string,
-  assetsRootDir?: string
+  pageId: string
 ): {
   projectId: string;
   pageId: string;
@@ -151,7 +133,7 @@ export function extractPageCopyBundle(
     | undefined;
   if (!page) return null;
 
-  const html = readPageCopyHtml(db, pageId, assetsRootDir);
+  const html = readPageCopyHtml(db, pageId);
   const { headings, buttons, placeholders, longHelperSentences } = extractCopyTexts(html);
 
   const advisorPrompt = [

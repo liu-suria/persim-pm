@@ -14,7 +14,9 @@ describe('v2.13 migration integrity', () => {
     const db = new DatabaseSync(':memory:');
     try {
       initSchema(db);
-      db.exec(`INSERT INTO projects(id, slug, name, created_at, updated_at) VALUES ('p','p','p','t','t');
+      // Replay the replacement from its original schema. Explicit release scopes are added later.
+      db.exec(`DELETE FROM schema_migrations WHERE version='2026_12_legacy_a_release_log_scope';
+        INSERT INTO projects(id, slug, name, created_at, updated_at) VALUES ('p','p','p','t','t');
         CREATE TABLE project_specs(id TEXT PRIMARY KEY, project_id TEXT, kind TEXT, key TEXT, label TEXT, value_json TEXT, updated_at TEXT);
         INSERT INTO project_specs VALUES ('r','p','release_log','r','rel','{}','t'),
           ('a','p','api_doc','a','api','{}','t'), ('g','p','glossary','g','std','{}','t');
@@ -342,8 +344,8 @@ describe('v2.13 authenticated review and handoff', () => {
     assert.deepEqual((await ok('PATCH', rules+'/'+rule.id, {})).rule, patched);
   });
 
-  it('11 exposes all three spec kinds through REST, product MCP, dev handoff and relay', async () => {
-    const kinds = ['glossary','api_doc','release_log'];
+  it('11 exposes public spec kinds through REST, product MCP, dev handoff and relay', async () => {
+    const kinds = ['glossary','release_log'];
     for (const kind of kinds) await ok('POST', root+'/specs', { kind, key: kind, label: kind, value: { text: kind } });
     const token = (await ok('POST', root+'/dev-tokens', { track: 'fullstack', label: 'Fixture' })).token;
     const handoff = (await request('GET', '/api/dev/handoff', undefined, '', host, { authorization: 'Bearer '+token })).json();
@@ -354,7 +356,8 @@ describe('v2.13 authenticated review and handoff', () => {
     for (const items of sets) {
       for (const kind of kinds) {
         const row = items.find((r: { key: string }) => r.key === kind);
-        assert.deepEqual([row.kind,row.label,row.value], [kind,kind,{ text: kind }]);
+        const value = kind === 'release_log' ? { text: kind, visibilityScope: 'project_all' } : { text: kind };
+        assert.deepEqual([row.kind,row.label,row.value], [kind,kind,value]);
         assert.equal(Object.hasOwn(row, 'doc_key'), false);
       }
     }

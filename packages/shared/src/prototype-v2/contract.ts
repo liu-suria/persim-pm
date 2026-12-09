@@ -52,7 +52,6 @@ export const MOUNT_MODES = ['static', 'template', 'scenario', 'isolated'] as con
 export type MountMode = (typeof MOUNT_MODES)[number];
 
 export type StatusbarTone = 'light' | 'dark';
-export type PrototypeMode = 'legacy' | 'shadow' | 'atomic';
 export type ViewportRenderMode = 'device' | 'bare' | 'thumbnail';
 
 export const SHARED_ASSET_KINDS = ['css', 'js', 'font', 'image', 'svg', 'json'] as const;
@@ -77,7 +76,6 @@ export interface ViewDescriptor {
   mount: MountMode;
   reviewOnly: boolean;
   scenario?: Record<string, unknown>;
-  legacyFile?: string;
 }
 
 /** Device shell parameters rendered outside the prototype iframe (§2.1, §4.3). */

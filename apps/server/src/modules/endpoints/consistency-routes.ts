@@ -1,3 +1,4 @@
+import { headIndexHtmlSql } from '../../db/page-head-sql.js';
 import { getEndpointConsistencySummary, parseShellContract, VALID_VARIANTS, type ShellVariant, type ShellContract } from './consistency.js';
 import type { FastifyInstance } from 'fastify';
 import { createId, nowIso } from '../../utils/ids.js';
@@ -203,10 +204,8 @@ export async function registerEndpointConsistencyRoutes(app: FastifyInstance): P
       const pages = app.db
         .prepare(
           `SELECT p.id, p.code, p.title, p.requirement_id,
-                  COALESCE(d.content, '') AS html
+                  COALESCE(${headIndexHtmlSql('p.id')}, '') AS html
            FROM pages p
-           LEFT JOIN working_drafts d
-             ON d.project_id = p.project_id AND d.entity_type = 'page_html' AND d.entity_id = p.id AND d.slot = 'current'
            WHERE p.project_id = ? AND p.endpoint_id = ? AND p.deleted_at IS NULL
            ORDER BY p.code ASC`
         )

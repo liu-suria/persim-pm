@@ -1,8 +1,7 @@
-import { legacyPagePut } from './fixtures/legacy-bundle.js';
+import { atomicPagePut, saveAtomicPage } from './fixtures/atomic-page.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -18,16 +17,14 @@ describe('v2.14.2 review and data hygiene', () => {
   const password = 'Fixture-Only-2026';
   const base = () => '/api/projects/' + project;
   const pages = () => '/api/requirements/' + req + '/pages';
-  const pageDir = () => join(dir, 'assets', 'review-fixture', 'pages', page);
   const verdicts = () => base() + '/verdicts';
   const snapshots = () => base() + '/snapshots';
   function request(method: HTTPMethods, url: string, payload?: Record<string, unknown>, cookie = admin, host = 'localhost') {
     return app.inject({ method, url, headers: { cookie, host }, payload });
   }
   async function ok(method: HTTPMethods, url: string, payload?: Record<string, unknown>, cookie = admin, host = 'localhost') {
-    // This file is about old legacy pages: a legacy page draft "save" seeds old data (nothing writes it any more).
-    const legacy = legacyPagePut(app.db, join(dir, 'assets'), method, url, payload as Record<string, unknown> | undefined);
-    if (legacy) return legacy;
+    const atomic = atomicPagePut(app.db, method, url, payload as Record<string, unknown> | undefined);
+    if (atomic) return atomic;
     const res = await request(method, url, payload, cookie, host);
     assert.ok(res.statusCode < 300, method + ' ' + url + ' ' + res.statusCode + ' ' + res.body);
     return res.json();
@@ -44,7 +41,7 @@ describe('v2.14.2 review and data hygiene', () => {
     admin = await login('/api/auth/setup', 'admin');
     project = (await ok('POST', '/api/projects', { slug: 'review-fixture', name: 'Review', publicDomain: 'review.fixture.test' })).id;
     req = (await ok('POST', base() + '/requirements', { title: '需求' })).id;
-    page = (await ok('POST', pages(), { title: '首页', endpointId: null, entryFile: 'index.html' })).id;
+    page = (await ok('POST', pages(), { title: '首页', endpointId: null })).id;
   });
   afterEach(async () => {
     await app.close();
@@ -102,34 +99,30 @@ describe('v2.14.2 review and data hygiene', () => {
     const accepted = await ok('POST', c.url + '/accept', {});
     assert.equal(accepted.confirmedMilestonesCount, 0);
     assert.equal(accepted.workOrder.pipeline.acceptanceReceipt[0].actionLabel, '复用 v1');
-    app.db.prepare('DELETE FROM working_drafts WHERE entity_id=?').run(page);
-    rmSync(pageDir(), { recursive: true });
+    app.db.prepare('DELETE FROM page_heads WHERE page_id=?').run(page);
     assert.equal((await c.scope()).actionLabel, '保持版本');
   });
 
-  it('R3 confirms disk revisions through both milestone routes and the checklist', async () => {
-    mkdirSync(pageDir(), { recursive: true });
-    const file = join(pageDir(), 'index.html');
+  it('R3 confirms package revisions through both milestone routes and the checklist', async () => {
     const url = '/api/drafts/page_html/' + page;
-    writeFileSync(file, '<p>one</p>');
+    saveAtomicPage(app.db, page, '<p>one</p>');
     const { revision } = await ok('GET', url);
-    assert.match(revision, /^file:[a-f0-9]{64}$/);
+    assert.equal(revision, 'v2:1');
     const first = await ok('POST', url + '/confirm', { expectedRevision: revision });
-    assert.equal(first.content, '<p>one</p>');
+    assert.equal(first.content, (await ok('GET', url)).current.content);
     const reused = await ok('POST', '/api/milestones', { entityId: page, entityType: 'page_html', expectedRevision: revision });
     assert.equal(reused.id, first.id);
-    writeFileSync(file, '<p>two</p>');
+    saveAtomicPage(app.db, page, '<p>two</p>');
     assert.equal((await request('POST', url + '/confirm', { expectedRevision: revision })).statusCode, 409);
     const all = '/api/requirements/' + req + '/confirm-all';
     const result = await ok('POST', all, await ok('GET', all + '/preview'));
     assert.equal(result.milestones[0].version, 2);
-    assert.equal(result.milestones[0].content, '<p>two</p>');
+    assert.equal(result.milestones[0].content, (await ok('GET', url)).current.content);
     assert.equal(count('working_drafts'), 0);
   });
 
   it('R4 keeps identity, history, personal verdicts and scoped processing todos consistent', async () => {
-    mkdirSync(pageDir(), { recursive: true });
-    writeFileSync(join(pageDir(), 'index.html'), '<main>首页</main>');
+    saveAtomicPage(app.db, page, '<main>首页</main>');
     const host = 'review.fixture.test';
     await ok('POST', base() + '/members', { scopeType: 'project', username: 'reader', password, role: 'customer' });
     const member = await login(base() + '/review-login', 'reader', host);
@@ -173,8 +166,7 @@ describe('v2.14.2 review and data hygiene', () => {
   });
 
   it('R5 reports individual placement changes and unknown legacy fields', async () => {
-    mkdirSync(pageDir(), { recursive: true });
-    writeFileSync(join(pageDir(), 'index.html'), '<main>首页</main>');
+    saveAtomicPage(app.db, page, '<main>首页</main>');
     confirmReleaseFixture(app, project);
     const active = (await ok('POST', snapshots(), { activate: true })).snapshot.id;
     const child = (await ok('POST', base() + '/requirements', { title: '另一个需求' })).id;
@@ -182,7 +174,6 @@ describe('v2.14.2 review and data hygiene', () => {
     const endpoint = ep ?? (await ok('POST', base() + '/endpoints', { code: 'test', name: '测试端', kind: 'mobile' }));
     const fields = [
       ['endpoint_id', endpoint.id, '移动到' + endpoint.name],
-      ['entry_file', 'home.html', '入口文件调整'],
       ['sort_order', 99, '顺序调整'],
       ['menu_path', '/menu/new', '菜单入口调整']
     ] as const;
@@ -191,12 +182,6 @@ describe('v2.14.2 review and data hygiene', () => {
       const update = app.db.prepare(`UPDATE pages SET ${field}=? WHERE id=?`);
       update.run(value, page);
       const suggestions = await ok('GET', snapshots() + '/changelog-suggestions');
-      if (field === 'entry_file') {
-        assert.deepEqual(suggestions.diff.changedPages, []);
-        assert.ok((await ok('GET', snapshots() + '/preflight')).unconfirmed.some((item: {id:string}) => item.id === page));
-        update.run(previous, page);
-        continue;
-      }
       assert.deepEqual(suggestions.diff.changedPages.map((p: { id: string }) => p.id), [page]);
       assert.ok(suggestions.suggestedContent.includes(description), suggestions.suggestedContent);
       assert.ok(!suggestions.diff.changedPages[0].relationsOnly);
@@ -217,8 +202,7 @@ describe('v2.14.2 review and data hygiene', () => {
   });
 
   it('R6 publishes the log and authorized notifications in one transaction', async () => {
-    mkdirSync(pageDir(), { recursive: true });
-    writeFileSync(join(pageDir(), 'index.html'), '<main>首页</main>');
+    saveAtomicPage(app.db, page, '<main>首页</main>');
     const addMember = async (url: string, username: string) =>
       (await ok('POST', url + '/members', { scopeType: 'project', username, role: 'customer', password })).member.id;
     const enabled = await addMember(base(), 'active');
@@ -248,41 +232,49 @@ describe('v2.14.2 review and data hygiene', () => {
     assert.equal(app.db.prepare("SELECT id FROM review_snapshots WHERE status='active'").get()!.id, id);
   });
 
-  it('R7 isolates null-endpoint codes and purges only unreferenced data after commit', async () => {
+  it('R7 isolates null-endpoint codes, keeps released pages from purge and purges only unreferenced data after commit', async () => {
     const other = (await ok('POST', '/api/projects', { name: 'Other', slug: 'other-fixture' })).id;
     const otherReq = (await ok('POST', '/api/projects/' + other + '/requirements', { title: 'Other' })).id;
     await ok('POST', '/api/requirements/' + otherReq + '/pages', { title: 'Other', code: 'PG-999-v88', endpointId: null });
     const next = await ok('POST', pages(), { title: '第二页', endpointId: null, initialHtml: '<main>第二页</main>' });
     assert.equal(next.code, 'PG-002-v1');
     assert.equal(allocateNextVersionNum(app.db, project, null, 'PG-999'), 1);
-    mkdirSync(pageDir(), { recursive: true });
-    writeFileSync(join(pageDir(), 'index.html'), 'frozen');
+    saveAtomicPage(app.db, page, 'frozen');
     confirmReleaseFixture(app, project);
     const active = (await ok('POST', snapshots(), { activate: true })).snapshot.id;
+    const render = base() + '/review-pages/' + page + '/render';
+    const published = await request('GET', render);
+    assert.equal(published.statusCode, 200, published.body);
+    assert.match(published.body, /frozen/);
     const annotation = (await ok('POST', '/api/annotations', { projectId: project, pageId: page, content: '批注' })).annotation.id;
     const hasTodo = async () => (await ok('GET', '/api/todos')).items.some((i: TodoItem) => i.id === annotation);
     assert.ok(await hasTodo());
     const url = '/api/pages/' + page;
     await ok('DELETE', url);
-    assert.ok(existsSync(pageDir()));
+    assert.ok(app.db.prepare('SELECT 1 FROM page_heads WHERE page_id=?').get(page));
     assert.equal(await hasTodo(), false);
+    // The active release still shows the page: purging it would delete the package that release renders.
+    const inRelease = await request('DELETE', url + '/purge');
+    assert.equal(inRelease.statusCode, 409);
+    assert.equal(inRelease.json().code, 'in_release');
+    assert.match((await request('GET', render)).body, /frozen/);
+    const replacement = (await ok('POST', snapshots(), { activate: true })).snapshot.id;
+    await ok('DELETE', snapshots() + '/' + active);
     app.db.exec("CREATE TRIGGER reject_purge BEFORE DELETE ON pages BEGIN SELECT RAISE(ABORT,'fixture'); END");
     assert.equal((await request('DELETE', url + '/purge')).statusCode, 500);
-    assert.ok(existsSync(pageDir()));
+    assert.ok(app.db.prepare('SELECT 1 FROM page_heads WHERE page_id=?').get(page));
     app.db.exec('DROP TRIGGER reject_purge');
     app.db.prepare("INSERT INTO review_content_blobs VALUES('orphan',x'00')").run();
     await ok('DELETE', url + '/purge');
-    assert.ok(existsSync(pageDir()), 'published snapshot retains the referenced directory');
     assert.equal(app.db.prepare('SELECT status FROM annotations WHERE id=?').get(annotation)!.status, 'dismissed');
     assert.equal(await hasTodo(), false);
     assert.equal(app.db.prepare("SELECT 1 FROM review_content_blobs WHERE hash='orphan'").get(), undefined);
-    assert.ok(app.db.prepare('SELECT 1 FROM review_snapshot_files f JOIN review_content_blobs b ON b.hash=f.hash WHERE f.snapshot_id=?').get(active));
+    assert.ok(app.db.prepare('SELECT 1 FROM review_snapshot_files f JOIN review_content_blobs b ON b.hash=f.hash WHERE f.snapshot_id=?').get(replacement));
     for (const id of [project, other]) app.db.prepare('INSERT OR IGNORE INTO runtime_revisions VALUES(?,1)').run('page_links:' + id);
     const otherDir = join(dir, 'assets', 'other-fixture');
     mkdirSync(otherDir, { recursive: true });
     await ok('DELETE', base());
     await ok('DELETE', base() + '/purge');
-    assert.equal(existsSync(join(dir, 'assets', 'review-fixture')), true);
     assert.ok(existsSync(otherDir));
     assert.equal(count('review_content_blobs'), 0);
     assert.equal(app.db.prepare('SELECT 1 FROM runtime_revisions WHERE key=?').get('page_links:' + project), undefined);

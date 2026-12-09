@@ -1,18 +1,13 @@
 /**
- * Page sources the graph scans for links beyond the saved `page_links`:
- *  - a page's local app.js (v2.15);
- *  - v2.17: the entry markup of a page that has no working draft — the entry HTML on disk, else its latest
- *    milestone, for the live graph; the frozen page document for a published version (never live content).
+ * Page sources the graph scans for links beyond the saved `page_links`: the finalized document of a page, or
+ * the frozen page document for a published version. (A v2 package carries no scripts: only index.html and
+ * media assets.)
  *
- * v2.17: extracted links are cached. Live files are keyed by their stat (mtime, size, inode) so an edited
- * file is re-read; milestones by content hash; published versions are immutable and keyed by snapshot id.
+ * Extracted links are cached by milestone id or snapshot id (both immutable).
  * Only extraction is cached — targets are still resolved against the current page list on every read.
  */
-import { lstatSync } from 'node:fs';
-import { join } from 'node:path';
 import { BoundedCache } from '../../utils/bounded-cache.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { readProjectAsset } from '../../utils/project-assets.js';
 import { type Snapshot } from '../review/snapshot-content.js';
 import { snapshotFile } from '../review-access/snapshot-store.js';
 import { extractHtmlPageLinks } from './link-scan.js';
@@ -26,20 +21,15 @@ export interface PageEntryLinks {
 
 export interface PageSourceReader {
   /**
-   * v2.17: the reader serves someone who may only see confirmed content (customers / guests, as on the page
-   * itself): no page files on disk and no working drafts — only the latest milestone of each page.
+   * The reader serves someone who may only see confirmed content (customers / guests, as on the page
+   * itself): no heads — only the latest milestone of each page.
    */
   readonly confirmedOnly?: boolean;
-  /** Links in the page's app.js (empty when there is none). */
-  scriptLinks(page: PageDbRow): ExtractedLink[];
   /** Links in the page's entry markup, for pages with no working draft; undefined when there is no such markup. */
   entryLinks(page: PageDbRow): PageEntryLinks | undefined;
 }
 
 const cache = new BoundedCache<string, ExtractedLink[]>({ maxEntries: 5000 });
-
-/** A failed read (as opposed to a missing file) is not cached, so it is retried on the next request. */
-class ReadFailed extends Error {}
 
 function cached(key: string, stamp: string, load: () => string | undefined): ExtractedLink[] {
   return cache.getOrLoad(key, stamp, () => {
@@ -55,82 +45,37 @@ export function pageSourceCacheSize(): number {
 
 export function pageSourceReader(
   db: DatabaseSync,
-  assetsRootDir: string,
-  project: { id: string; slug: string },
+  project: { id: string },
   snapshot?: Snapshot,
   options: { confirmedOnly?: boolean } = {}
 ): PageSourceReader {
   if (snapshot) {
-    const frozen = (page: PageDbRow, kind: string, path: string) =>
-      cached(`snap:${snapshot.id}:${kind}:${page.id}`, 'frozen', () => snapshotFile(db, snapshot.id, path)?.toString('utf8'));
     // Snapshots without a frozen catalog only kept content hashes; their documents are not scanned.
     const hasDocuments = Boolean(snapshot.manifest.catalog);
     return {
-      scriptLinks: page => frozen(page, 'js', `assets/pages/${page.id}/app.js`),
       entryLinks: page => {
         if (!hasDocuments) return undefined;
-        const links = frozen(page, 'doc', `documents/pages/${page.id}`);
+        const links = cached(`snap:${snapshot.id}:doc:${page.id}`, 'frozen', () =>
+          snapshotFile(db, snapshot.id, `documents/pages/${page.id}`)?.toString('utf8'));
         return { links, updatedAt: page.updated_at };
       }
     };
   }
-
-  // Same guards as every other prototype asset read: plain ids only, no redirected project folder,
-  // and the file must really be a regular file inside it (symbolic links are not followed out).
-  const safeProject = /^[\w-]+$/.test(project.slug);
-  const root = join(assetsRootDir, project.slug);
-  // Checked on the first disk read only, so a confirmed-only reader (milestones) never touches the folder.
-  let usableRoot: boolean | undefined;
-  const rootUsable = () => {
-    if (usableRoot === undefined) {
-      try {
-        usableRoot = safeProject && !lstatSync(root, { throwIfNoEntry: false })?.isSymbolicLink();
-      } catch {
-        usableRoot = false;
-      }
-    }
-    return usableRoot;
-  };
-
-  const diskLinks = (page: PageDbRow, file: string): ExtractedLink[] | undefined => {
-    if (!/^[\w-]+$/.test(page.id) || !file || !rootUsable()) return undefined;
-    const relative = `pages/${page.id}/${file}`;
-    let stat;
-    try {
-      stat = lstatSync(join(root, relative), { throwIfNoEntry: false });
-    } catch {
-      return undefined;
-    }
-    if (!stat?.isFile()) return undefined;
-    try {
-      return cached(`live:${project.slug}:${relative}`, `${stat.mtimeMs}:${stat.size}:${stat.ino}`, () => {
-        try {
-          return readProjectAsset(root, relative)?.toString('utf8');
-        } catch {
-          throw new ReadFailed();
-        }
-      });
-    } catch (err) {
-      if (err instanceof ReadFailed) return undefined;
-      throw err;
-    }
-  };
 
   const latestMilestone = db.prepare(
     `SELECT id, confirmed_at FROM milestones
      WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? ORDER BY version DESC LIMIT 1`
   );
   const milestoneContent = db.prepare('SELECT content FROM milestones WHERE id = ?');
+  const latest = (pageId: string) =>
+    latestMilestone.get(project.id, pageId) as { id: string; confirmed_at: string } | undefined;
 
   const confirmedOnly = Boolean(options.confirmedOnly);
   return {
     confirmedOnly,
-    scriptLinks: page => (confirmedOnly ? [] : diskLinks(page, 'app.js') ?? []),
+    // Pages with a head are scanned from the head by the caller; this covers the finalized document.
     entryLinks: page => {
-      const onDisk = confirmedOnly ? undefined : diskLinks(page, page.entry_file || 'index.html');
-      if (onDisk) return { links: onDisk, updatedAt: page.updated_at };
-      // A milestone never changes once written, so its id is the cache stamp.
-      const milestone = latestMilestone.get(project.id, page.id) as { id: string; confirmed_at: string } | undefined;
+      const milestone = latest(page.id);
       if (!milestone) return undefined;
       const links = cached(`ms:${project.id}:${page.id}`, milestone.id, () =>
         (milestoneContent.get(milestone.id) as { content?: string } | undefined)?.content);

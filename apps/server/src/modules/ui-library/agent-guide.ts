@@ -1,3 +1,4 @@
+import { headIndexHtmlSql } from '../../db/page-head-sql.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { extractUiScene } from '@persim/shared';
 import { getPublishedSnapshot } from './service.js';
@@ -98,9 +99,7 @@ export function pageLibraryUsage(db: DatabaseSync, pageIds: string[]): PageLibra
   // One bound parameter for any list size. Stream each draft once, then reorder the small projections below.
   const rows = db.prepare(
     `SELECT p.id, p.code, p.title, p.endpoint_id, p.ui_library_version, p.ui_components_json,
-            COALESCE((SELECT CAST(b.bytes AS TEXT) FROM page_heads h JOIN page_package_files f ON f.package_id = h.draft_package_id AND f.path = 'index.html'
-                        JOIN content_blobs b ON b.hash = f.blob_hash WHERE h.page_id = p.id),
-                       (SELECT content FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = p.id AND d.slot = 'current')) AS html
+            ${headIndexHtmlSql('p.id')} AS html
        FROM pages p WHERE p.id IN (SELECT value FROM json_each(?))`
   ).iterate(JSON.stringify(pageIds)) as unknown as Iterable<{
     id: string; code: string; title: string; endpoint_id: string | null;

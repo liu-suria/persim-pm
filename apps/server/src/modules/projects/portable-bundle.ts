@@ -11,7 +11,7 @@ import { runTransaction } from '../../db/connection.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { ensureDesktopAdminKitForEndpoint } from '../prototype-v2/desktop-admin-kit.js';
-import { countDroppedPageHistory, exportHeadlessPageContents, exportPageContents, exportSharedAssets, importPageContents, importSharedAssets, type PortablePageContent, type PortableSharedAsset } from './portable-pages.js';
+import { countDroppedPageHistory, exportPageContents, exportSharedAssets, importPageContents, importSharedAssets, type PortablePageContent, type PortableSharedAsset } from './portable-pages.js';
 import { formatMiB, PORTABLE_BUNDLE_MAX_BYTES, PORTABLE_IMPORT_BODY_LIMIT } from './portable-limits.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
@@ -23,14 +23,7 @@ import { sanitizeDefinedRiskFlags } from '../ai-governance/risk-flags.js';
 import { parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
 
-/**
- * v2 carries each page's current v2 head (`pageContents`) and the shared assets those heads reference
- * (`sharedAssets`); page history is not carried (see portable-pages.ts). v1 bundles (legacy page drafts only)
- * still import: a page's current legacy draft is converted into its first v2 head. The id was bumped rather
- * than extended so an older server refuses a v2 bundle instead of importing its pages without content.
- */
 const PORTABLE_BUNDLE_FORMAT = 'persim-project-bundle/v2';
-const IMPORTABLE_BUNDLE_FORMATS: readonly string[] = ['persim-project-bundle/v1', PORTABLE_BUNDLE_FORMAT];
 
 interface PortableProjectBundle extends PortableFlows {
   format: string;
@@ -41,7 +34,7 @@ interface PortableProjectBundle extends PortableFlows {
   requirements: Array<Record<string, unknown>>;
   outcomes?: Array<Record<string, unknown> & RoundMetadata>;
   pages: Array<Record<string, unknown>>;
-  /** Requirement drafts, plus the current legacy draft of a page that has no v2 head. */
+  /** Requirement drafts. */
   workingDrafts: Array<Record<string, unknown>>;
   pageContents?: PortablePageContent[];
   sharedAssets?: PortableSharedAsset[];
@@ -66,7 +59,7 @@ function sanitizeSlug(raw: string): string {
   );
 }
 
-export async function registerPortableProjectRoutes(app: FastifyInstance, options: { assetsRootDir: string }): Promise<void> {
+export async function registerPortableProjectRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string }; Querystring: { mode?: string } }>('/api/projects/:id/export/portable', async (request, reply) => {
     const projectId = request.params.id;
     const actor = resolveReviewActor(app.db, request, projectId);
@@ -94,40 +87,24 @@ export async function registerPortableProjectRoutes(app: FastifyInstance, option
     const liveReqIds = new Set(requirements.map((r) => String(r.id)));
 
     const pages = app.db
-      .prepare('SELECT id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, canonical_key, source_page_id, legacy_code, change_role, change_note, change_items_json FROM pages WHERE project_id = ? AND deleted_at IS NULL')
+      .prepare('SELECT id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, version_num, sort_order, is_reusable, base_code, canonical_key, source_page_id, change_role, change_note, change_items_json FROM pages WHERE project_id = ? AND deleted_at IS NULL')
       .all(projectId) as Array<Record<string, unknown>>;
     const livePageIds = new Set(pages.filter((p) => liveReqIds.has(String(p.requirement_id))).map((p) => String(p.id)));
     const livePages = pages.filter((p) => livePageIds.has(String(p.id)));
 
-    // A page's content is its v2 head; a headless page's content is its legacy source read whole (current draft
-    // or folder or latest milestone, plus every file it loads) as page content. Legacy page drafts never travel
-    // as HTML-only working drafts: they would lose the page's files. History slots are not exported.
-    const { pageContents: headContents, sharedPaths, headPageIds } = exportPageContents(app.db, projectId, livePageIds);
+    let contents: ReturnType<typeof exportPageContents>;
+    try {
+      contents = exportPageContents(app.db, projectId, isTemplateMode ? [] : livePages);
+    } catch (error) {
+      if (error instanceof CommandError) return reply.code(error.statusCode).send({ error: error.message, code: error.code });
+      throw error;
+    }
+    const { pageContents, sharedPaths } = contents;
     const workingDrafts = (
       app.db
         .prepare('SELECT id, entity_type, entity_id, slot, content, content_hash FROM working_drafts WHERE project_id = ?')
         .all(projectId) as Array<Record<string, unknown>>
     ).filter((d) => !String(d.entity_type ?? '').startsWith('page') && liveReqIds.has(String(d.entity_id ?? '')));
-    let legacyContents: PortablePageContent[] = [];
-    if (!isTemplateMode) {
-      try {
-        const headless = exportHeadlessPageContents(
-          app.db,
-          projectId,
-          options.assetsRootDir,
-          livePages
-            .filter((p) => !headPageIds.has(String(p.id)))
-            .map((p) => ({ id: String(p.id), code: String(p.code ?? ''), title: String(p.title ?? '') }))
-        );
-        legacyContents = headless.contents;
-        sharedPaths.push(...headless.sharedPaths);
-      } catch (error) {
-        if (error instanceof CommandError) return reply.code(error.statusCode).send({ error: error.message, code: error.code });
-        throw error;
-      }
-    }
-    const pageContents = [...headContents, ...legacyContents];
-    // Shared dependencies of every exported page, heads and headless pages alike.
     const sharedAssets = exportSharedAssets(app.db, projectId, sharedPaths);
 
     const versions = app.db
@@ -211,7 +188,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance, option
         {label:'需求', count:requirements.length}, {label:'页面', count:livePages.length},
         {label:'项目流程蓝图',count:flows.projectFlows.length}, {label:'需求画板',count:flows.requirementFlows.length}, {label:'流程节点（含分支）',count:flows.flowNodes.length},
         {label:'其中分支节点',count:branchCount}, {label:'画板与蓝图绑定',count:bindingCount},
-        {label:'工作草稿', count:workingDrafts.length}, {label:'页面原型正文（v2）', count:pageContents.length}, {label:'上线版本', count:versions.length},
+        {label:'工作草稿', count:workingDrafts.length}, {label:'页面原型正文（v2）', count:Number(app.db.prepare('SELECT count(*) n FROM page_heads h JOIN pages p ON p.id=h.page_id JOIN requirements r ON r.id=p.requirement_id WHERE h.project_id=? AND p.deleted_at IS NULL AND r.deleted_at IS NULL').get(projectId)!.n)}, {label:'上线版本', count:versions.length},
         {label:'项目指标', count:kpis.length}, {label:'竞品记录', count:competitors.length},
         {label:'需求回看',count:Number(app.db.prepare('SELECT count(*) n FROM requirement_outcomes o JOIN requirements r ON r.id=o.requirement_id WHERE r.project_id=? AND r.deleted_at IS NULL').get(projectId)!.n)},
       ] : []),
@@ -219,7 +196,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance, option
       {label:'正式评审快照', count:Number(app.db.prepare('SELECT COUNT(*) AS n FROM review_snapshots WHERE project_id=?').get(projectId)!.n)},
       {label:'共享资料来源（含会议资料）',count:countSharedMaterialSources(app.db,projectId)},
       {label:'工单附件', count:Number(app.db.prepare('SELECT COUNT(*) AS n FROM work_order_attachments WHERE project_id=? AND work_order_id IS NOT NULL').get(projectId)!.n)},
-      {label:'页面原型历史版本（导入后从第 1 版开始）', count:isTemplateMode ? 0 : countDroppedPageHistory(app.db, headPageIds)},
+      {label:'页面原型历史版本（导入后从第 1 版开始）', count:isTemplateMode ? 0 : countDroppedPageHistory(app.db, livePageIds)},
       ...['原型资源文件和规格包','私人资料、反馈原话及未绑定附件','成员账号、访问凭据','操作审计、评审批注和执行历史'].map(label => ({label,count:null})),
     ];
     // Never hand out a file the import route would refuse: both sides share one limit.
@@ -247,8 +224,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance, option
         return reply.code(403).send({ error: '项目受限账号无权导入新项目' });
       }
       const bundle = request.body?.bundle;
-      if (!bundle || !IMPORTABLE_BUNDLE_FORMATS.includes(bundle.format) || !bundle.project || typeof bundle.project !== 'object') {
-        return reply.code(400).send({ error: '无效的 Persim 项目迁移包格式（需要 persim-project-bundle/v1 或 v2）' });
+      if (!bundle || bundle.format !== PORTABLE_BUNDLE_FORMAT || !bundle.project || typeof bundle.project !== 'object') {
+        return reply.code(400).send({ error: '无效的 Persim 项目迁移包格式（仅支持 persim-project-bundle/v2）' });
       }
 
       const now = nowIso();
@@ -314,9 +291,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance, option
         const newProjectId = createId('proj');
         app.db
           .prepare(
-            // Same prototype mode as a newly created project: pure v2, so new pages can receive first content.
-            `INSERT INTO projects (id, slug, name, company, summary, brand_color, time_zone, status, prototype_mode, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'atomic', ?, ?)`
+            `INSERT INTO projects (id, slug, name, company, summary, brand_color, time_zone, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`
           )
           .run(
             newProjectId,
@@ -463,8 +439,8 @@ export async function registerPortableProjectRoutes(app: FastifyInstance, option
           }
           app.db
             .prepare(
-              `INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, entry_file, version_num, sort_order, is_reusable, base_code, canonical_key, legacy_code, change_role, change_note, change_items_json, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              `INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, review_status, menu_path, spec_md, version_num, sort_order, is_reusable, base_code, canonical_key, change_role, change_note, change_items_json, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               newPageId,
@@ -476,13 +452,11 @@ export async function registerPortableProjectRoutes(app: FastifyInstance, option
               String(p.review_status || 'ready'),
               String(p.menu_path ?? ''),
               String(p.spec_md ?? ''),
-              String(p.entry_file ?? 'index.html'),
               versionNum,
               sortOrder,
               isReusable,
               baseCode,
               mappedKey,
-              typeof p.legacy_code === 'string' ? p.legacy_code : '',
               typeof p.change_role === 'string' && p.change_role.trim() ? p.change_role : 'new',
               typeof p.change_note === 'string' ? p.change_note : '',
               changeItemsText(p.change_items_json),
@@ -501,16 +475,13 @@ export async function registerPortableProjectRoutes(app: FastifyInstance, option
         const flowCounts = importFlows(app.db, bundle, newProjectId, epMap, reqMap, pageMap);
 
         const drafts = Array.isArray(bundle.workingDrafts) ? bundle.workingDrafts : [];
-        // Page content is atomic v2 only (never a legacy write): the bundle's page heads, or for an older bundle
-        // a page's current legacy draft, become each page's first head. History slots are dropped.
         const pageContentsCount = importPageContents(app.db, {
           projectId: newProjectId, pageMap, actor, pageContents: bundle.pageContents,
-          legacyPageDrafts: drafts.filter((d) => String(d.entity_type ?? '').startsWith('page')),
         });
         let draftsCount = pageContentsCount;
         for (const d of drafts) {
           const entityType = String(d.entity_type ?? '');
-          if (entityType.startsWith('page')) continue;
+          if (entityType.startsWith('page')) throw new CommandError('v2 迁移包的页面原型必须放在 pageContents 中', 400);
           const mappedEntityId = reqMap.get(String(d.entity_id ?? ''));
           if (!mappedEntityId) continue;
           const content = String(d.content ?? '');

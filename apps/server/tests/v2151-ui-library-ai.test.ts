@@ -263,11 +263,11 @@ describe('v2.15 UI library for AI: MCP, checks, rendering, briefs', () => {
     const del = await app.inject({ method: 'DELETE', url: `/api/projects/${project}/endpoints/${mobileEp}` });
     assert.equal(del.statusCode, 409);
 
-    // Old clients that only send navBg keep moving the top bar while the two were linked.
+    // Editing the navigation colour preserves the independently configured header.
     const put = (tokens: Json) => api('PUT', `/api/projects/${project}/endpoints/${ep}/style-kit`, { tokens });
     await put({ navBg: '#123456', headerBg: '#123456' });
     const after = await app.inject({ method: 'PUT', url: `/api/projects/${project}/endpoints/${ep}/style-kit`, payload: { tokens: { navBg: '#654321' } } });
-    assert.equal(after.json().styleKit.tokens.headerBg, '#654321');
+    assert.equal(after.json().styleKit.tokens.headerBg, '#123456');
   });
 
   it('imports a library package folder (manifest + pages) and runs its runtime in prototypes', async () => {

@@ -58,7 +58,6 @@ export interface ProductToolResult {
 export interface ProductToolContext {
   db: DatabaseSync;
   auth: ProductMcpActor;
-  assetsRootDir: string;
   origin?: string;
 }
 

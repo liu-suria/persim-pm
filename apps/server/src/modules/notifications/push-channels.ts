@@ -347,6 +347,7 @@ export function triggerExternalPushesAsync(
     body: string;
   }
 ): void {
+  if (input.targetMemberIds?.length === 0) return;
   const batches = new Map<string, { config: PersonalPushConfig; settle: Array<(accepted: boolean) => void> }>();
   const enqueueConfig = (project: string | null, owner: string, raw: string) => {
     const config = normalizePushConfig(JSON.parse(raw));
@@ -361,7 +362,7 @@ export function triggerExternalPushesAsync(
   };
 
   function authorizedWorkbenchOwner(ownerKey: string): boolean {
-    if (input.type.startsWith('work_order.') && input.targetMemberIds.length) return false;
+    if (input.type.startsWith('work_order.') && input.targetMemberIds !== null) return false;
     if (!ownerKey.startsWith('user:')) return false;
     const user = db.prepare('SELECT id, role FROM users WHERE id = ? AND disabled_at IS NULL')
       .get(ownerKey.slice('user:'.length)) as { id: string; role: string } | undefined;

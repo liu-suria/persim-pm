@@ -22,11 +22,9 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
     frameMode,
     rawOuterW,
     rawOuterH,
-    innerPhoneShellCount,
     mobileZoomMode,
     mobileFitZoom,
     mobileRailsVisible,
-    skipOuterPhoneBezel,
     pinnedAnnotations,
     highlightedAnnotationId,
     setHighlightedAnnotationId,
@@ -48,44 +46,18 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
       confirmed: true,
       familyKey: familyKey({ base_code: p.baseCode, code: p.code }),
     }));
-    const byCode = new Map<string, (typeof allPages)[number]>();
-    const byEntry = new Map<string, (typeof allPages)[number]>();
-    for (const p of allPages ?? []) {
-      if (p.code) byCode.set(p.code.trim().toUpperCase(), p);
-      if (p.baseCode) byCode.set(p.baseCode.trim().toUpperCase(), p);
-      if (p.entryFile) byEntry.set(p.entryFile.trim().toLowerCase(), p);
-    }
     const context: NavContext = {
       mode: 'draft',
       sourcePageId: page.id,
       requirementId: page.requirementId ?? null,
       catalog: { pages },
     };
-    return { context, byCode, byEntry };
+    return { context };
   }, [allPages, page.id, page.requirementId]);
 
   useNavigateBridge({
     pageId: page.id,
     context: navCatalog.context,
-    resolveLegacy: msg => {
-      const rawCode = typeof msg.pageCode === 'string' ? msg.pageCode.trim().toUpperCase() : '';
-      const rawHref = typeof msg.href === 'string' ? msg.href.trim() : '';
-      const cleanHref = rawHref.split(/[?#]/)[0].replace(/^\.\//, '').toLowerCase();
-      let target = rawCode ? navCatalog.byCode.get(rawCode) : undefined;
-      if (!target && cleanHref) target = navCatalog.byEntry.get(cleanHref);
-      if (!target && rawHref) {
-        const match = rawHref.match(/([A-Z]{1,4}-\d+(?:-v\d+)?)/i);
-        if (match) target = navCatalog.byCode.get(match[1].toUpperCase());
-      }
-      if (!target) return null;
-      const params: Record<string, string> = {};
-      if (msg.orderNo) params.orderNo = msg.orderNo;
-      return {
-        kind: 'page',
-        pageKey: familyKey({ base_code: target.baseCode, code: target.code }),
-        params,
-      };
-    },
     onResolved: res => {
       if (res.ok && res.pageId !== page.id) {
         onSelectPage(res.pageId);
@@ -96,34 +68,19 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
   return (
     <div className="box-border flex min-h-full w-full flex-col px-4 py-3">
       <div className="mx-auto flex min-h-0 w-full max-w-[1680px] flex-1 flex-col items-center gap-5 xl:flex-row xl:items-start xl:justify-start">
-        {/* Left/Center Column: Phone Outer Bezel OR Frameless Inner-Shell Stage */}
+        {/* Left/Center Column: device shell around the prototype frame */}
         {(() => {
           const z = mobileZoomMode === 'fit' ? mobileFitZoom : 1;
           const outerW = Math.round(rawOuterW * z);
           const outerH = Math.round(rawOuterH * z);
-          const isMultiPhoneFlow = skipOuterPhoneBezel && innerPhoneShellCount > 1;
           const shellKind: EndpointKind =
             (m.endpoint?.kind as EndpointKind | undefined) ??
             (frameMode === 'tablet' ? 'tablet' : 'mobile');
           const resolvedShell = defaultShellProfile(shellKind);
-          const useRealisticShell = !skipOuterPhoneBezel && frameMode !== 'none';
+          const useRealisticShell = frameMode !== 'none';
           return (
-            <div
-              className={`flex flex-col items-center gap-3 max-w-full ${
-                isMultiPhoneFlow ? 'min-w-0 flex-1' : 'shrink-0'
-              }`}
-            >
-              {skipOuterPhoneBezel ? (
-                <div
-                  className={
-                    isMultiPhoneFlow
-                      ? 'relative h-[calc(100vh-146px)] min-h-[760px] w-full overflow-hidden rounded-2xl border border-line bg-white shadow-xs'
-                      : 'relative h-[866px] w-[420px] max-w-full overflow-hidden rounded-2xl border border-line bg-white shadow-xs'
-                  }
-                >
-                  <FrameContent m={m} />
-                </div>
-              ) : useRealisticShell ? (
+            <div className="flex max-w-full shrink-0 flex-col items-center gap-3">
+              {useRealisticShell ? (
                 <DeviceShell shell={resolvedShell} mode="device" scale={z}>
                   <FrameContent m={m} />
                 </DeviceShell>

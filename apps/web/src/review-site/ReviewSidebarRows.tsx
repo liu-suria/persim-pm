@@ -11,20 +11,19 @@ import { flowScreens } from './prototype-stage/flow-links';
 import { splitFlowTitle } from './review-sidebar-model';
 import type { MainSelection, ReviewPage, ReviewRequirementPageRef } from './types';
 
-/** Warms the prototype render a row would open, using the page's confirmed revision as the cache key. */
-function prefetchSidebarPage(projectId: string | undefined, pageId: string, page: ReviewPage | undefined, entryFile: string | undefined, mobileViewport: boolean) {
+/** Warms the prototype render a row would open (the page's default view), keyed by its confirmed revision. */
+function prefetchSidebarPage(projectId: string | undefined, pageId: string, page: ReviewPage | undefined) {
   if (!projectId) return;
   const rev = page ? `r2-${page.confirmedVersion ?? 0}-${page.updatedAt ?? ''}` : undefined;
-  prefetchPageRender(reviewRenderHref(projectId, pageId, { entryFile, mobileViewport, rev: rev && rev !== 'r2-0-' ? rev : undefined }));
+  prefetchPageRender(reviewRenderHref(projectId, pageId, { rev: rev && rev !== 'r2-0-' ? rev : undefined }));
 }
 
 export function SidebarPageRow({
-  page: pg, projectId, mobileViewport, active, versionCount, menuPathTag, subtitle, indentPx, showStatusBadge,
+  page: pg, projectId, active, versionCount, menuPathTag, subtitle, indentPx, showStatusBadge,
   onSelect, onContextMenu, statusAction,
 }: {
   page: ReviewPage;
   projectId?: string;
-  mobileViewport: boolean;
   active: boolean;
   versionCount: number;
   menuPathTag?: string;
@@ -41,7 +40,7 @@ export function SidebarPageRow({
       <button
         type="button"
         data-review-active={active ? 'true' : undefined}
-        onMouseEnter={() => prefetchSidebarPage(projectId, pg.id, pg, pg.entryFile, mobileViewport)}
+        onMouseEnter={() => prefetchSidebarPage(projectId, pg.id, pg)}
         onClick={onSelect}
         onContextMenu={onContextMenu}
         style={indentPx ? { paddingLeft: `${indentPx}px` } : undefined}
@@ -103,14 +102,13 @@ export function SidebarPageRow({
 
 /** A flow in a requirement's endpoint group: opens its first screen; a "分组 · 名称" title shows the group once. */
 export function SidebarFlowRow({
-  flow: fl, previousTitle, selection, projectId, pageById, mobileViewport, hideStatus, canChangeStatus, onSelect, onOpenStatus,
+  flow: fl, previousTitle, selection, projectId, pageById, hideStatus, canChangeStatus, onSelect, onOpenStatus,
 }: {
   flow: RequirementFlowView;
   previousTitle: string | null;
   selection: MainSelection;
   projectId?: string;
   pageById: Map<string, ReviewPage>;
-  mobileViewport: boolean;
   hideStatus: boolean;
   canChangeStatus: boolean;
   onSelect: (firstPageId: string) => void;
@@ -139,7 +137,7 @@ export function SidebarFlowRow({
         onMouseEnter={() => {
           if (!firstPageId) return;
           const pg = pageById.get(firstPageId);
-          prefetchSidebarPage(projectId, firstPageId, pg, firstPageNode?.page?.entryFile || pg?.entryFile, mobileViewport);
+          prefetchSidebarPage(projectId, firstPageId, pg);
         }}
         onContextMenu={onOpenStatus}
         title={canChangeStatus ? `${fl.description || fl.title}（右键修改流程状态）` : (fl.description || fl.title)}

@@ -1,12 +1,9 @@
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
-import { join } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { workbenchActor } from '../../utils/actor.js';
-import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
-import { gcUnreferencedProjectBlobs } from '../../utils/project-assets.js';
 import { upgradeFlowNode, type UpgradeInput } from './upgrade-node.js';
 import { resolveReviewActor } from '../review-access/review-actor.js';
 import { readReviewStoryboard } from './storyboard.js';
@@ -627,7 +624,7 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     const req = resolveRequirement(app.db,project.id,request.params.reqId);
     if (!req) return reply.code(404).send({error:'需求不存在'});
     const {allowedRequirementIds} = resolveReviewActor(app.db,request,project.id);
-    const {created,...result}=upgradeFlowNode(app.db,resolveAssetsRootDir(app.db.location()),project,req,
+    const {created,...result}=upgradeFlowNode(app.db,project,req,
       request.params.flowId,request.params.nodeId,request.body ?? {},workbenchActor(request),allowedRequirementIds);
     const flow=listProjectFlows(app.db,project.id,{requirementId:req.id,allowedRequirementIds}).find(f=>f.id===request.params.flowId);
     return reply.code(created ? 201 : 200).send({...result,flow});
@@ -660,21 +657,5 @@ export async function registerFlowRoutes(app: FastifyInstance): Promise<void> {
     const updated = listProjectFlows(app.db, project.id).find(f => f.id === request.params.flowId);
     if (!updated) return reply.code(404).send({ error: '流程不存在' });
     return { flow: updated };
-  });
-
-  // Dry-run or execute orphan blob GC for a project
-  app.post<{
-    Params: { id: string };
-    Body: { dryRun?: boolean };
-  }>('/api/projects/:id/blobs/gc', async (request, reply) => {
-    const project = resolveActiveProject(app.db, request.params.id);
-    if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
-    const assetsRoot = resolveAssetsRootDir(app.db.location());
-    if (!/^[a-zA-Z0-9_-]+$/.test(project.slug)) return reply.code(409).send({error:'项目资源目录名无效'});
-    const projectRoot = join(assetsRoot, project.slug);
-    const result = runTransaction(app.db, () => gcUnreferencedProjectBlobs(projectRoot, {
-      dryRun: request.body?.dryRun !== false
-    }));
-    return { ok: !result.blockedReason, dryRun: request.body?.dryRun !== false, ...result };
   });
 }

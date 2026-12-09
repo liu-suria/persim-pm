@@ -76,7 +76,6 @@ export function buildMenuTreeForPages(
         id: pg.id,
         code: pg.code,
         title: pg.title,
-        entryFile: pg.entry_file,
         menuPath: cleanPath,
         canonicalKey,
         requirementId: pg.requirement_id,
@@ -115,7 +114,7 @@ function renderMenuTreeMarkdown(nodes: MenuTreeNode[], depth: number): string[] 
     for (const pg of node.pages) {
       const verBadge = pg.versionCount && pg.versionCount > 1 ? ` · ${pg.versionCount} 版迭代` : '';
       lines.push(
-        `${indent}  - [ ] \`${pg.code}\` ${pg.title} — \`${pg.entryFile}\` (${pg.requirementCode}${verBadge})`
+        `${indent}  - [ ] \`${pg.code}\` ${pg.title} (${pg.requirementCode}${verBadge})`
       );
     }
     if (node.children.length > 0) {
@@ -151,7 +150,7 @@ export function buildMenuBlueprint(
         String(b.updated_at).localeCompare(String(a.updated_at)) || String(b.created_at).localeCompare(String(a.created_at)))
     : db
     .prepare(
-      `SELECT id, project_id, requirement_id, endpoint_id, code, title, entry_file,
+      `SELECT id, project_id, requirement_id, endpoint_id, code, title,
               sort_order, menu_path, canonical_key, source_page_id, confirmed_version,
               review_status, created_at, updated_at
        FROM pages
@@ -206,7 +205,7 @@ export function buildMenuBlueprint(
       for (const pg of epGroup.unassignedPages) {
         const verBadge = pg.versionCount && pg.versionCount > 1 ? ` · ${pg.versionCount} 版迭代` : '';
         mdLines.push(
-          `  - [ ] \`${pg.code}\` ${pg.title} — \`${pg.entryFile}\` (${pg.requirementCode}${verBadge})`
+          `  - [ ] \`${pg.code}\` ${pg.title} (${pg.requirementCode}${verBadge})`
         );
       }
     }

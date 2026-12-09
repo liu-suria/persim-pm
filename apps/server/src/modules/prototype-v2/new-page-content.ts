@@ -4,13 +4,13 @@ import { runTransaction } from '../../db/connection.js';
 import { commitAtomicPage, GateRejectedError, type CommitAtomicPageResult } from './commit.js';
 import { ensureDesktopAdminKitForPage } from './desktop-admin-kit.js';
 import { readHead } from './heads.js';
-import { prepareFromPackage, withLegacyViewFiles } from './package-rebuild.js';
+import { prepareFromPackage } from './package-rebuild.js';
 import { prepareAtomicPage, type ViewAttributes } from './prepare.js';
 
 export interface NewPageContentInput {
   projectId: string;
   pageId: string;
-  /** One whole index.html: new content, or legacy HTML being converted (migration input). */
+  /** One whole index.html. */
   html: string;
   assets?: Record<string, Uint8Array>;
   actor: string;
@@ -18,8 +18,6 @@ export interface NewPageContentInput {
   originRef?: string;
   /** Says, in Chinese, what was being done when the gate refused the HTML. */
   rejectedPrefix: string;
-  /** Old *.html entry names mapped to view keys (package metadata a copied/imported head carries over). */
-  legacyViewFiles?: ReadonlyMap<string, string>;
   /** Per-view title / review-only / default carried over from a copied or imported head; the gate judges them. */
   viewAttributes?: ReadonlyMap<string, ViewAttributes>;
 }
@@ -54,7 +52,6 @@ export function commitNewPageContent(db: DatabaseSync, input: NewPageContentInpu
       error.message = input.rejectedPrefix + error.message;
       throw error;
     }
-    prepared.views = withLegacyViewFiles(prepared.views, input.legacyViewFiles);
     const result = commitAtomicPage(db, prepared, {
       projectId: input.projectId,
       pageId: input.pageId,

@@ -48,20 +48,21 @@ it('B4 freezes requirement page references through later edits', async () => {
   const refs = (await ok('GET', base + '/review-data?lite=1')).requirementPageRefs;
   assert.deepEqual(refs.map((r: {id: string; note: string}) => [r.id, r.note]), [[original.id, 'Frozen']]);
 });
-it('B5 refuses an empty main document on direct and candidate activation', async () => {
+it('B5 keeps the active release when a candidate has no catalog or a milestone has no package', async () => {
   confirmReleaseFixture(app, project);
   const snap = base + '/snapshots';
   const active = (await ok('POST', snap, { activate: true })).snapshot;
+  const candidate = (await ok('POST', snap, { activate: false })).snapshot;
+  app.db.prepare("UPDATE review_snapshots SET manifest_json=json_remove(manifest_json,'$.catalog') WHERE id=?").run(candidate.id);
+  const archived = await send('POST', snap + '/' + candidate.id + '/activate', {});
+  assert.equal(archived.statusCode, 409, archived.body);
+  assert.equal(archived.json().code, 'archived_release');
   const empty = await page(' ');
   // Legacy/imported empty confirmed documents are rejected on activation.
   app.db.prepare("INSERT INTO milestones(id,project_id,entity_type,entity_id,version,label,content,content_hash,confirmed_at) VALUES('empty',?,'page_html',?,1,'v1','','','now')").run(project,empty);
-  app.db.prepare("INSERT INTO milestone_page_packages VALUES('empty','index.html')").run();
-  const candidate = (await ok('POST', snap, {acknowledgeUnconfirmed:true})).snapshot;
-  for (const [url, payload] of [[snap, { activate: true, acknowledgeUnconfirmed:true }], [snap + '/' + candidate.id + '/activate', {acknowledgeUnconfirmed:true}]] as const) {
-    const res = await send('POST', url, payload);
-    assert.equal(res.statusCode, 409, res.body);
-    assert.match(res.body, /入口/);
-  }
+  const rejected = await send('POST', snap, { activate: true, acknowledgeUnconfirmed: true });
+  assert.equal(rejected.statusCode, 409, rejected.body);
+  assert.equal(rejected.json().code, 'milestone_unavailable');
   assert.equal(app.db.prepare("SELECT id FROM review_snapshots WHERE project_id=? AND status='active'").get(project)?.id, active.id);
 });
 it('A18 B20 rejects foreign secondary endpoints and work order outputs', async () => {

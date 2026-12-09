@@ -1,15 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import type { OkIdResponse, RequirementPageRefCreateResponse, RequirementPageRefsResponse, RequirementResponse, RequirementsListResponse } from '@persim/shared';
+import { headScreens } from '../prototype-v2/page-source.js';
 import { createRequirement, updateRequirement, type RequirementPatchTarget } from './requirement-commands.js';
 import { commandReply } from './command-reply.js';
 import { compareRequirementListOrder, type RequirementStatus } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
 import { getDraftPair } from '../drafts/service.js';
 import { listMilestones } from '../drafts/milestone-history.js';
-import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import {
   PAGE_SELECT,
-  createPageEntriesLoader,
   mapPageRow,
   mapRequirementRow,
   REQUIREMENT_SELECT,
@@ -28,9 +27,6 @@ export async function registerRequirementRoutes(
   options: { dbPath?: string } = {}
 ): Promise<void> {
   registerOutcomeRoutes(app);
-  const assetsRootDir =
-    resolveAssetsRootDir(options.dbPath);
-  const loadPageEntriesForProject = createPageEntriesLoader(app, assetsRootDir);
 
   app.get<{
     Params: { id: string };
@@ -115,12 +111,11 @@ export async function registerRequirementRoutes(
       .prepare(`${PAGE_SELECT} WHERE pg.requirement_id = ? ORDER BY pg.sort_order ASC, pg.created_at ASC`)
       .all(row.id) as unknown as PageRow[];
 
-    const entries = loadPageEntriesForProject(row.project_id);
     return {
       ...mapRequirementRow(row),
       draft,
       milestones,
-      pages: pages.map(pg => mapPageRow(pg, entries(pg.id)))
+      pages: pages.map(pg => mapPageRow(pg, headScreens(app.db, pg.id)))
     };
   });
 
@@ -181,8 +176,8 @@ export async function registerRequirementRoutes(
     });
   });
 
-  registerPageRoutes(app, { assetsRootDir, loadPageEntriesForProject });
-  registerSpecPolishRoutes(app, { assetsRootDir });
+  registerPageRoutes(app);
+  registerSpecPolishRoutes(app);
 
   // v2.7.14: DELETE /api/requirements/:id moves to the trash (see ./trash.ts).
   registerRequirementTrashRoutes(app);
@@ -199,7 +194,7 @@ export async function registerRequirementRoutes(
       .prepare(
         `SELECT r.id, r.project_id, r.requirement_id, r.page_id, r.role, r.note, r.sort_order, r.created_at,
                 p.code AS page_code, p.base_code AS page_base_code, p.version_num AS page_version_num,
-                p.legacy_code AS page_legacy_code, p.title AS page_title, p.endpoint_id AS page_endpoint_id,
+                p.title AS page_title, p.endpoint_id AS page_endpoint_id,
                 p.requirement_id AS page_requirement_id, p.menu_path AS page_menu_path,
                 p.confirmed_version AS page_confirmed_version, p.review_status AS page_review_status,
                 e.name AS endpoint_name, e.kind AS endpoint_kind
@@ -226,7 +221,6 @@ export async function registerRequirementRoutes(
           code: String(r.page_code ?? ''),
           baseCode: String(r.page_base_code ?? ''),
           versionNum: Number(r.page_version_num ?? 1),
-          legacyCode: String(r.page_legacy_code ?? ''),
           title: String(r.page_title ?? ''),
           endpointId: (r.page_endpoint_id as string | null) ?? null,
           endpointName: (r.endpoint_name as string | null) ?? null,

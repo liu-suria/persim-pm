@@ -1,6 +1,7 @@
 import { resolveActiveProject, PROJECT_NOT_FOUND, requirementInProject } from '../../utils/primitives.js';
 import { registerRolloutRoutes } from './rollouts.js';
-import { listProjectVersionsWithBindings, type ProjectVersionRow } from './version-query.js';
+import { listProjectVersionsWithBindings, selectVersionSql, type ProjectVersionRow } from './version-query.js';
+import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import type { ProjectVersionDeleteResponse, ProjectVersionResponse, ProjectVersionsListResponse } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
@@ -18,6 +19,17 @@ function requestedBindings(app: FastifyInstance, projectId: string, input: unkno
     throw new CommandError('绑定的需求已回收或不属于当前项目，请重新核对', 409);
   }
   return ids;
+}
+
+// A manually reported date has neither a confirmed release instant nor evidence.
+function setReportedDate(db: DatabaseSync, project: string, version: string, date: string | null, now: string) {
+  if (date !== null && typeof date !== 'string') throw new CommandError('上线日期须为字符串', 400);
+  db.prepare("DELETE FROM version_rollouts WHERE version_id=? AND kind='reported'").run(version);
+  if (!date?.trim()) return;
+  const id = createId('rollout');
+  db.prepare(`INSERT INTO version_rollouts (id,project_id,version_id,kind,fingerprint,released_at,
+    local_date,coverage,evidence,requirements_json,recorded_by,recorded_at)
+    VALUES (?,?,?,'reported',?,'',?,'','','[]','',?)`).run(id, project, version, id, date.trim(), now);
 }
 
 export async function registerVersionRoutes(app: FastifyInstance): Promise<void> {
@@ -80,8 +92,8 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       app.db
         .prepare(
           `INSERT INTO project_versions
-            (id, project_id, code, title, status, notes, planned_date, launched_date, sort_order, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            (id, project_id, code, title, status, notes, planned_date, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           id,
@@ -91,11 +103,12 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
           status,
           String(body.notes ?? ''),
           body.plannedDate ? String(body.plannedDate).trim() : null,
-          body.launchedDate ? String(body.launchedDate).trim() : null,
           sortOrder,
           now,
           now
         );
+
+      if (body.launchedDate != null) setReportedDate(app.db, project.id, id, body.launchedDate, now);
 
       const bindStmt = app.db.prepare(
         `INSERT OR IGNORE INTO project_version_requirements (version_id, requirement_id)
@@ -135,13 +148,14 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
     const existing = app.db
-      .prepare('SELECT * FROM project_versions WHERE id = ? AND project_id = ?')
+      .prepare(`${selectVersionSql} WHERE id = ? AND project_id = ?`)
       .get(request.params.versionId, project.id) as ProjectVersionRow | undefined;
     if (!existing) return reply.code(404).send({ error: '版本不存在' });
 
     const body = request.body ?? {};
-    if (body.launchedDate !== undefined && body.launchedDate !== existing.launched_date &&
-        app.db.prepare('SELECT 1 FROM version_rollouts WHERE version_id=?').get(existing.id)) {
+    const changeDate = body.launchedDate !== undefined && body.launchedDate !== existing.launchedDate;
+    if (changeDate &&
+        app.db.prepare("SELECT 1 FROM version_rollouts WHERE version_id=? AND kind='confirmed'").get(existing.id)) {
       return reply.code(409).send({ error: '上线日期按已确认的最早发布批次计算' });
     }
     const nextCode = body.code !== undefined ? String(body.code).trim() : existing.code;
@@ -167,7 +181,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       app.db
         .prepare(
           `UPDATE project_versions
-           SET code = ?, title = ?, status = ?, notes = ?, planned_date = ?, launched_date = ?, sort_order = ?, updated_at = ?
+           SET code = ?, title = ?, status = ?, notes = ?, planned_date = ?, sort_order = ?, updated_at = ?
            WHERE id = ? AND project_id = ?`
         )
         .run(
@@ -176,12 +190,13 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
           nextStatus,
           body.notes !== undefined ? String(body.notes) : existing.notes,
           body.plannedDate !== undefined ? (body.plannedDate ? String(body.plannedDate).trim() : null) : existing.planned_date,
-          body.launchedDate !== undefined ? (body.launchedDate ? String(body.launchedDate).trim() : null) : existing.launched_date,
           typeof body.sortOrder === 'number' ? body.sortOrder : existing.sort_order,
           now,
           existing.id,
           project.id
         );
+
+      if (changeDate) setReportedDate(app.db, project.id, existing.id, body.launchedDate ?? null, now);
 
       if (body.requirementIds !== undefined) {
         const reqIds = requestedBindings(app, project.id, body.requirementIds);
@@ -244,7 +259,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       const project = resolveActiveProject(app.db, request.params.id);
       if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
-      if (app.db.prepare('SELECT 1 FROM version_rollouts WHERE project_id=? AND version_id=?').get(project.id, request.params.versionId)) {
+      if (app.db.prepare("SELECT 1 FROM version_rollouts WHERE project_id=? AND version_id=? AND kind='confirmed'").get(project.id, request.params.versionId)) {
         return reply.code(409).send({ error: '该版本已有实际发布凭据，请保留版本和发布历史' });
       }
       const res = app.db

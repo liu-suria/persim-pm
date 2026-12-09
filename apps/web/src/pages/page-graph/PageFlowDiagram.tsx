@@ -264,7 +264,7 @@ export function PageFlowDiagram({
                     {title}
                   </text>
                   <text x={pos.x + 12} y={pos.y + 44} fontSize={10} fill={attention ? 'light-dark(#92400e, #f7c584)' : 'var(--ink-muted)'}>
-                    {node.code || node.entryFile}
+                    {node.code}
                     {attentionLabel(node)}
                   </text>
                   {brokenBySource.has(node.id) && (

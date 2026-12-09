@@ -14,7 +14,6 @@ import { registerGuestRoutes } from './guest-routes.js';
 import { assembleReviewDataPayload } from './review-data-helpers.js';
 import { buildReviewActorScopeKey, computeReviewDataEtag } from './review-etag.js';
 import { registerReviewSnapshotRoutes } from './snapshots-routes.js';
-import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { registerPageSpecRoutes } from './page-spec-routes.js';
 import { registerReviewContentRoutes } from './content-routes.js';
 import { registerReviewExportRoutes } from './export-routes.js';
@@ -33,8 +32,6 @@ export async function registerReviewRoutes(
   options: { dbPath: string; requireAuth: boolean }
 ): Promise<void> {
   const requireAuth = options.requireAuth;
-  const assetsRootDir =
-    resolveAssetsRootDir(options.dbPath);
 
   // 1-5. Guest links & guest entry routes
   registerGuestRoutes(app);
@@ -112,7 +109,6 @@ export async function registerReviewRoutes(
 
       const payload = assembleReviewDataPayload({
         app,
-        assetsRootDir,
         project,
         projectId,
         lite,
@@ -157,7 +153,7 @@ export async function registerReviewRoutes(
   registerPageSpecRoutes(app);
 
   // 6a. Page / PRD content, rendered pages and page-local assets
-  registerReviewContentRoutes(app, { assetsRootDir, requireAuth });
+  registerReviewContentRoutes(app, { requireAuth });
 
   // 6b. Right-click review status update on Formal Review Site
   type ReviewStatusBody = {
@@ -408,7 +404,7 @@ export async function registerReviewRoutes(
   registerReviewDevCollabRoutes(app);
 
   // 6e. Immutable review snapshots, changelog suggestions, formal verdicts & PRD-prototype consistency check
-  registerReviewSnapshotRoutes(app, assetsRootDir);
+  registerReviewSnapshotRoutes(app);
 
   // 7-8. Spec pack export, proto-sync CLI, flow map & dead-link scanner
   registerReviewExportRoutes(app, requireAuth);

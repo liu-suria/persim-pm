@@ -35,7 +35,6 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
   let pageWithDraftId: string;
   let pageWithoutDraftId: string;
   let mockServer: Server;
-  let mockBaseUrl: string;
   const receivedRequests: Array<{ method: string; url: string; headers: IncomingMessage['headers']; body: string }> = [];
 
   before(async () => {
@@ -93,13 +92,6 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
       res.end('not found');
     });
 
-    await new Promise<void>(resolve => {
-      mockServer.listen(0, '127.0.0.1', () => resolve());
-    });
-    const addr = mockServer.address();
-    assert.ok(addr && typeof addr === 'object');
-    mockBaseUrl = `http://127.0.0.1:${addr.port}`;
-
     // Create project, requirement, and two pages (one with draft, one without)
     const projRes = await app.inject({
       method: 'POST',
@@ -143,7 +135,6 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
   });
 
   after(async () => {
-    await new Promise<void>(resolve => mockServer.close(() => resolve()));
     await authApp.close();
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });
@@ -360,6 +351,9 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
   });
 
   it('Test 4: Formal review annotation automatically creates workbench notification', async () => {
+    const recipient = await app.inject({ method: 'POST', url: `/api/projects/${projectId}/members`,
+      payload: { username: 'annotation_reader', password: 'review-password-123', role: 'pm', scopeType: 'project' } });
+    assert.equal(recipient.statusCode, 201, recipient.body);
     const longContent = '客户批注：按钮颜色需要更醒目，且在移动端需要增加点击热区大小，方便单手操作。'.repeat(4);
     const annRes = await app.inject({
       method: 'POST',
@@ -398,6 +392,15 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
   });
 
   it('Test 5: Integration connectivity test (POST /api/integrations/:id/test)', async t => {
+    await new Promise<void>((resolve, reject) => {
+      mockServer.once('error', reject);
+      mockServer.listen(0, '127.0.0.1', () => resolve());
+    });
+    t.after(() => new Promise<void>(resolve => mockServer.close(() => resolve())));
+    const addr = mockServer.address();
+    assert.ok(addr && typeof addr === 'object');
+    const mockBaseUrl = `http://127.0.0.1:${addr.port}`;
+
     t.mock.method(outbound, 'fetch', (url: string, init: RequestInit) => {
       assert.equal(new URL(url).origin, mockBaseUrl);
       return fetch(url, { ...init, redirect: 'error' });

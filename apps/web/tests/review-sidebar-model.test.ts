@@ -10,11 +10,11 @@ const page = (id: string, requirementId: string, over: Partial<ReviewPage> = {})
   ({ id, requirementId, code: id, title: '页面' + id, endpointId: 'ep', ...over }) as unknown as ReviewPage;
 const version = (id: string, requirementIds: string[]) => ({ id, code: id, title: '版本' + id, requirementIds }) as unknown as ReviewVersion;
 
-test('a requirement matches by its own fields or by any page code, base code, legacy code or menu path', () => {
+test('a requirement matches by its own fields or by any page code, base code or menu path', () => {
   const r = req('R-1', { summary: '结算对账' });
   assert.ok(matchesRequirementSearch('', r, []));
   assert.ok(matchesRequirementSearch('对账', r, []));
-  assert.ok(matchesRequirementSearch('old-7', r, [page('P-1', 'R-1', { legacyCode: 'OLD-7' })]));
+  assert.ok(matchesRequirementSearch('p-1', r, [page('P-1', 'R-1')]));
   assert.ok(matchesRequirementSearch('财务/报表', r, [page('P-1', 'R-1', { menuPath: '财务/报表' })]));
   assert.ok(!matchesRequirementSearch('无关', r, [page('P-1', 'R-1')]));
 });

@@ -7,7 +7,6 @@ import { logAudit } from '../../utils/crypto.js';
 import { normalizeCanonicalKey } from '../page-graph/link-scan.js';
 import { allocateNextVersionNum, formatVersionedCode, parseBaseCodeAndVersion } from '../../utils/page-code.js';
 import { runTransaction } from '../../db/connection.js';
-import { readLegacyPageSource } from '../drafts/legacy-page-source.js';
 import { CommandError } from '../../utils/command.js';
 import { cloneAtomicPage } from '../prototype-v2/clone-page.js';
 
@@ -21,7 +20,6 @@ export interface UpgradeInput {
 
 export function upgradeFlowNode(
   db: DatabaseSync,
-  assetsRoot: string,
   project: { id: string; slug: string },
   req: { id: string },
   flowId: string,
@@ -99,7 +97,7 @@ export function upgradeFlowNode(
     const sourcePage = db
       .prepare(
         `SELECT id, project_id, requirement_id, endpoint_id, code, base_code, version_num,
-                legacy_code, spec_md, title, entry_file, sort_order, is_reusable, menu_path, canonical_key
+                spec_md, title, sort_order, is_reusable, menu_path, canonical_key
          FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL`
       )
       .get(node.page_id, project.id) as
@@ -111,10 +109,8 @@ export function upgradeFlowNode(
           code: string;
           base_code: string | null;
           version_num: number | null;
-          legacy_code: string | null;
           spec_md: string | null;
           title: string;
-          entry_file: string;
           sort_order: number;
           is_reusable: number;
           menu_path: string;
@@ -124,8 +120,6 @@ export function upgradeFlowNode(
     if (!sourcePage) throw new CommandError('来源页面不存在', 404);
 
     if (allowed && !allowed.has(sourcePage.requirement_id)) throw new CommandError('来源页面不在授权范围内', 403);
-    // A headless source is read (and a multi-screen or incomplete one refused) before the node is switched.
-    const legacySource = readLegacyPageSource(db, assetsRoot, sourcePage.id);
     const ts = nextBoardRevision(node.boardRevision, input.expectedUpdatedAt);
     const newPageId = createId('pg');
     const sourceParsed = parseBaseCodeAndVersion(sourcePage.code);
@@ -145,10 +139,10 @@ export function upgradeFlowNode(
 
     db.prepare(
       `INSERT INTO pages (
-             id, project_id, requirement_id, endpoint_id, code, base_code, version_num, legacy_code,
-             title, entry_file, spec_md, sort_order, is_reusable, menu_path, canonical_key,
+             id, project_id, requirement_id, endpoint_id, code, base_code, version_num,
+             title, spec_md, sort_order, is_reusable, menu_path, canonical_key,
              source_page_id, change_role, change_note, review_status, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'modified', ?, 'ready', ?, ?)`
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'modified', ?, 'ready', ?, ?)`
     ).run(
       newPageId,
       project.id,
@@ -157,9 +151,7 @@ export function upgradeFlowNode(
       nextCode,
       baseCode,
       nextVersionNum,
-      sourcePage.legacy_code ?? '',
       title,
-      sourcePage.entry_file || 'index.html',
       sourcePage.spec_md ?? '',
       sourcePage.sort_order,
       sourcePage.is_reusable ?? 1,
@@ -196,15 +188,8 @@ export function upgradeFlowNode(
       }
     });
 
-    // The new version is always an atomic v2 head: a v2 source's current package is copied, a legacy source's
-    // single screen (HTML + the page files it loads) is converted through the gate (refused with 422 when it does not pass). Nothing legacy is written.
-    cloneAtomicPage(db, {
-      projectId: project.id,
-      sourcePageId: sourcePage.id,
-      newPageId,
-      actor,
-      legacySource
-    });
+    // The new version is an atomic v2 head copied from the source's current package.
+    cloneAtomicPage(db, { projectId: project.id, sourcePageId: sourcePage.id, newPageId, actor });
     db.prepare('INSERT INTO flow_node_upgrade_requests VALUES(?,?,?,?,?,?,?)').run(
       project.id,
       requestId,

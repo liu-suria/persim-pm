@@ -588,7 +588,6 @@ test('architecture ratchet: browser JSON requests go through lib/api/client requ
     'apps/web/src/lib/api/client.ts', // the transport itself: requestJson and requestFile (downloads)
     'apps/web/src/lib/api/requirements-pages.ts', // menu blueprint text export
     'apps/web/src/components/IsolatedPrototypeFrame.tsx', // prototype HTML bootstrap
-    'apps/web/src/review-site/prototype-stage/useInnerPhoneShell.ts', // prototype shell probe
     'apps/web/src/review-site/app/pageRenderPrefetch.ts', // low-priority HTML warm-up
     'apps/web/src/review-site/app/reviewDataPrefetch.ts', // review data with ETag/304
     'apps/web/src/review-site/app/useReviewSiteModel.ts' // review data with ETag/304

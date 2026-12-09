@@ -6,21 +6,19 @@ import type { ChangelogSuggestionsResponse, UnconfirmedReleaseItem } from '@pers
 import { snapshotListDiff } from '../../db/snapshot-summaries.js';
 import { nowIso } from '../../utils/ids.js';
 import { selectConfirmedRelease } from './confirmed-release.js';
-import { prepareReviewContent, RetiredPageDependency } from './snapshot-content.js';
+import { prepareReviewContent } from './snapshot-content.js';
 import { diffManifests, endpointStyleHashes, type SnapshotManifest, type SnapshotRow } from './snapshot-manifest.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
-import { snapshotFile } from '../review-access/snapshot-store.js';
-import { resolveSnapshotPackage, snapshotPageMissingFiles } from './snapshot-package.js';
+import { ARCHIVED_RELEASE_ERROR, isReleasedPagePackage } from '../prototype-v2/page-source.js';
 
 export type SnapshotWorkerInput =
-  | { op: 'preflight'; dbPath: string; projectId: string; assetsRootDir: string }
-  | { op: 'changelog'; dbPath: string; projectId: string; assetsRootDir: string }
+  | { op: 'preflight'; dbPath: string; projectId: string }
+  | { op: 'changelog'; dbPath: string; projectId: string }
   | {
       op: 'prepare_publish';
       dbPath: string;
       projectId: string;
-      assetsRootDir: string;
       activate: boolean;
       acknowledgeUnconfirmed: boolean;
     }
@@ -29,7 +27,6 @@ export type SnapshotWorkerInput =
       dbPath: string;
       projectId: string;
       snapId: string;
-      assetsRootDir: string;
       acknowledgeUnconfirmed: boolean;
     };
 
@@ -54,9 +51,6 @@ export interface ActivateCheckResult {
   snapshotStatus: string;
   unconfirmed: UnconfirmedReleaseItem[];
   emptyPageCodes: string[];
-  invalidAssetPath: string | null;
-  /** Pages whose recorded package disagrees with the snapshot's frozen files and no frozen package stands in. */
-  inconsistentPackagePageCodes: string[];
 }
 
 export interface SnapshotWorkerErrorPayload {
@@ -90,7 +84,7 @@ export function executeSnapshotWorkerOp(
 
   if (input.op === 'preflight') {
     onProgress?.(30, '扫描页面与定稿指纹');
-    const { unconfirmed } = selectConfirmedRelease(db, project.id, input.assetsRootDir);
+    const { unconfirmed } = selectConfirmedRelease(db, project.id);
     onProgress?.(100, '预检完成');
     return { unconfirmed };
   }
@@ -107,10 +101,10 @@ export function executeSnapshotWorkerOp(
       .get(project.id) as Pick<SnapshotRow, 'id' | 'version_label' | 'manifest_json'> | undefined;
 
     onProgress?.(45, '扫描定稿清单');
-    const { manifest: currentManifest, milestones } = selectConfirmedRelease(db, project.id, input.assetsRootDir);
+    const { manifest: currentManifest, milestones } = selectConfirmedRelease(db, project.id);
     const endpoints = db.prepare('SELECT id, name FROM endpoints WHERE project_id=?').all(project.id);
     onProgress?.(75, '对比版本差异');
-    const { catalog } = prepareReviewContent({ db }, project, currentManifest, milestones, input.assetsRootDir);
+    const { catalog } = prepareReviewContent({ db }, project, currentManifest, milestones);
     currentManifest.endpointStyleHashes = endpointStyleHashes(catalog);
     const prevManifest = activeRow ? parseJsonOr<SnapshotManifest | null>(activeRow.manifest_json, null) : null;
     const diff = diffManifests(
@@ -204,7 +198,7 @@ export function executeSnapshotWorkerOp(
         throw new CommandError('旧候选快照未按定稿冻结，请重新生成快照', 409);
       }
       onProgress?.(40, '核对未定稿改动');
-      const checked = selectConfirmedRelease(db, project.id, input.assetsRootDir);
+      const checked = selectConfirmedRelease(db, project.id);
       unconfirmed = checked.unconfirmed;
       if (unconfirmed.length && !input.acknowledgeUnconfirmed) {
         throw Object.assign(new Error('存在未定稿改动，请核对排除清单'), {
@@ -214,43 +208,13 @@ export function executeSnapshotWorkerOp(
         });
       }
     }
-    if (!manifest.catalog && existing.status !== 'active') {
-      throw new CommandError('此旧快照只有清单，未保存完整分屏和资源，无法完整回切', 409);
-    }
     let emptyPageCodes: string[] = [];
-    let invalidAssetPath: string | null = null;
-    let inconsistentPackagePageCodes: string[] = [];
     if (existing.status !== 'active') {
-      onProgress?.(75, '校验冻结分屏与资源归属');
+      // A release from before pages were frozen as packages is a read-only record: it never goes live again.
+      const archived = !manifest.catalog || (manifest.pages ?? []).some(page => !isReleasedPagePackage(db, project.id, page));
+      if (archived) throw new CommandError(ARCHIVED_RELEASE_ERROR, 409, 'archived_release');
+      onProgress?.(75, '校验冻结页面');
       emptyPageCodes = emptyFrozenPageCodes(db, existing.id, manifest.pages ?? []);
-      const pageIds = new Set(manifest.pages?.map(p => p.id));
-      const files = db
-        .prepare("SELECT path FROM review_snapshot_files WHERE snapshot_id=? AND path LIKE 'assets/pages/%'")
-        .iterate(existing.id);
-      for (const file of files) {
-        const path = String(file.path);
-        if (!pageIds.has(path.split('/')[2])) {
-          invalidAssetPath = path;
-          break;
-        }
-      }
-      // A page item naming a package (possibly a draft head an earlier build recorded) goes live only if
-      // resolveSnapshotPackage finds the package its confirmed version froze (that version's recorded package,
-      // or for a version without one the package checked against the frozen files); rendering resolves the
-      // same package. Otherwise the frozen document alone cannot stand in for a v2 page.
-      inconsistentPackagePageCodes = (manifest.pages ?? [])
-        .filter(page => {
-          // A page item without a package id still renders the package its confirmed version recorded, so it
-          // is checked as well; one that resolves to none and names none renders its legacy frozen files.
-          if (!page.packageId && !page.confirmedVersion) return false;
-          const mainHtml = snapshotFile(db, existing.id, 'documents/pages/' + page.id)?.toString() ?? '';
-          const resolved = resolveSnapshotPackage(db, { projectId: project.id, snapshotId: existing.id, page, mainHtml });
-          if (resolved.recordedRejected && !resolved.packageId) return true;
-          // What this snapshot renders from must hold every local file its document links (checked on the
-          // snapshot's own package or frozen files, not on today's precheck, which an acknowledgement skips).
-          return snapshotPageMissingFiles(db, { snapshotId: existing.id, page, mainHtml, resolved }).length > 0;
-        })
-        .map(page => page.code);
     }
     onProgress?.(100, '激活前校验完成');
     return {
@@ -258,8 +222,6 @@ export function executeSnapshotWorkerOp(
       snapshotStatus: existing.status,
       unconfirmed,
       emptyPageCodes,
-      invalidAssetPath,
-      inconsistentPackagePageCodes,
     } satisfies ActivateCheckResult;
   }
 
@@ -274,7 +236,7 @@ export function executeSnapshotWorkerOp(
     )
     .get(project.id) as Pick<SnapshotRow, 'id' | 'version_label' | 'manifest_json'> | undefined;
 
-  const { manifest: currentManifest, milestones, unconfirmed } = selectConfirmedRelease(db, project.id, input.assetsRootDir);
+  const { manifest: currentManifest, milestones, unconfirmed } = selectConfirmedRelease(db, project.id);
   if (unconfirmed.length && !input.acknowledgeUnconfirmed) {
     throw Object.assign(new Error('存在未定稿改动，请核对排除清单'), {
       statusCode: 409,
@@ -293,16 +255,8 @@ export function executeSnapshotWorkerOp(
   const prevManifest = prevActive ? parseJsonOr<SnapshotManifest | null>(prevActive.manifest_json, null) : null;
   const newBlobsMap = new Map<string, Buffer>();
 
-  onProgress?.(45, '打包页面分屏、共享资源与依赖校验');
-  const { catalog, files, emptyPageCodes, sharedPaths, verifySharedFiles } = prepareReviewContent(
-    { db },
-    project,
-    currentManifest,
-    milestones,
-    input.assetsRootDir,
-    undefined,
-    newBlobsMap
-  );
+  onProgress?.(45, '冻结页面包、共享资源与依赖校验');
+  const { catalog, files, emptyPageCodes } = prepareReviewContent({ db }, project, currentManifest, milestones, undefined, newBlobsMap);
 
   if (input.activate && emptyPageCodes.length) {
     throw Object.assign(new Error('页面主入口为空：' + emptyPageCodes.join('、')), {
@@ -314,7 +268,7 @@ export function executeSnapshotWorkerOp(
 
   onProgress?.(75, '生成版本差异与一致性复核');
   currentManifest.endpointStyleHashes = endpointStyleHashes(catalog);
-  const manifestJson = JSON.stringify({ ...currentManifest, confirmedOnly: true, catalog, sharedPaths });
+  const manifestJson = JSON.stringify({ ...currentManifest, confirmedOnly: true, catalog });
   const refsJson = JSON.stringify(Object.fromEntries(files));
   const diffSummary = diffManifests(
     currentManifest,
@@ -327,7 +281,7 @@ export function executeSnapshotWorkerOp(
   if (db.prepare('SELECT review_rev FROM projects WHERE id=?').get(project.id)?.review_rev !== project.review_rev) {
     throw new CommandError('冻结期间项目已变更，请重新生成快照', 409);
   }
-  const verified = selectConfirmedRelease(db, project.id, input.assetsRootDir);
+  const verified = selectConfirmedRelease(db, project.id);
   if (JSON.stringify(verified.unconfirmed) !== JSON.stringify(unconfirmed)) {
     throw Object.assign(new Error('冻结期间草稿已变化，请核对排除清单'), {
       statusCode: 409,
@@ -335,7 +289,6 @@ export function executeSnapshotWorkerOp(
       unconfirmed: verified.unconfirmed,
     });
   }
-  verifySharedFiles();
 
   onProgress?.(92, '准备原子写入数据库');
   // Allocate tightly sized ArrayBuffers so postMessage transferList moves ownership with zero copy.
@@ -363,9 +316,6 @@ export function executeSnapshotWorkerOp(
 }
 
 export function serializeWorkerError(err: unknown): SnapshotWorkerErrorPayload {
-  if (err instanceof RetiredPageDependency) {
-    return { statusCode: 409, code: 'retired_page_dependency', message: err.message };
-  }
   if (err instanceof Error) {
     const e = err as Error & {
       statusCode?: number;

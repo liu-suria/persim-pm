@@ -29,8 +29,8 @@ function openFreshDb(): DatabaseSync {
 
 function seedProjectAndPages(db: DatabaseSync) {
   db.exec(`
-    INSERT INTO projects (id, slug, name, prototype_mode, prototype_epoch, created_at, updated_at)
-    VALUES ('prj_v2', 'v2-demo', 'V2 Demo', 'atomic', 1, '${NOW}', '${NOW}');
+    INSERT INTO projects (id, slug, name, prototype_epoch, created_at, updated_at)
+    VALUES ('prj_v2', 'v2-demo', 'V2 Demo', 1, '${NOW}', '${NOW}');
 
     INSERT INTO endpoints (id, project_id, code, name, kind, created_at)
     VALUES

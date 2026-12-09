@@ -2,7 +2,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FinalizationItem } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 
-import type { SharedPackageFiles } from './package-fingerprint.js';
 import { previewMilestone } from './milestone-preview.js';
 import type { MilestoneWithContent } from './milestone-history.js';
 import { confirmMilestoneInTx, upsertProjectReleaseLog } from './milestones.js';
@@ -20,7 +19,7 @@ export interface BatchConfirmRequirementResult {
   milestones: MilestoneWithContent[];
 }
 
-export function requirementChecklist(db: DatabaseSync, requirementId: string, assetsRoot: string, sharedFiles: SharedPackageFiles = new Map()): FinalizationItem[] {
+export function requirementChecklist(db: DatabaseSync, requirementId: string): FinalizationItem[] {
   const req = db.prepare('SELECT id, code, title, confirmed_version FROM requirements WHERE id=? AND deleted_at IS NULL').get(requirementId);
   if (!req) throw new CommandError('需求不存在', 404);
   const pages = db.prepare(`SELECT id, code, title, confirmed_version FROM pages
@@ -28,11 +27,10 @@ export function requirementChecklist(db: DatabaseSync, requirementId: string, as
   return [req, ...pages].map((row, i) => {
     const entityType = i === 0 ? 'requirement_prd' : 'page_html';
     const entityId = String(row.id);
-    const decision = previewMilestone(db, entityType, entityId, Number(row.confirmed_version), assetsRoot, sharedFiles);
+    const decision = previewMilestone(db, entityType, entityId, Number(row.confirmed_version));
     return { entityType, entityId, code: String(row.code), title: String(row.title), revision: decision.draftRevision,
-      ...(decision.resourceWarning ? { resourceWarning: decision.resourceWarning } : {}),
       version: decision.resultVersion, action: decision.action === 'new' || decision.action === 'reuse' ? decision.action : 'skip',
-      reason: [decision.action === 'new' ? '草稿尚未定稿' : decision.action === 'reuse' ? '与最新定稿内容相同' : '无当前草稿', decision.resourceWarning].filter(Boolean).join('；') };
+      reason: decision.action === 'new' ? '草稿尚未定稿' : decision.action === 'reuse' ? '与最新定稿内容相同' : '无当前草稿' };
   });
 }
 
@@ -60,12 +58,11 @@ function verifyChecklist(expected: FinalizationItem[] | undefined, current: Fina
 }
 
 export function batchConfirmRequirementMilestones(db: DatabaseSync, input: {
-  requirementId: string; summaryNote?: string; confirmedBy?: string; checklist?: FinalizationItem[]; assetsRootDir: string;
+  requirementId: string; summaryNote?: string; confirmedBy?: string; checklist?: FinalizationItem[];
 }): BatchConfirmRequirementResult {
   const { requirementId, summaryNote = '', confirmedBy = 'pm' } = input;
   return runTransaction(db, () => {
-    const sharedFiles: SharedPackageFiles = new Map();
-    const checklist = requirementChecklist(db, requirementId, input.assetsRootDir, sharedFiles);
+    const checklist = requirementChecklist(db, requirementId);
     verifyChecklist(input.checklist, checklist);
     const reqRow = checklist[0];
     const projectRow = db.prepare(`SELECT p.id, p.name, p.public_domain FROM projects p
@@ -75,8 +72,8 @@ export function batchConfirmRequirementMilestones(db: DatabaseSync, input: {
     for (const item of checklist) {
       if (item.action === 'skip') continue;
       const milestone = confirmMilestoneInTx(db, { projectId: projectRow.id, entityType: item.entityType,
-        entityId: item.entityId, expectedFinalizationRevision: item.revision, assetsRootDir: input.assetsRootDir, note: summaryNote, confirmedBy },
-        { skipAutoReleaseLog: true, sharedFiles });
+        entityId: item.entityId, expectedFinalizationRevision: item.revision, note: summaryNote, confirmedBy },
+        { skipAutoReleaseLog: true });
       milestones.push(milestone);
       if (!milestone.reused && item.entityType === 'page_html') confirmedPageIds.push(item.entityId);
     }

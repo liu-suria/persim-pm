@@ -1,7 +1,6 @@
+import { PAGE_HEAD_FLAGS_SQL } from '../../db/page-head-sql.js';
 import { normalizeChangeItemAnchor, type PageChangeItem } from '@persim/shared';
 import { parseJsonArray } from '../../utils/primitives.js';
-import { loadPageEntries } from '../../utils/page-entries.js';
-import type { FastifyInstance } from 'fastify';
 import type {
   PageChangeRole,
   PageItem,
@@ -49,7 +48,6 @@ export interface PageRow {
   endpoint_id: string | null;
   code: string;
   title: string;
-  entry_file: string;
   sort_order?: number;
   is_reusable?: number;
   menu_path?: string;
@@ -57,7 +55,6 @@ export interface PageRow {
   source_page_id?: string | null;
   base_code?: string;
   version_num?: number;
-  legacy_code?: string;
   change_role?: PageChangeRole;
   change_note?: string;
   change_items_json?: string;
@@ -137,7 +134,6 @@ export function mapPageRow(
   sourcePageId: string | null;
   baseCode: string;
   versionNum: number;
-  legacyCode: string;
   changeRole: PageChangeRole;
   changeNote: string;
   changeItems?: PageChangeItem[];
@@ -159,7 +155,6 @@ export function mapPageRow(
     code: row.code,
     baseCode: String(row.base_code ?? ''),
     versionNum: Number(row.version_num ?? 1),
-    legacyCode: String(row.legacy_code ?? ''),
     changeRole: (typeof row.change_role === 'string' && row.change_role.trim()
       ? row.change_role.trim()
       : 'new') as PageChangeRole,
@@ -167,7 +162,6 @@ export function mapPageRow(
     changeItems,
     specMd: String(row.spec_md ?? ''),
     title: row.title,
-    entryFile: row.entry_file,
     ...(entries.length > 0 ? { entries } : {}),
     sortOrder: Number(row.sort_order ?? 0),
     isReusable: Boolean(row.is_reusable),
@@ -200,22 +194,10 @@ export const REQUIREMENT_SELECT = `
 export const PAGE_SELECT = `
   SELECT
     pg.id, pg.project_id, pg.requirement_id, pg.endpoint_id, pg.code, pg.title,
-    pg.entry_file, pg.sort_order, pg.is_reusable, pg.menu_path, pg.canonical_key, pg.source_page_id,
-    pg.base_code, pg.version_num, pg.legacy_code, pg.change_role, pg.change_note, pg.change_items_json, pg.spec_md,
+    pg.sort_order, pg.is_reusable, pg.menu_path, pg.canonical_key, pg.source_page_id,
+    pg.base_code, pg.version_num, pg.change_role, pg.change_note, pg.change_items_json, pg.spec_md,
     pg.confirmed_version, pg.confirmed_at, pg.updated_at, pg.ui_library_version,
-    (SELECT COUNT(*) FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = pg.id AND d.slot = 'current') AS has_current_draft,
-    (SELECT COUNT(*) FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = pg.id AND d.slot = 'previous') AS has_previous_draft
+    ${PAGE_HEAD_FLAGS_SQL}
   FROM (SELECT * FROM pages WHERE deleted_at IS NULL) pg
 `;
 
-/** Reads a page's multi-entry manifest (`entries.json`) from the project asset dir. */
-export function createPageEntriesLoader(
-  app: FastifyInstance,
-  assetsRootDir: string
-) {
-  return (projectId: string) => {
-    const project = app.db.prepare('SELECT slug FROM projects WHERE id = ?').get(projectId);
-    const slug = String(project?.slug ?? projectId);
-    return (pageId: string) => loadPageEntries(assetsRootDir, slug, pageId);
-  };
-}

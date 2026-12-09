@@ -6,7 +6,6 @@ import { ensureReadyForSubmission } from './step-executions.js';
 import { recordReplayDecision, recordReplaySubmission } from './replay-receipts.js';
 import { briefAlignment, declaredBrief } from './brief/brief-versions.js';
 import { annotationRequirementId, isAnnotationWithinActorScope } from '../review-access/target-scope.js';
-import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
 import { RESEARCH_DECISION_LABELS } from '@persim/shared';
@@ -313,7 +312,7 @@ export function acceptancePreview(db:DatabaseSync,wo:WorkOrderRow,access:OrderAc
   const scope=acceptanceWithBrief(db,wo,access);
   const lintErrors=scope.targets.flatMap(target=>{
     if (!confirmMilestones || target.action!=='new') return [];
-    const content=readEditableDraft(db,target.type,target.id,resolveAssetsRootDir(db.location())).current?.content ?? '';
+    const content=readEditableDraft(db, target.type, target.id).current?.content ?? '';
     const options={db,projectId:wo.project_id,entityId:target.id,readOnly:true};
     const result=target.type==='requirement_prd' ? lintPrdMarkdownDraft(content,options)
       : lintPageHtmlDraft(content,{...options,endpointKind:String(db.prepare(
@@ -383,7 +382,7 @@ function applyAcceptance(
     if (action === 'new') {
       const milestone = confirmMilestoneInTx(db, {
         projectId: wo.project_id, entityId: target.id, entityType: target.type,
-        expectedFinalizationRevision: target.draftRevision, assetsRootDir: resolveAssetsRootDir(db.location()),
+        expectedFinalizationRevision: target.draftRevision,
         note: note || wo.title, confirmedBy: actor
       }, { skipAutoReleaseLog: true, keepStatus });
       resultVersion = milestone.version;

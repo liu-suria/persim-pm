@@ -6,8 +6,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
-import { resolveAssetsRootDir } from '../src/utils/assets-root.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 
 function extractCookiePair(setCookieHeader: string | string[] | undefined, cookieName: string): string | null {
   if (!setCookieHeader) return null;
@@ -313,16 +312,13 @@ describe('Suria PM v2.0.0 Milestone 2 Backend', () => {
     assert.ok(specRes.body.includes('/api/v1/bookings'));
 
     // 2c. Dead-link detection and cross-endpoint jumps (now reported by the page graph)
-    // Markup links are scanned from old legacy content (an older version's draft row; page content is v2 only now):
-    // a legacy page linking to PG-002 (cross-endpoint) AND to a broken PG-999.
+    // The page graph scans link markup from each package.
     const legacyLinks = (await app.inject({
       method: 'POST',
       url: `/api/requirements/${reqId}/pages`,
       payload: { title: '旧版链接页', code: 'PG-LEGACY', endpointId: epCustomerId }
     })).json().id as string;
-    writeLegacyBundle(app.db, resolveAssetsRootDir(app.db.location()), { projectId, pageId: legacyLinks }, {
-      content: `<div><a href="#page=PG-002">去师傅端</a><button data-page="PG-999">失效跳转</button></div>`
-    });
+    saveAtomicPage(app.db, legacyLinks, `<div><a data-page="PG-002">去师傅端</a><button data-page="PG-999">失效跳转</button></div>`);
     // Create an orphan page PG-ORPHAN
     await app.inject({
       method: 'POST',

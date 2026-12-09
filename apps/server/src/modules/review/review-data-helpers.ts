@@ -12,16 +12,15 @@ import { loadProjectStatusConfigs } from '../project-config/status-config.js';
 import { listProjectVersionsWithBindings } from '../versions/version-query.js';
 import type { GuestSessionPayload } from '../review-access/guest-session.js';
 import type { EnrichedMemberPermissions, resolveReviewActor } from '../review-access/review-actor.js';
-import { loadPageEntries } from '../../utils/page-entries.js';
+import { finalizedScreens, headScreens } from '../prototype-v2/page-source.js';
 import { snapshotRows } from '../review-access/snapshot-store.js';
 import { type Snapshot } from './snapshot-content.js';
 import { liveRequirementPageRefs, snapshotDocument } from '../review-access/snapshot-store.js';
-import { parseJsonArray } from '../../utils/primitives.js';
+import { isPlainObject, parseJsonArray } from '../../utils/primitives.js';
 import { parseJsonObject } from '../../utils/json.js';
 
 export interface AssembleReviewDataParams {
   app: FastifyInstance;
-  assetsRootDir: string;
   project: Record<string, unknown>;
   projectId: string;
   lite: boolean;
@@ -38,7 +37,6 @@ export interface AssembleReviewDataParams {
 export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
   const {
     app,
-    assetsRootDir,
     project,
     projectId,
     lite,
@@ -230,7 +228,6 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
       code: pg.code,
       baseCode: String(pg.base_code ?? pg.baseCode ?? '').trim(),
       versionNum: Number(pg.version_num ?? pg.versionNum ?? 1),
-      legacyCode: String(pg.legacy_code ?? pg.legacyCode ?? '').trim(),
       changeRole: typeof rawRole === 'string' && rawRole.trim() ? rawRole.trim() : 'new',
       changeNote: String(pg.change_note ?? pg.changeNote ?? '').trim(),
       changeItems: (() => {
@@ -240,19 +237,18 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
       specMd: String(pg.spec_md ?? pg.specMd ?? '').trim(),
       isReusable: Boolean(pg.is_reusable ?? pg.isReusable),
       title: pg.title,
-      entryFile: pg.entry_file ?? pg.entryFile ?? 'index.html',
       menuPath: String(pg.menu_path ?? pg.menuPath ?? '').trim(),
       canonicalKey: String(pg.canonical_key ?? pg.canonicalKey ?? '').trim(),
       sourcePageId: (pg.source_page_id ?? pg.sourcePageId)
         ? String(pg.source_page_id ?? pg.sourcePageId)
         : null,
-      // entries.json lives with the live (unconfirmed) page files: readers who may not see drafts
-      // only get it once the page has a confirmed version.
+      // Screens are the views of the package the reader sees: the snapshot's frozen list, the head for
+      // draft readers, else the latest finalized package.
       entries: snapshot
         ? (Array.isArray(pg.entries) ? pg.entries : [])
-        : allowDrafts || ms
-          ? loadPageEntries(assetsRootDir, String(project.slug), String(pg.id))
-          : [],
+        : allowDrafts
+          ? headScreens(app.db, String(pg.id))
+          : finalizedScreens(app.db, projectId, String(pg.id)),
       sortOrder: Number(pg.sort_order ?? pg.sortOrder ?? 0),
       reviewStatus: String(liveStatuses?.get('page:' + pg.id)?.review_status ?? pg.review_status ?? pg.reviewStatus ?? 'ready'),
       confirmedVersion: Number(pg.confirmed_version ?? pg.confirmedVersion ?? 0),
@@ -319,7 +315,20 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
     )
     .all(projectId) as unknown as ContractRow[];
 
-  const contracts = rawContracts.map(c => {
+  // A contract with no operations that points at an external document is a link (Swagger / Knife4j / Apifox),
+  // shown in the link list rather than as an empty OpenAPI contract.
+  const externalDoc = (c: ContractRow) => {
+    if (Number(c.endpoint_count) > 0) return null;
+    const spec = parseJsonObject(c.spec_text);
+    const docs = isPlainObject(spec.externalDocs) ? spec.externalDocs : {};
+    const url = typeof docs.url === 'string' ? docs.url.trim() : '';
+    if (!url) return null;
+    const info = isPlainObject(spec.info) ? spec.info : {};
+    const note = typeof info.description === 'string' && !info.description.startsWith('从旧版接口文档导入') ? info.description.trim() : '';
+    return { id: c.id, key: c.id, type: c.title, url, endpointId: null, note, updatedAt: c.updated_at, requirementId: c.requirement_id ?? null };
+  };
+  const apiDocs = rawContracts.map(externalDoc).filter((d): d is NonNullable<typeof d> => d !== null);
+  const contracts = rawContracts.filter(c => !externalDoc(c)).map(c => {
     const mapped = mapContractRow(c);
     return {
       id: mapped.id,
@@ -339,45 +348,6 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
       updatedAt: mapped.updatedAt
     };
   });
-
-  const rawApiDocs = app.db
-    .prepare(
-      `SELECT id, doc_key AS key, label, value_json, updated_at
-       FROM project_api_docs
-       WHERE project_id = ?
-       ORDER BY updated_at ASC, id ASC`
-    )
-    .all(projectId) as Array<{
-    id: string;
-    key: string;
-    label: string;
-    value_json: string;
-    updated_at: string;
-  }>;
-
-  const apiDocs = rawApiDocs
-    .map(row => {
-      const parsed = parseJsonObject(row.value_json);
-      const type = String(parsed.type ?? row.label ?? row.key ?? '').trim();
-      const url = String(parsed.url ?? '').trim();
-      const endpointId =
-        typeof parsed.endpointId === 'string' && parsed.endpointId.trim()
-          ? parsed.endpointId.trim()
-          : null;
-      const note =
-        typeof parsed.note === 'string' && parsed.note.trim() ? parsed.note.trim() : '';
-      if (!url) return null;
-      return {
-        id: row.id,
-        key: row.key,
-        type: type || '接口文档',
-        url,
-        endpointId,
-        note,
-        updatedAt: row.updated_at
-      };
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null);
 
   const rawReleaseLogs = app.db
     .prepare(
@@ -524,7 +494,11 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
     : scopedRequirementIds
       ? contracts.filter(c => !c.requirementId || scopedRequirementIds.has(c.requirementId))
       : contracts;
-  const filteredApiDocs = canViewContracts ? apiDocs : [];
+  const filteredApiDocs = !canViewContracts
+    ? []
+    : apiDocs
+        .filter(d => !scopedRequirementIds || !d.requirementId || scopedRequirementIds.has(d.requirementId))
+        .map(({ requirementId: _requirementId, ...doc }) => doc);
   const filteredStatusHistory = !canViewStatusLogs
     ? []
     : scopedRequirementIds

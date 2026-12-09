@@ -178,15 +178,11 @@ describe('v2.16.1 guards decide on the routed path', () => {
     await sameDecision('POST', '/api/projects', 403, { cookie: admin, origin: 'https://evil.example', payload: { name: 'x', slug: 'x-2161' } });
   });
 
-  it('project assets refuse non-canonical file paths that would dodge the page-scope check', async () => {
-    for (const rel of ['%2E/pages/pg_x/index.html', 'pages//pg_x/index.html', 'pages/%2E/pg_x/index.html']) {
-      const res = await send('GET', `/project-assets/alpha-2161/${rel}`, { host: reviewHost, cookie: guest });
-      assert.ok(res.statusCode === 400 || res.statusCode === 404, `${rel} → ${res.statusCode} ${res.body}`);
-    }
-    // Case variants of the reserved directories are refused outright (case-insensitive volumes).
-    for (const rel of ['Pages/pg_x/index.html', 'PAGES/pg_x/index.html', '__REVIEW/snap/pages/pg_x/index.html']) {
-      const res = await send('GET', `/project-assets/alpha-2161/${rel}`, { host: reviewHost, cookie: guest });
-      assert.equal(res.statusCode, 400, `${rel} → ${res.statusCode} ${res.body}`);
+  it('keeps retired public asset paths unreachable on the review host', async () => {
+    for (const path of ['pages/p/index.html', '%2E/pages/p/index.html', 'pages//p/index.html',
+      'pages/%2E/p/index.html', 'Pages/p/index.html', 'PAGES/p/index.html', '__REVIEW/s/pages/p/index.html']) {
+      const res = await send('GET', '/project-assets/alpha-2161/' + path, {host: reviewHost, cookie: guest});
+      assert.equal(res.statusCode, 404, path);
     }
   });
 
@@ -196,8 +192,8 @@ describe('v2.16.1 guards decide on the routed path', () => {
       '/api/projects/a%2Fb/members'
     );
     assert.equal(
-      routedPath({ url: '/project-assets/s/x/y.png', routeOptions: { url: '/project-assets/:projectSlug/*' }, params: { projectSlug: 's', '*': 'x/y.png' } }),
-      '/project-assets/s/x/y.png'
+      routedPath({ url: '/api/projects/s/review-pages/p/v2/assets/x/y.png', routeOptions: { url: '/api/projects/:id/review-pages/:pageId/v2/assets/*' }, params: { id: 's', pageId: 'p', '*': 'x/y.png' } }),
+      '/api/projects/s/review-pages/p/v2/assets/x/y.png'
     );
     assert.equal(routedPath({ url: '/nope?q=1' }), '/nope');
   });

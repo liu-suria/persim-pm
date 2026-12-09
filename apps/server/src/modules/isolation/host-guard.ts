@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createRevisionCache } from '../../db/revisions.js';
 import { snapshotRows } from '../review-access/snapshot-store.js';
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
-import { requestHost, requestOrigin } from '../../utils/request-origin.js';
+import { normalizeHostname, requestHost, requestOrigin } from '../../utils/request-origin.js';
 import { isGuardedPath, matchRoutePolicy, routedPath } from './route-policy.js';
 import { envSetting } from '../../config/env.js';
 import { GUEST_COOKIE_NAME } from '../review-access/guest-session.js';
@@ -18,22 +18,6 @@ export interface ReviewSiteProject {
   public_domain: string;
   status: 'active' | 'archived';
 }
-
-export function normalizeHostname(raw: string | string[] | undefined | null): string | null {
-  if (!raw) return null;
-  const first = Array.isArray(raw) ? raw[0] : raw;
-  const trimmed = String(first ?? '').split(',')[0]?.trim().toLowerCase() ?? '';
-  if (!trimmed) return null;
-
-  try {
-    const parsed = /^https?:\/\//i.test(trimmed) ? new URL(trimmed) : new URL(`http://${trimmed}`);
-    return parsed.hostname.toLowerCase().replace(/\.$/, '') || null;
-  } catch {
-    const bare = trimmed.replace(/^https?:\/\//i, '').split('/')[0]?.split(':')[0]?.trim();
-    return bare?.replace(/\.$/, '') || null;
-  }
-}
-
 
 function configuredWorkbenchUrl(db: DatabaseSync) {
   return getRawSystemSetting(db, 'workbenchUrl')?.trim() ||
@@ -92,15 +76,15 @@ function loadHostMap(db: DatabaseSync): Map<string, ReviewSiteProject> {
       .prepare(
         `SELECT id, slug, name, public_domain, status
          FROM projects
-         WHERE deleted_at IS NULL AND public_domain IS NOT NULL AND TRIM(public_domain) != ''
-         -- rowid keeps the pre-2.18 winner when legacy rows share a domain; active rows still come first.
-         ORDER BY (status = 'active') DESC, rowid`
+         WHERE deleted_at IS NULL AND public_domain IS NOT NULL AND TRIM(public_domain) != ''`
       )
       .all() as unknown as ReviewSiteProject[];
     const map = new Map<string, ReviewSiteProject>();
     for (const row of rows) {
       const domainHost = normalizeHostname(row.public_domain);
-      if (domainHost && !map.has(domainHost)) map.set(domainHost, row);
+      if (!domainHost) continue;
+      if (map.has(domainHost)) throw new Error(`项目评审域名冲突：${domainHost}`);
+      map.set(domainHost, row);
     }
     return map;
   });

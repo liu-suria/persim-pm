@@ -107,43 +107,25 @@ export interface PageFamilyIdentity {
 
 export interface ViewTargetCandidate {
   key: string;
-  legacyFile?: string | null;
   code?: string | null;
 }
 
 /**
- * Single-source-of-truth view resolver shared by server (`renderAtomicDocument`)
- * and web (`usePrototypeStageModel`). Resolves a `view_key`, `legacy_file` (e.g.
- * `detail.html`), or sub-view `code` deterministically without scattered `.html` patches.
+ * Single-source-of-truth view resolver shared by server (`renderAtomicDocument`) and web
+ * (`usePrototypeStageModel`): a target is a view key (case-insensitive); a sub-view `code` hint is the
+ * only other way to name a view.
  */
 export function resolveViewTarget<T extends ViewTargetCandidate>(
   views: readonly T[],
   rawTarget: string | null | undefined,
   codeHint?: string | null
 ): T | undefined {
-  const cleaned = (rawTarget ?? '')
-    .trim()
-    .split(/[?#]/)[0]
-    .replace(/^\.\//, '')
-    .toLowerCase();
-  const base = cleaned.split('/').pop() ?? cleaned;
-  const stem = base.endsWith('.html') ? base.slice(0, -5) : base;
-  const codeLower = (codeHint ?? '').trim().toLowerCase();
-
-  if (cleaned) {
-    return (
-      views.find(v => v.key.toLowerCase() === cleaned) ??
-      views.find(v => (v.legacyFile ?? '').trim().toLowerCase() === cleaned) ??
-      views.find(v => (v.legacyFile ?? '').trim().toLowerCase() === base) ??
-      views.find(v => v.key.toLowerCase() === stem) ??
-      views.find(v => v.key.toLowerCase().endsWith(`-${stem}`)) ??
-      (codeLower ? views.find(v => (v.code ?? '').trim().toLowerCase() === codeLower) : undefined)
-    );
-  }
-  if (codeLower) {
-    return views.find(v => (v.code ?? '').trim().toLowerCase() === codeLower);
-  }
-  return undefined;
+  const key = (rawTarget ?? '').trim().toLowerCase();
+  const code = (codeHint ?? '').trim().toLowerCase();
+  return (
+    (key ? views.find(v => v.key.toLowerCase() === key) : undefined) ??
+    (code ? views.find(v => (v.code ?? '').trim().toLowerCase() === code) : undefined)
+  );
 }
 
 const PAGE_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;

@@ -17,8 +17,8 @@ function setupDb() {
   initSchema(db);
   const ts = '2026-12-08T14:00:00.000Z';
   db.prepare(
-    `INSERT INTO projects (id, slug, name, prototype_mode, created_at, updated_at)
-     VALUES ('proj_gate', 'proj-gate', 'Gate Test Project', 'atomic', ?, ?)`
+    `INSERT INTO projects (id, slug, name, created_at, updated_at)
+     VALUES ('proj_gate', 'proj-gate', 'Gate Test Project', ?, ?)`
   ).run(ts, ts);
   db.prepare(
     `INSERT INTO endpoints (id, project_id, code, code_prefix, name, kind, created_at)

@@ -231,7 +231,7 @@ export function PrototypeStage(props: PrototypeStageProps) {
             variants={heroVariants}
             nativeWidth={isMobile ? rawInnerW : endpoint?.viewportWidth && endpoint.viewportWidth > 0 ? endpoint.viewportWidth : 1440}
             nativeHeight={isMobile ? rawInnerH : endpoint?.viewportHeight && endpoint.viewportHeight > 0 ? endpoint.viewportHeight : 900}
-            buildRenderUrl={file => buildRenderUrl(file, isMobile)}
+            buildRenderUrl={file => buildRenderUrl(file)}
             readOnly={readOnly}
             authorName={reviewerName}
             authorRole={reviewerRole}

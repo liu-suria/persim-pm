@@ -10,15 +10,8 @@ import {
 } from '@persim/shared';
 import { isCurrentPrototypeMessage } from '../../components/IsolatedPrototypeFrame';
 
-interface LegacyNavigateMessage {
-  type: 'suria:navigate-page';
-  pageCode?: string;
-  href?: string;
-  orderNo?: string;
-}
-
 interface NavigateBridgeMeta {
-  version: 1 | 2;
+  version: 2;
   ref: NavRef;
   frameId?: string;
   sourceView?: string;
@@ -34,18 +27,10 @@ interface UseNavigateBridgeOptions {
   pageId?: string;
   iframeRef?: RefObject<HTMLIFrameElement | null>;
   frameId?: string;
-  legacyAliases?: Readonly<Record<string, NavRef>>;
-  resolveLegacy?: (msg: LegacyNavigateMessage) => NavRef | null;
   enabled?: boolean;
 }
 
 const MAX_STR = 2048;
-
-/**
- * Marker the server's old render path adds to its v1 messages, only when it renders a published review
- * snapshot. Those snapshots predate v2 releases, so their buttons still speak v1; drafts never do.
- */
-export const LEGACY_SNAPSHOT_RELEASE = 'snapshot';
 
 function isStringRecord(value: unknown): value is Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -81,40 +66,6 @@ function parseV2Ref(rawRef: unknown, extraParams?: Record<string, string>): NavR
   return null;
 }
 
-function convertLegacyMessage(
-  msg: LegacyNavigateMessage,
-  aliases?: Readonly<Record<string, NavRef>>,
-  custom?: (msg: LegacyNavigateMessage) => NavRef | null
-): NavRef | null {
-  if (custom) {
-    const hit = custom(msg);
-    if (hit) return hit;
-  }
-  const pageCode = typeof msg.pageCode === 'string' ? msg.pageCode.trim() : '';
-  const href = typeof msg.href === 'string' ? msg.href.trim() : '';
-  const orderNo = typeof msg.orderNo === 'string' ? msg.orderNo.trim() : '';
-  const params: Record<string, string> = orderNo ? { orderNo } : {};
-  const cleanFile = href.split(/[?#]/)[0]?.replace(/^\.\//, '').toLowerCase() ?? '';
-  if (aliases) {
-    const aliasHit =
-      (cleanFile && (aliases[`file:${cleanFile}`] ?? aliases[cleanFile])) ||
-      (pageCode && (aliases[`code:${pageCode.toLowerCase()}`] ?? aliases[pageCode.toLowerCase()])) ||
-      (href && aliases[href]);
-    if (aliasHit) {
-      return aliasHit.kind === 'page' || aliasHit.kind === 'view'
-        ? { ...aliasHit, params: { ...aliasHit.params, ...params } }
-        : aliasHit;
-    }
-  }
-  if (href && /^https:\/\//i.test(href)) return { kind: 'external', href };
-  const codeCandidate = pageCode || href.match(/([a-z]{1,6}-\d+(?:-v\d+)?)/i)?.[1] || '';
-  if (codeCandidate) {
-    const parsed = parseNavAttr(`page:${codeCandidate.replace(/-v\d+$/i, '').toLowerCase()}`);
-    if (!isNavParseError(parsed) && parsed.kind === 'page') return { ...parsed, params: { ...parsed.params, ...params } };
-  }
-  return null;
-}
-
 function defaultSnapshotAnchor(ref: NavRef): string {
   if (ref.kind === 'page') return ref.view ? `page:${ref.pageKey}#${ref.view}` : `page:${ref.pageKey}`;
   if (ref.kind === 'view') return `view:${ref.view}`;
@@ -123,9 +74,8 @@ function defaultSnapshotAnchor(ref: NavRef): string {
 
 /**
  * Unified `suria:navigate-page` message bridge (§2.3).
- * Accepts v2 (`{ v: 2, ref, params, sourceView, frameId }`) messages, and legacy v1
- * (`{ pageCode, href, orderNo }`) ones only from a published review snapshot
- * (`release: 'snapshot'`); resolves them via `resolveNav` and dispatches to `onResolved`.
+ * Accepts v2 (`{ v: 2, ref, params, sourceView, frameId }`) messages only; resolves them via `resolveNav`
+ * and dispatches to `onResolved`.
  */
 export function useNavigateBridge(options: UseNavigateBridgeOptions): void {
   const latest = useRef(options);
@@ -148,25 +98,16 @@ export function useNavigateBridge(options: UseNavigateBridgeOptions): void {
         return;
       }
 
-      const isV2 = data.v === 2;
-      let ref: NavRef | null = null;
-      let frameId: string | undefined;
-      let sourceView: string | undefined;
-      let requestId: string | undefined;
-
-      if (isV2) {
-        const msg = data as unknown as NavigateMessageV2;
-        frameId = typeof msg.frameId === 'string' ? msg.frameId : undefined;
-        if (opts.frameId && frameId && frameId !== opts.frameId) return;
-        sourceView = typeof msg.sourceView === 'string' ? msg.sourceView : undefined;
-        requestId = typeof msg.requestId === 'string' ? msg.requestId : undefined;
-        ref = parseV2Ref(msg.ref, isStringRecord(msg.params) ? msg.params : undefined);
-      } else if (data.release === LEGACY_SNAPSHOT_RELEASE) {
-        ref = convertLegacyMessage(data as unknown as LegacyNavigateMessage, opts.legacyAliases, opts.resolveLegacy);
-      }
+      if (data.v !== 2) return;
+      const msg = data as unknown as NavigateMessageV2;
+      const frameId = typeof msg.frameId === 'string' ? msg.frameId : undefined;
+      if (opts.frameId && frameId && frameId !== opts.frameId) return;
+      const sourceView = typeof msg.sourceView === 'string' ? msg.sourceView : undefined;
+      const requestId = typeof msg.requestId === 'string' ? msg.requestId : undefined;
+      const ref = parseV2Ref(msg.ref, isStringRecord(msg.params) ? msg.params : undefined);
 
       if (!ref) return;
-      const meta: NavigateBridgeMeta = { version: isV2 ? 2 : 1, ref, frameId, sourceView, requestId, raw: data };
+      const meta: NavigateBridgeMeta = { version: 2, ref, frameId, sourceView, requestId, raw: data };
       if (ref.kind === 'back' && opts.onBack) return opts.onBack(meta);
       if (ref.kind === 'external' && opts.onExternal) return opts.onExternal(ref.href, meta);
 

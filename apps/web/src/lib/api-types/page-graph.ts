@@ -14,7 +14,6 @@ export interface PageLineageVersion {
   id: string;
   code: string;
   title: string;
-  entryFile: string;
   menuPath: string;
   canonicalKey: string;
   sourcePageId: string | null;

@@ -113,9 +113,6 @@ export function WorkspacePageModals({ ws }: { ws: RequirementsWorkspace }) {
                                 {changed ? '核对后有变动' : item.reason}
                               </span>
                             )}
-                            {item.resourceWarning && (
-                              <span className="block text-[10.5px] text-amber-700">{item.resourceWarning}</span>
-                            )}
                           </span>
                           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${badge.cls}`}>{badge.text}</span>
                         </li>

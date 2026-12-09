@@ -115,11 +115,9 @@
   "POST /api/projects/:id/annotations/:annId/comments -> annotation-comments-write [admin,pm,designer,dev,reviewer]",
   "POST /api/projects/:id/annotations/batch-to-work-order -> annotation-cluster [admin,pm]",
   "POST /api/projects/:id/annotations/summarize-and-cluster -> annotation-cluster [admin,pm]",
-  "POST /api/projects/:id/api-contracts/import-legacy-docs -> workbench-contract-import-legacy [admin,pm,dev]",
   "POST /api/projects/:id/archive-readonly -> project-archive-readonly [admin,pm]",
   "GET /api/projects/:id/autopilot-readiness -> project-autopilot-readiness",
   "POST /api/projects/:id/backlog/promote -> workbench-write [admin,pm]",
-  "POST /api/projects/:id/blobs/gc -> project-blobs-gc [admin,pm]",
   "GET /api/projects/:id/charter -> (default: workbench)",
   "PUT /api/projects/:id/charter -> workbench-write [admin,pm]",
   "POST /api/projects/:id/competitors -> workbench-write [admin,pm]",
@@ -276,7 +274,6 @@
   "GET /api/projects/:id/review-notifications -> review-notifications",
   "POST /api/projects/:id/review-notifications/:ntfId/read -> review-notification-read [admin,pm,designer,dev,reviewer]",
   "POST /api/projects/:id/review-notifications/read-all -> review-notifications-read-all [admin,pm,designer,dev,reviewer]",
-  "GET /api/projects/:id/review-pages/:pageId/* -> review-content",
   "PATCH /api/projects/:id/review-pages/:pageId/change-items -> review-change-items-patch [admin,pm,designer]",
   "GET /api/projects/:id/review-pages/:pageId/content -> review-content",
   "GET /api/projects/:id/review-pages/:pageId/render -> review-content",
@@ -454,6 +451,5 @@
   "GET /guest/:token -> (not guarded)",
   "POST /guest/:token/verify -> (not guarded)",
   "GET /mcp -> product-mcp",
-  "POST /mcp -> product-mcp",
-  "GET /project-assets/:projectSlug/* -> project-assets"
+  "POST /mcp -> product-mcp"
 ]

@@ -99,7 +99,6 @@ describe('Suria PM v2 Annotations, Member Self-Service Password & Configurable N
       payload: {
         code: 'PG-ANN-01',
         title: '订单结算评审页',
-        entryFile: 'checkout.html'
       }
     });
     assert.equal(pageRes.statusCode, 201);
@@ -644,7 +643,7 @@ describe('Suria PM v2 Annotations, Member Self-Service Password & Configurable N
     })).json().id as string;
     const otherPage = (await app.inject({
       method: 'POST', url: `/api/requirements/${otherReq}/pages`, headers: { cookie: adminCookie },
-      payload: { code: 'PG-ANN-02', title: '另一条需求的页面', entryFile: 'other.html' }
+      payload: { code: 'PG-ANN-02', title: '另一条需求的页面' }
     })).json().id as string;
     confirmReleaseFixture(app, projectId);
     const published = await app.inject({
@@ -653,7 +652,7 @@ describe('Suria PM v2 Annotations, Member Self-Service Password & Configurable N
     assert.equal(published.statusCode, 201, published.body);
     const draftPage = (await app.inject({
       method: 'POST', url: `/api/requirements/${requirementId}/pages`, headers: { cookie: adminCookie },
-      payload: { code: 'PG-ANN-DRAFT', title: '快照之后新增的页面', entryFile: 'draft.html' }
+      payload: { code: 'PG-ANN-DRAFT', title: '快照之后新增的页面' }
     })).json().id as string;
 
     const annotate = async (payload: Record<string, unknown>) => {

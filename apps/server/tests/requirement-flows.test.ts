@@ -1,16 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, afterEach } from 'node:test';
 import { createApp } from '../src/app.js';
-import {
-  ensureProjectDirectories,
-  gcUnreferencedProjectBlobs,
-  writePageStaticAsset
-} from '../src/utils/project-assets.js';
-
-describe('v1.2.2 project isolation, blob CAS deduplication & requirement flows', () => {
+describe('v1.2.2 project isolation and requirement flows', () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {
@@ -20,35 +14,13 @@ describe('v1.2.2 project isolation, blob CAS deduplication & requirement flows',
     }
   });
 
-  it('keeps public blob URLs and collects only unused private cache entries', () => {
-    const root = mkdtempSync(join(tmpdir(), 'persim-blobs-test-'));
-    tempDirs.push(root);
-    const project = ensureProjectDirectories(root,'demo-proj');
-    const page = join(project,'pages','first');
-    mkdirSync(page);
-    writePageStaticAsset(project,join(page,'current.css'),'body{color:blue}');
-    writePageStaticAsset(project,join(page,'old.css'),'body{color:red}');
-    rmSync(join(page,'old.css'));
-    writeFileSync(join(project,'blobs','legacy.css'),'p{color:green}');
-    const dry = gcUnreferencedProjectBlobs(project);
-    assert.equal(dry.retainedPublicCount,1);
-    assert.equal(dry.referencedCount,1);
-    assert.equal(dry.orphanFiles.length,1);
-    assert.equal(dry.reclaimedBytes,0);
-    assert.ok(existsSync(join(project,'blobs',dry.orphanFiles[0])));
-    const cleared = gcUnreferencedProjectBlobs(project,{dryRun:false});
-    assert.equal(cleared.reclaimedBytes,dry.candidateBytes);
-    assert.ok(existsSync(join(project,'blobs','legacy.css')));
-    assert.ok(!existsSync(join(project,'blobs',dry.orphanFiles[0])));
-  });
-
   it('supports isolated versioned flows, clone inheritance, same-req v2->v3 upgrade, and delete guard', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'persim-flow-api-'));
     tempDirs.push(dir);
     const dbPath = join(dir, 'test.sqlite');
     const app = await createApp({ dbPath, requireAuth: false });
     try {
-      // 1. Create project -> eagerly creates isolated directories
+      // 1. Create project
       const projRes = await app.inject({
         method: 'POST',
         url: '/api/projects',
@@ -56,9 +28,6 @@ describe('v1.2.2 project isolation, blob CAS deduplication & requirement flows',
       });
       assert.equal(projRes.statusCode, 201);
       const proj = projRes.json();
-      for (const sub of ['pages', 'blobs', 'materials', 'shared']) {
-        assert.equal(existsSync(join(dir, 'assets', 'flow-test-app', sub)), true);
-      }
 
       // 2. Create mobile endpoint + REQ-001 + REQ-002
       const epRes = await app.inject({

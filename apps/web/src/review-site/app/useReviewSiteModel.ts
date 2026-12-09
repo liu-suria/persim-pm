@@ -496,7 +496,6 @@ export function useReviewSiteModel({ initialContext, onRefreshContext }: ReviewS
         requirementTitle: req?.title || '',
         code: pg.code,
         title: pg.title,
-        entryFile: pg.entryFile,
         entries: pg.entries,
         updatedAt: pg.updatedAt || pg.confirmedAt || undefined,
         isCurrent: pg.id === activePage.id,

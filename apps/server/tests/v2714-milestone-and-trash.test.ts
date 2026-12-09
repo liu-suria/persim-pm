@@ -45,7 +45,7 @@ beforeEach(async () => {
   project = (await call('POST', '/api/projects', { slug: 'v2714', name: '回收站' })).id;
   req = (await call('POST', '/api/projects/' + project + '/requirements', { title: '会员中心', code: 'R1' })).id;
   const page = async (code: string) =>
-    (await call('POST', '/api/requirements/' + req + '/pages', { title: code, code, entryFile: 'index.html' })).id;
+    (await call('POST', '/api/requirements/' + req + '/pages', { title: code, code })).id;
   a = await page('A');
   b = await page('B');
 });

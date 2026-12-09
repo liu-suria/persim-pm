@@ -1,5 +1,4 @@
 import { createNotification, mapNotificationRow, parseMemberIdsJson, type NotificationRow } from './delivery.js';
-import { parseJsonOr } from '../../utils/json.js';
 import { runTransaction } from '../../db/connection.js';
 import { annotationRequirementId } from '../review-access/target-scope.js';
 import type { AnnotationAnchorRow } from '../work-order-model/work-order-pipeline.js';
@@ -23,7 +22,7 @@ import {
   savePersonalPushConfig,
   sendPushMessage
 } from './push-channels.js';
-import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { parseJsonOr, resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 function resolveWorkbenchReaderKey(db: DatabaseSync, request: FastifyRequest): string {
   const resolved = resolveSessionUser(db, request.cookies?.[SESSION_COOKIE_NAME]);
@@ -79,7 +78,11 @@ function* visibleReviewRows(db: DatabaseSync, projectId: string, rows: Iterable<
 
 // Personal work-order notices belong to project member identities, including when
 // a workbench account happens to use the same display name.
-const workbenchInbox = "NOT (n.type GLOB 'work_order.*' AND n.target_member_ids_json != '[]')";
+const workbenchInbox = `(n.target_member_ids_json IS NULL OR (n.type NOT GLOB 'work_order.*' AND
+  CASE WHEN typeof(n.target_member_ids_json) = 'text' AND json_valid(n.target_member_ids_json) THEN
+    json_type(n.target_member_ids_json) = 'array' AND json_array_length(n.target_member_ids_json) > 0
+    AND NOT EXISTS (SELECT 1 FROM json_each(n.target_member_ids_json) WHERE type != 'text' OR value = '')
+  ELSE 0 END))`;
 
 export async function registerNotificationRoutes(app: FastifyInstance): Promise<void> {
   // ── 1. Workbench Account-Scoped Notifications ───────────────────────────────
@@ -196,26 +199,20 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     const body = request.body ?? {};
     let title = String(body.title ?? '').trim();
     let content = String(body.body ?? '').trim();
-    let entityType = body.entityType || 'release';
+    const type = String(body.type ?? '').trim() || 'release_published';
+    let entityType = String(body.entityType ?? '').trim() || 'release';
     let entityId = body.entityId ?? null;
-    const isSavedRelease = entityType === 'release' && entityId &&
-      app.db.prepare('SELECT 1 FROM project_release_logs WHERE project_id=? AND id=?').get(project.id, entityId);
-    const logId = body.releaseLogId ?? (entityType === 'release_log' || isSavedRelease ? entityId : undefined);
-    // The old release-log form sent the first requirement and a prefixed title. Recover
-    // only an unambiguous saved record, then persist its stable ID for every delivery.
-    if (logId !== undefined || entityType === 'release_log' ||
-        ((body.type ?? 'release_published') === 'release_published' && (entityType === 'requirement' || title.startsWith('发版更新：')))) {
-      const rows = logId
-        ? app.db.prepare('SELECT id,label,value_json FROM project_release_logs WHERE project_id=? AND id=?').all(project.id, logId)
-        : app.db.prepare(`SELECT id,label,value_json FROM project_release_logs WHERE project_id=? AND json_valid(value_json)
-            AND COALESCE(json_extract(value_json,'$.title'),label)=? AND json_extract(value_json,'$.content')=? LIMIT 2`)
-            .all(project.id, title.replace(/^发版更新：/, ''), content);
-      if (rows.length !== 1) return reply.code(409).send({ error: '请提供本项目已保存日志的 releaseLogId' });
-      const value = parseJsonOr<Record<string, unknown> | null>(String(rows[0].value_json), null);
+    const logId = body.releaseLogId ?? (entityType === 'release_log' ? entityId : null);
+    if (body.releaseLogId !== undefined || entityType === 'release_log' || (type === 'release_published' &&
+        (entityType === 'requirement' || title.startsWith('发版更新：')))) {
+      const row = logId && app.db.prepare('SELECT id,label,value_json FROM project_release_logs WHERE project_id=? AND id=?')
+        .get(project.id, logId);
+      if (!row) return reply.code(409).send({ error: '请提供本项目已保存日志的 releaseLogId' });
+      const value = parseJsonOr<Record<string, unknown> | null>(String(row.value_json), null);
       if (!value || typeof value !== 'object' || Array.isArray(value)) return reply.code(409).send({ error: '已保存的发布日志格式无效' });
-      title = '发版更新：' + String(value.title ?? rows[0].label);
+      title = '发版更新：' + String(value.title ?? row.label);
       content = String(value.content ?? value.summary ?? '').trim();
-      entityId = String(rows[0].id);
+      entityId = String(row.id);
       entityType = 'release_log';
     }
     if (!title) return reply.code(400).send({ error: '请填写通知标题' });
@@ -230,39 +227,41 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
         const row = app.db.prepare('SELECT * FROM notifications WHERE id=?').get(intent.notification_id);
         return { status: 200, payload: { ok: true, notifiedCount: Number(intent.notified_count), ...(row ? { notification: mapNotificationRow(row as unknown as NotificationRow) } : {}) } };
       }
-      const memberIds: string[] = intent ? JSON.parse(String(intent.member_ids_json)) : Array.isArray(body.memberIds)
-        ? Array.from(new Set(body.memberIds.map(String).filter(Boolean)))
-        : [];
-
+      const selection: unknown = intent ? parseJsonOr(String(intent.member_ids_json), false) : body.memberIds;
+      if (selection !== undefined && (!Array.isArray(selection) || !selection.every(id => typeof id === 'string' && id.length))) {
+        return { status: 400, payload: { error: '通知成员列表无效' } };
+      }
+      // A saved publication intent uses an empty selection for the form's “all members”.
+      const memberIds: string[] | null = selection === undefined || (intent && selection.length === 0)
+        ? null : selection;
       let recipients = memberIds;
       if (entityType === 'release_log') {
         const candidates = availableProjectMembers(app.db, project.id);
         recipients = candidates.map(row => String(row.id)).filter(id => memberNotificationFilter(app.db, project.id, id)({
           type: 'release_published', title, body: content, entityId, entityType, targetMemberIds: memberIds
         }));
-      } else if (memberIds.length) {
+      } else if (memberIds) {
         const selected = new Set(memberIds);
         recipients = availableProjectMembers(app.db, project.id).map(member => member.id).filter(id => selected.has(id));
       }
 
       const created = createNotification(app.db, {
         projectId: project.id,
-        type: String(body.type ?? 'release_published').trim() || 'release_published',
+        type,
         title,
         body: content,
         targetTab: 'review',
         targetId: entityId,
         entityType, entityId,
-        // The release form's “all members” option is the explicit broadcast.
-        targetMemberIds: entityType === 'release_log' || body.memberIds?.length ? recipients : undefined
+        targetMemberIds: recipients
       });
 
       if (intent) app.db.prepare('UPDATE release_log_publications SET notification_id=?, notified_count=? WHERE log_id=?')
-        .run(created.id, recipients.length, entityId);
+        .run(created.id, recipients?.length ?? 0, entityId);
       return { status: 201, payload: {
         ok: true,
         notification: created,
-        notifiedCount: recipients.length
+        notifiedCount: recipients?.length ?? 0
       } };
     });
     return reply.code(result.status).send(result.payload);

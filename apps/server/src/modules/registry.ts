@@ -71,12 +71,11 @@ import { registerDevicePairingRoutes } from './mcp/device-pairing.js';
 export interface DomainRegistryDeps {
   dbPath: string;
   requireAuth: boolean;
-  assetsRootDir: string;
   domainProvisioningDeps?: Partial<DomainProvisioningDeps>;
 }
 
 /**
- * Registers all core workbench & review-site domain routes (before `/project-assets/*`).
+ * Registers all core workbench & review-site domain routes.
  * Grouped into explicit Bounded Contexts so parallel Agents can add routes cleanly
  * without touching `app.ts`.
  */
@@ -84,7 +83,7 @@ export async function registerCoreDomainModules(
   app: FastifyInstance,
   deps: DomainRegistryDeps
 ): Promise<void> {
-  const { dbPath, requireAuth, assetsRootDir, domainProvisioningDeps } = deps;
+  const { dbPath, requireAuth, domainProvisioningDeps } = deps;
 
   // 1. Platform Domain (Auth, System Ops, Governance, Webhooks, Jobs)
   registerSessionLifecycle(app);
@@ -110,7 +109,7 @@ export async function registerCoreDomainModules(
   // 2. Project Core Domain (Projects, Portable Bundles, Config, Domains, Lifecycle)
   registerIntake(app);
   await registerProjectRoutes(app);
-  await registerPortableProjectRoutes(app, { assetsRootDir });
+  await registerPortableProjectRoutes(app);
   await registerDomainProvisioningRoutes(app, { provisionDeps: domainProvisioningDeps });
   await registerProjectConfigRoutes(app, { onStatusKeyRenamed: renameStatusNotificationRule });
   registerReviewMemberSessionRoutes(app);
@@ -134,7 +133,7 @@ export async function registerCoreDomainModules(
   // 4. Requirements & Docs Domain (Requirements, Doc Import, Page Graph, Drafts, Versions, Manuals, Search, Todos)
   await registerRequirementRoutes(app, { dbPath });
   await registerDocImportRoutes(app);
-  await registerPageGraphRoutes(app, requireAuth, assetsRootDir);
+  await registerPageGraphRoutes(app, requireAuth);
   await registerFlowRoutes(app);
   await registerDraftRoutes(app, { dbPath });
   await registerSearchRoutes(app);
@@ -145,7 +144,7 @@ export async function registerCoreDomainModules(
   // 5. Review & Collaboration Domain (Work Orders, Annotations, Review Site)
   await registerWorkOrderRoutes(app, { dbPath });
   await registerAiGovernanceRoutes(app, { dbPath });
-  registerPageCopyRoutes(app, { assetsRootDir });
+  registerPageCopyRoutes(app);
   registerWorkOrderGovernanceStateRoutes(app);
   await registerAnnotationRoutes(app);
   await registerAnnotationClusterRoutes(app, requireAuth);
@@ -161,14 +160,14 @@ export async function registerIntegrationDomainModules(
   app: FastifyInstance,
   deps: DomainRegistryDeps
 ): Promise<void> {
-  const { dbPath, assetsRootDir } = deps;
+  const { dbPath } = deps;
 
   // 5b. Dev Collaboration & Gateway
   await registerDevCollabRoutes(app);
   await registerDevGatewayRoutes(app);
 
   // 6. AI, QA, Command Palette & MCP Domain
-  await registerBuiltinAiRoutes(app, { assetsRootDir });
+  await registerBuiltinAiRoutes(app);
   await registerQaCasesRoutes(app);
   await registerCommandSearchRoutes(app);
   await registerMcpRoutes(app);

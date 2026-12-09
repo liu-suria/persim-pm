@@ -25,17 +25,21 @@ export async function registerMcpRoutes(app: FastifyInstance): Promise<void> {
 
     const pageRows = app.db
       .prepare(
-        `SELECT id, requirement_id, endpoint_id, code, title, entry_file, confirmed_version, updated_at
+        `SELECT id, requirement_id, endpoint_id, code, title, confirmed_version, updated_at
          FROM pages WHERE project_id = ? AND deleted_at IS NULL ORDER BY code ASC`
       )
       .all(projectId) as Array<Record<string, unknown>>;
 
     const draftRows = app.db
       .prepare(
+        // PRD drafts are working_drafts rows; a page's current draft is its head, its previous the package before.
         `SELECT entity_type, entity_id, slot, content_hash, updated_at
-         FROM working_drafts WHERE project_id = ?`
+         FROM working_drafts WHERE project_id = ? AND entity_type = 'requirement_prd'
+         UNION ALL SELECT 'page_html', page_id, 'current', draft_package_id, updated_at FROM page_heads WHERE project_id = ?
+         UNION ALL SELECT 'page_html', page_id, 'previous', previous_package_id, updated_at FROM page_heads
+           WHERE project_id = ? AND previous_package_id IS NOT NULL`
       )
-      .all(projectId) as Array<{
+      .all(projectId, projectId, projectId) as Array<{
       entity_type: string;
       entity_id: string;
       slot: 'current' | 'previous';
@@ -80,7 +84,6 @@ export async function registerMcpRoutes(app: FastifyInstance): Promise<void> {
         code: pg.code,
         title: pg.title,
         endpointId: pg.endpoint_id,
-        entryFile: pg.entry_file,
         confirmedVersion: Number(pg.confirmed_version ?? 0),
         draftStatus: ds
       });

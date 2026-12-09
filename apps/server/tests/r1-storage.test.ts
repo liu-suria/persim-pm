@@ -1,3 +1,4 @@
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 import assert from 'node:assert/strict';
 import { it, type TestContext } from 'node:test';
 import { copyFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -18,31 +19,6 @@ function root(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'suria-r1-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
-}
-
-// Fixtures are the sqlite_schema DDL emitted after running each indicated commit's initSchema
-// against a fresh SQLite database. Keeping that output also supports shallow source checkouts.
-for (const revision of ['f8858ab', 'a3d2f48', 'e01fc2f', 'f757c3f']) {
-  it('direct upgrade from ' + revision, async t => {
-    const path = join(root(t), 'workbench.sqlite');
-    const old = openDatabase(path);
-    old.exec(gunzipSync(readFileSync(new URL('./fixtures/r1-schema/' + revision + '.sql.gz', import.meta.url))).toString());
-    old.exec("INSERT INTO users(id, username, display_name, role, password_hash, created_at) VALUES('legacy','old','old','admin','existing-hash','2025-01-01')");
-    old.exec("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES('session','legacy','2099-01-01','2025-01-01')");
-    const hasTokens = !!old.prepare("SELECT 1 FROM sqlite_schema WHERE name='dev_tokens'").get();
-    if (hasTokens) old.exec(`INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('project','project','P','t','t');
-      INSERT INTO dev_tokens(id,project_id,label,token_hash,token_prefix,created_at) VALUES('key','project','dev','previous-token-hash','fixture','t')`);
-    old.close();
-    for (let boot = 0; boot < 2; boot++) {
-      const app = await createApp({ dbPath: path, requireAuth: true, seedDemo: false });
-      try {
-        assert.equal(app.db.prepare("SELECT password_hash FROM users WHERE id='legacy'").get()?.password_hash, 'existing-hash');
-        assert.ok(app.db.prepare("SELECT 1 FROM sessions WHERE id='session' AND user_id='legacy'").get());
-        if (hasTokens) assert.ok(app.db.prepare("SELECT 1 FROM dev_tokens WHERE token_hash='previous-token-hash' AND revoked_at IS NULL").get());
-        assert.deepEqual(app.db.prepare('PRAGMA foreign_key_check').all(), []);
-      } finally { await app.close(); }
-    }
-  });
 }
 
 it('keeps the newest same-second recovery point locally and off-site', t => {
@@ -169,7 +145,8 @@ it('upgrades existing members and replay runs in place on repeated initializatio
   try {
     initSchema(db);
     // An old database has neither the column nor the trigger that maintains it.
-    db.exec(`DROP TRIGGER rotate_member_session;
+    db.exec(`DELETE FROM schema_migrations WHERE version='2026_12_legacy_b_operational_columns';
+      DROP TRIGGER rotate_member_session;
       ALTER TABLE project_members DROP COLUMN session_version;
       ALTER TABLE method_replay_runs DROP COLUMN temperature;
       INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES ('p','demo','Demo','t','t');
@@ -252,13 +229,12 @@ it('verifies recovery files, signing key and foreign keys on an independent copy
       VALUES('admin','admin','A','admin',?,'t')`).run(hashPassword('fixture-login-password'));
     app.db.exec(`INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','fixture','P','t','t');
       INSERT INTO requirements(id,project_id,code,title,created_at,updated_at) VALUES('r','p','R','R','t','t');
-      INSERT INTO pages(id,project_id,requirement_id,code,title,entry_file,created_at,updated_at) VALUES('pg','p','r','P','P','main.html','t','t');
+      INSERT INTO pages(id,project_id,requirement_id,code,title,created_at,updated_at) VALUES('pg','p','r','P','P','t','t');
       INSERT INTO work_order_attachments(id,project_id,file_name,size_bytes,storage_path,uploaded_by,created_at)
         VALUES('att','p','spec.txt',4,'fixture/work-order-attachments/spec.txt','admin','t')`);
-    const page=join(dir,'assets','fixture','pages','pg'), uploads=join(dir,'assets-private','fixture','work-order-attachments');
-    mkdirSync(page,{recursive:true}); mkdirSync(uploads,{recursive:true});
-    writeFileSync(join(page,'main.html'),'main'); writeFileSync(join(page,'screen.html'),'screen');
-    writeFileSync(join(page,'entries.json'),JSON.stringify([{file:'screen.html'}]));
+    const pkg = saveAtomicPage(app.db, 'pg', '<main>Backed up</main>').packageId;
+    const uploads = join(dir,'assets-private','fixture','work-order-attachments');
+    mkdirSync(uploads,{recursive:true});
     writeFileSync(join(uploads,'spec.txt'),'spec');
     const files=join(dir,'assets','fixture','data'); mkdirSync(files,{recursive:true});
     writeFileSync(join(files,'rules.json'),'{}');
@@ -273,6 +249,7 @@ it('verifies recovery files, signing key and foreign keys on an independent copy
     copyFileSync(backup,restoredPath);
     const restored=await createApp({dbPath:restoredPath,seedDemo:false,requireAuth:true});
     try {
+      assert.equal(restored.db.prepare('SELECT draft_package_id FROM page_heads WHERE page_id=?').get('pg')?.draft_package_id, pkg);
       const login=await restored.inject({method:'POST',url:'/api/auth/login',payload:{username:'admin',password:'fixture-login-password'}});
       assert.equal(login.statusCode,200,login.body);
     } finally { await restored.close(); }

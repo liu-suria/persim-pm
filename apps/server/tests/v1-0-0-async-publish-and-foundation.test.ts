@@ -1,3 +1,4 @@
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createApp } from '../src/app.js';
 import { resolveRuntimeConfig } from '../src/config/env.js';
-import { verifyPersimDatabaseBeforeWrite } from '../src/db/v1-extensions.js';
+import { verifyPersimDatabaseBeforeWrite } from '../src/db/database-identity.js';
 import { releaseLogInScope } from '../src/modules/auth/content-scope.js';
 import { createAsyncJob, markJobRunning, resetStaleJobsOnStartup } from '../src/modules/jobs/service.js';
 import { nowIso } from '../src/utils/ids.js';
@@ -143,17 +144,13 @@ describe('Persim PM v1.0.0 — foundation, explicit scope & 4-path Worker async 
          VALUES (?, ?, ?, ?, '', 'confirmed', 'p1', 1, ?, 'ready', ?, ?)`
       );
       const insertPage = app.db.prepare(
-        `INSERT INTO pages (id, project_id, requirement_id, code, title, entry_file, sort_order, confirmed_version, confirmed_at, review_status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 'index.html', ?, 1, ?, 'ready', ?, ?)`
+        `INSERT INTO pages (id, project_id, requirement_id, code, title, sort_order, confirmed_version, confirmed_at, review_status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'ready', ?, ?)`
       );
       const insertMs = app.db.prepare(
-        `INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, note, content, content_hash, confirmed_by, confirmed_at, summary_json)
-         VALUES (?, ?, ?, ?, 1, 'v1', '', ?, ?, 'pm', ?, ?)`
+        `INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, note, content, content_hash, confirmed_by, confirmed_at, summary_json, package_id)
+         VALUES (?, ?, ?, ?, 1, 'v1', '', ?, ?, 'pm', ?, ?, ?)`
       );
-      const insertPkg = app.db.prepare(
-        `INSERT INTO milestone_page_packages (milestone_id, entry_file) VALUES (?, 'index.html')`
-      );
-
       app.db.exec('BEGIN IMMEDIATE');
       const reqIds: string[] = [];
       for (let r = 1; r <= 23; r++) {
@@ -162,17 +159,16 @@ describe('Persim PM v1.0.0 — foundation, explicit scope & 4-path Worker async 
         const prd = `# Requirement ${r}\n\nDetailed specification content for requirement ${r}.`;
         const h = createHash('sha256').update(prd).digest('hex');
         insertReq.run(rid, projectId, `REQ-${String(r).padStart(3, '0')}`, `需求 ${r}`, now, now, now);
-        insertMs.run(`ms_req_${r}`, projectId, 'requirement_prd', rid, prd, h, now, '{}');
+        insertMs.run(`ms_req_${r}`, projectId, 'requirement_prd', rid, prd, h, now, '{}', null);
       }
       for (let p = 1; p <= 297; p++) {
         const pid = `pg_s_${p}`;
         const rid = reqIds[(p - 1) % reqIds.length]!;
         const html = `<!doctype html><html><head><title>Page ${p}</title></head><body><main><h1>Page ${p}</h1><p>${'content '.repeat(80)}</p></main></body></html>`;
         const h = createHash('sha256').update(html).digest('hex');
-        const pkgHash = createHash('sha256').update(JSON.stringify(['index.html', []])).digest('hex');
         insertPage.run(pid, projectId, rid, `P-${String(p).padStart(3, '0')}`, `页面 ${p}`, p, now, now, now);
-        insertMs.run(`ms_pg_${p}`, projectId, 'page_html', pid, html, h, now, JSON.stringify({ packageHash: pkgHash }));
-        insertPkg.run(`ms_pg_${p}`);
+        const { packageId } = saveAtomicPage(app.db, pid, html);
+        insertMs.run(`ms_pg_${p}`, projectId, 'page_html', pid, html, h, now, '{}', packageId);
       }
       app.db.exec('COMMIT');
 

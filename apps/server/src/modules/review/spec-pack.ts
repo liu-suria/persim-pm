@@ -183,7 +183,6 @@ export function buildSpecPackHtml(
           <td>${escapeHtml(String(pg.title))}</td>
           <td>${escapeHtml(epName)}</td>
           <td>${escapeHtml(reqLabel)}</td>
-          <td><code>${escapeHtml(String(pg.entry_file ?? 'index.html'))}</code></td>
           <td>v${escapeHtml(String(pg.confirmed_version ?? 0))}</td>
         </tr>`;
         })
@@ -298,7 +297,7 @@ export function buildSpecPackHtml(
       <h2>三、原型页面清单（Pages Inventory）</h2>
       ${
         pages.length
-          ? `<table><thead><tr><th>编码</th><th>页面标题</th><th>所属端</th><th>关联需求</th><th>入口文件</th><th>定稿版本</th></tr></thead><tbody>${pagesRowsHtml}</tbody></table>`
+          ? `<table><thead><tr><th>编码</th><th>页面标题</th><th>所属端</th><th>关联需求</th><th>定稿版本</th></tr></thead><tbody>${pagesRowsHtml}</tbody></table>`
           : '<p class="muted">暂无原型页面。</p>'
       }
     </section>

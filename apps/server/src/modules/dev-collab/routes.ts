@@ -1,8 +1,8 @@
-import { issuePriority, legacyApiDocFields, legacyApiDocsToImport } from '@persim/shared';
+import { issuePriority } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
-import { resolveActiveProject, parseJsonObject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { ensureDevIssueCategory, isValidDevIssueStatus } from '../project-config/dictionaries.js';
-import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssueToWorkOrderResponse, DevIssuesListResponse, ImportLegacyApiDocsResponse, OkIdResponse } from '@persim/shared';
+import type { ContractResponse, ContractsListResponse, DevIssueResponse, DevIssueToWorkOrderResponse, DevIssuesListResponse, OkIdResponse } from '@persim/shared';
 import type { FastifyInstance } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso } from '../../utils/ids.js';
@@ -144,101 +144,6 @@ export async function registerDevCollabRoutes(app: FastifyInstance): Promise<voi
       .get(id) as unknown as ContractRow;
     return reply.code(201).send({ contract: managementContract(row, request.workbenchRole) } satisfies ContractResponse);
   });
-
-  // One-click migrate legacy project_api_docs -> api_contracts (idempotent by title / doc_key)
-  app.post<{ Params: { id: string } }>(
-    '/api/projects/:id/api-contracts/import-legacy-docs',
-    async (request, reply) => {
-      // Exact id only: authorization was checked for this id, never for a slug it might match.
-      const resolved = resolveActiveProject(app.db, request.params.id);
-      const project = resolved && resolved.id === request.params.id ? resolved : null;
-      if (!project) {
-        return reply.code(404).send({ error: PROJECT_NOT_FOUND });
-      }
-
-      const legacyRows = app.db
-        .prepare(
-          `SELECT id, doc_key, label, value_json, updated_at
-           FROM project_api_docs
-           WHERE project_id = ?
-           ORDER BY updated_at ASC, id ASC`
-        )
-        .all(project.id) as Array<{
-        id: string;
-        doc_key: string;
-        label: string;
-        value_json: string;
-        updated_at: string;
-      }>;
-
-      const importedCount = runTransaction(app.db, () => {
-        const existingContracts = (app.db
-          .prepare('SELECT title, spec_text FROM api_contracts WHERE project_id = ?')
-          .all(project.id) as Array<{ title: string; spec_text: string }>)
-          .map(c => ({ title: c.title, specText: c.spec_text }));
-        const docs = legacyRows.map(row => ({ key: row.doc_key, label: row.label, value: parseJsonObject(row.value_json) }));
-
-        const ts = nowIso();
-        let count = 0;
-
-        // Same rule the workbench uses to decide whether to offer the import.
-        for (const doc of legacyApiDocsToImport(docs, existingContracts)) {
-          const { title, url: rawUrl, note: rawNote } = legacyApiDocFields(doc);
-          const specObj: Record<string, unknown> = {
-            openapi: '3.0.3',
-            info: {
-              title,
-              version: '1.0.0',
-              description: rawNote || (rawUrl ? `从旧版接口文档导入：${rawUrl}` : '从旧版接口文档导入'),
-            },
-            ...(rawUrl ? { externalDocs: { description: rawNote || title, url: rawUrl } } : {}),
-            'x-legacy-doc-key': doc.key,
-            paths: {},
-          };
-          const specText = JSON.stringify(specObj, null, 2);
-          const parsedSpec = parseOpenApiSpec(specText, 'json');
-          if (!parsedSpec.ok) continue;
-
-          const { alignment, diff } = evaluateContractAlignmentAndDiff(
-            app.db,
-            project.id,
-            specText,
-            'json',
-            parsedSpec.pathsSummary,
-            undefined
-          );
-          const summaryPayload = serializeContractSummaryPayload(parsedSpec.pathsSummary, alignment, diff, []);
-          const id = createId('ctr');
-
-          app.db
-            .prepare(
-              `INSERT INTO api_contracts (
-                 id, project_id, requirement_id, title, version, format, status,
-                 spec_text, endpoint_count, paths_summary_json, created_at, updated_at
-               ) VALUES (?, ?, NULL, ?, '1.0.0', 'json', 'published', ?, ?, ?, ?, ?)`
-            )
-            .run(id, project.id, title, specText, parsedSpec.endpointCount, summaryPayload, ts, ts);
-
-          count += 1;
-        }
-
-        if (count > 0) {
-          logAudit(app.db, {
-            projectId: project.id,
-            actor: workbenchActor(request, 'pm'),
-            action: 'contract.import_legacy_docs',
-            entityType: 'project',
-            entityId: project.id,
-            payload: { importedCount: count },
-          });
-        }
-
-        return count;
-      });
-
-      return { ok: true, importedCount } satisfies ImportLegacyApiDocsResponse;
-    }
-  );
 
   app.patch<{
     Params: { id: string };

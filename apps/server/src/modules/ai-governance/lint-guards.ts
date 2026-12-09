@@ -1,3 +1,4 @@
+import { headIndexHtmlSql } from '../../db/page-head-sql.js';
 import { Script, createContext } from 'node:vm';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CustomLintGuardItem, DraftLintIssue } from '@persim/shared';
@@ -242,11 +243,11 @@ function* matchingDrafts(db: DatabaseSync, targetType: string, projectId: string
     targetType === 'page_html'
       ? db
           .prepare(
-            `SELECT wd.entity_id, wd.content, p.code, p.title, COALESCE(e.kind, '') AS kind
-             FROM working_drafts wd
-             JOIN pages p ON p.id = wd.entity_id AND p.deleted_at IS NULL
+            `SELECT p.id AS entity_id, ${headIndexHtmlSql('p.id')} AS content, p.code, p.title, COALESCE(e.kind, '') AS kind
+             FROM page_heads h
+             JOIN pages p ON p.id = h.page_id AND p.deleted_at IS NULL
              LEFT JOIN endpoints e ON e.id = p.endpoint_id
-             WHERE wd.entity_type = 'page_html' AND wd.slot = 'current' AND (? IS NULL OR wd.project_id = ?)
+             WHERE (? IS NULL OR h.project_id = ?)
              ORDER BY p.code ASC, p.id ASC`
           )
           .iterate(projectId, projectId)

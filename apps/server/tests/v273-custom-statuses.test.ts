@@ -2,7 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../src/app.js';
-import { runSchemaMigrations } from '../src/db/migrations.js';
+import { STEPS_2026_H1 } from '../src/db/migrations/steps-2026-h1.js';
+import { STEPS_2026_11A } from '../src/db/migrations/steps-2026-11a.js';
 
 describe('Suria PM v2.7.3 Customizable Status & Visual Style Engine + Flexible Schema Unlock', () => {
   it('supports per-project custom version/requirement/page statuses across Workbench, Formal Review Site, and Dev Gateway', async () => {
@@ -555,9 +556,11 @@ describe('Suria PM v2.7.3 Customizable Status & Visual Style Engine + Flexible S
         VALUES ('v1', 'r1');
       `);
 
-      // Run migrations twice to verify idempotency
-      runSchemaMigrations(db);
-      runSchemaMigrations(db);
+      STEPS_2026_H1.find(s => s.version === '202603_v2_3_page_graph_and_h5')!.apply(db);
+      // Run the published status migration twice on its original constrained tables.
+      const step = STEPS_2026_11A.find(s => s.version === '20261124_07_flexible_statuses')!;
+      step.apply(db);
+      step.apply(db);
 
       // Verify existing rows & child bindings survived table rebuilds intact
       const pageCount = (db.prepare('SELECT COUNT(*) AS c FROM pages').get() as { c: number }).c;

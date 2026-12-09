@@ -19,10 +19,15 @@ function recordAiUsage(
   }
 ) {
   if (!db) return;
+  const count = (value: unknown) => (value == null ? null : Number(value) || 0);
+  const reportedPrompt = count(entry.usage?.prompt_tokens);
+  const reportedCompletion = count(entry.usage?.completion_tokens);
+  const totalTokens = count(entry.usage?.total_tokens) ?? (reportedPrompt ?? 0) + (reportedCompletion ?? 0);
+  // A side the provider left out is the total minus the side it reported; with neither side reported the
+  // whole total is charged at the output rate.
+  const promptTokens = reportedPrompt ?? (reportedCompletion === null ? 0 : Math.max(0, totalTokens - reportedCompletion));
+  const completionTokens = reportedCompletion ?? Math.max(0, totalTokens - promptTokens);
   try {
-    const promptTokens = Number(entry.usage?.prompt_tokens ?? 0) || 0;
-    const completionTokens = Number(entry.usage?.completion_tokens ?? 0) || 0;
-    const totalTokens = Number(entry.usage?.total_tokens ?? promptTokens + completionTokens) || 0;
     db.prepare(
       `INSERT INTO ai_usage_logs
          (id, project_id, integration_id, model, action, status, prompt_tokens, completion_tokens, total_tokens, latency_ms, error_message, created_at)
@@ -41,9 +46,13 @@ function recordAiUsage(
       (entry.errorMessage ?? '').slice(0, 300),
       nowIso()
     );
-    if (totalTokens > 0) queueBudgetWarning(db);
   } catch {
-    // Non-fatal: never break AI responses if usage logging fails
+    // Non-fatal: never break AI responses if usage logging fails.
+    return;
+  }
+  if (totalTokens > 0) {
+    try { queueBudgetWarning(db); }
+    catch { process.emitWarning('AI 预算不可用，本次用量已记录，预算预警未完成'); }
   }
 }
 

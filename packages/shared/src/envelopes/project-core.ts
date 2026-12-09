@@ -194,7 +194,6 @@ export interface PageRecord extends PageItem {
   sourcePageId: string | null;
   baseCode: string;
   versionNum: number;
-  legacyCode: string;
   changeRole: PageChangeRole;
   changeNote: string;
   specMd: string;
@@ -305,7 +304,6 @@ export interface MilestonesListResponse {
 export type MilestoneResponse = MilestoneRecord;
 
 export interface FinalizationItem {
-  resourceWarning?: string;
   entityType: 'page_html' | 'requirement_prd';
   entityId: string;
   code: string;
@@ -471,9 +469,7 @@ export interface SearchPageRow {
   code: string;
   baseCode: string;
   versionNum: number;
-  legacyCode: string;
   title: string;
-  entryFile: string;
   updatedAt: string;
 }
 

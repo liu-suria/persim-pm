@@ -49,14 +49,12 @@ export interface ReviewPage {
   code: string;
   baseCode?: string;
   versionNum?: number;
-  legacyCode?: string;
   changeRole?: 'new' | 'modified' | 'context';
   changeNote?: string;
   changeItems?: import('@persim/shared').PageChangeItem[];
   specMd?: string;
   isReusable?: boolean;
   title: string;
-  entryFile: string;
   entries?: ReviewPageEntry[];
   menuPath?: string;
   canonicalKey?: string;
@@ -110,7 +108,6 @@ export interface RelatedPageVersion {
   requirementTitle: string;
   code: string;
   title: string;
-  entryFile?: string;
   entries?: ReviewPageEntry[];
   updatedAt?: string;
   isCurrent: boolean;

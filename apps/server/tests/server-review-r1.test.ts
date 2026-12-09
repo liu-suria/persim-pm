@@ -1,8 +1,9 @@
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -17,7 +18,6 @@ describe('server review round one', () => {
   const release = () => base() + '/snapshots';
   const all = () => '/api/requirements/' + req + '/confirm-all';
   const assets = () => join(dir, 'assets', 'fixture');
-  const pageDir = (id = pg) => join(assets(), 'pages', id);
   const request = (method: HTTPMethods, url: string, payload?: Record<string, unknown>) =>
     app.inject({ method, url, headers: { cookie: admin }, payload });
   const ok = async (method: HTTPMethods, url: string, payload?: Record<string, unknown>) => {
@@ -25,7 +25,7 @@ describe('server review round one', () => {
     assert.ok(res.statusCode < 300, method + ' ' + url + ' ' + res.body);
     return res.json();
   };
-  const page = async (title: string) => (await ok('POST', '/api/requirements/' + req + '/pages', { title, entryFile: 'index.html' })).id as string;
+  const page = async (title: string) => (await ok('POST', '/api/requirements/' + req + '/pages', { title })).id as string;
   const order = async (fields = {}) => (await ok('POST', base() + '/work-orders', { title: 'order', ...fields })).workOrder.id as string;
   const write = (path: string, bytes: string) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); };
   const open = () => createApp({ dbPath: join(dir, 'test.sqlite'), seedDemo: false, requireAuth: true });
@@ -53,51 +53,9 @@ describe('server review round one', () => {
     assert.deepEqual([result.confirmedCount, result.skippedCount], [1, 1]);
   });
 
-  it('R2 purge only records directories and freeze rejects a dependency owned by a retired page', async () => {
-    write(join(pageDir(), 'index.html'), '<main>Main</main>');
-    const consumer = await page('Consumer');
-    write(join(pageDir(consumer), 'index.html'), '<link rel="stylesheet" href="../'+pg+'/style.css">');
-    write(join(pageDir(), 'style.css'), 'body{background:url(pic.png)}');
-    write(join(pageDir(), 'pic.png'), 'fixture');
-    confirmReleaseFixture(app, project);
-    const active = (await ok('POST',release(),{activate:true})).snapshot.id;
-    await ok('DELETE', '/api/pages/' + pg);
-    await ok('DELETE', '/api/pages/' + pg + '/purge');
-    assert.equal(readFileSync(join(pageDir(), 'pic.png'),'utf8'),'fixture');
-    const fail = await request('POST',release(),{activate:true});
-    assert.equal(fail.statusCode,409,fail.body);
-    assert.match(fail.json().error,/资源所属页面已删除/);
-    assert.ok(fail.json().error.includes('pages/'+pg+'/'));
-    assert.equal(app.db.prepare("SELECT id FROM review_snapshots WHERE status='active'").get()!.id,active);
-    assert.ok((await ok('GET','/api/system/manual-cleanup')).items.some((i:{relativePath:string}) => i.relativePath==='fixture/pages/'+pg));
-    // An old candidate may already contain a pinned orphan that the formal site cannot serve.
-    write(join(pageDir(consumer),'index.html'),'<main>moved</main>');
-    confirmReleaseFixture(app, project);
-    const candidate = (await ok('POST',release(),{})).snapshot.id;
-    app.db.prepare(`INSERT INTO review_snapshot_files(snapshot_id,path,hash)
-      SELECT ?, 'assets/pages/' || ? || '/legacy.css', hash FROM review_snapshot_files WHERE snapshot_id=? LIMIT 1`)
-      .run(candidate,pg,candidate);
-    const activation = await request('POST',release()+'/'+candidate+'/activate',{});
-    assert.equal(activation.statusCode,409);
-    assert.ok(activation.body.includes('legacy.css'));
-  });
-
-  it('R2 a logo-only page directory survives a requirement purge and subsequent restart', async () => {
-    const file = join(pageDir(),'brand.svg');
-    write(file,'<svg/>');
-    const logo = '/project-assets/fixture/pages/'+pg+'/brand.svg';
-    app.db.prepare('UPDATE projects SET logo_url=? WHERE id=?').run(logo,project);
-    await ok('DELETE','/api/requirements/'+req);
-    await ok('DELETE','/api/requirements/'+req+'/purge');
-    await app.close(); app = await open();
-    assert.equal(app.db.prepare('SELECT logo_url FROM projects WHERE id=?').get(project)!.logo_url,logo);
-    assert.equal(readFileSync(file,'utf8'),'<svg/>');
-    assert.ok((await ok('GET','/api/system/manual-cleanup')).items.some((item:{sourceId:string})=>item.sourceId===pg));
-  });
-
   it('R2 project purge keeps public files, private attachments and unreferenced directories on disk', async () => {
     const path = 'fixture/work-order-attachments/keep.txt';
-    write(join(pageDir(),'unreferenced'),'original');
+    write(join(assets(),'materials','unreferenced'),'original');
     const file = join(dir,'assets-private',path);
     write(file,'attachment');
     app.db.prepare(`INSERT INTO work_order_attachments(id,project_id,file_name,mime_type,storage_path,created_at,uploaded_by)
@@ -105,10 +63,10 @@ describe('server review round one', () => {
     await ok('DELETE',base());
     await ok('DELETE',base()+'/purge');
     removeDeletedAttachmentFiles(app.db,join(dir,'assets'));
-    assert.equal(readFileSync(join(pageDir(),'unreferenced'),'utf8'),'original');
+    assert.equal(readFileSync(join(assets(),'materials','unreferenced'),'utf8'),'original');
     assert.equal(readFileSync(file,'utf8'),'attachment');
     const records=(await ok('GET','/api/system/manual-cleanup')).items;
-    assert.deepEqual(records.filter((i:{kind:string})=>i.kind==='purge').map((i:{root:string})=>i.root).sort(),['assets','assets-private']);
+    assert.deepEqual(records.filter((i:{kind:string})=>i.kind==='purged_attachment').map((i:{root:string})=>i.root).sort(),['assets','assets-private']);
     assert.ok(records.every((i:{reason:string;recordedAt:string})=>i.reason && Date.parse(i.recordedAt)));
   });
 
@@ -133,23 +91,26 @@ describe('server review round one', () => {
     assert.deepEqual(items.filter((i:{sourceId:string})=>i.sourceId==='legacy').map((i:{root:string})=>i.root).sort(),['assets','assets-private']);
   });
 
-  it('R4 sub-screen, image, script and shared CSS edits invalidate acceptance and full finalization', async () => {
+  it('R4 sub-screen, image, script and package CSS edits invalidate acceptance and full finalization', async () => {
     const id = await order({ pageId: pg, requirementId: req });
     const url = '/api/work-orders/' + id;
     await ok('POST', url + '/stage-action', { action: 'confirm_scope' });
     await ok('POST', url + '/stage-action', { action: 'submit_review' });
-    write(join(pageDir(),'index.html'), '<link rel="stylesheet" href="../../shared.css">');
-    write(join(pageDir(),'entries.json'), JSON.stringify([{ file:'second.html' }]));
-    const paths = [join(pageDir(),'second.html'), join(pageDir(),'image.png'), join(pageDir(),'app.js'), join(assets(),'shared.css')];
-    paths.forEach(path => write(path,'one'));
+    const parts = { screen: 'one', image: 'one', script: 'one', css: 'one' };
+    const save = () => saveAtomicPage(app.db, pg,
+      `<style data-page>/* ${parts.css} */</style><script>/* ${parts.script} */</script><div data-view-outlet></div><template data-view="second" data-default>${parts.screen}</template>`, {
+        assets: { 'assets/image.png': Buffer.from(parts.image) },
+      });
+    save();
     const checklist = () => ok('GET', all() + '/preview');
     const first = await ok('POST', all(), await checklist());
     assert.equal(first.confirmedCount, 1);
-    for (const path of paths) {
+    for (const part of ['screen','image','script','css'] as const) {
       const preview = await checklist();
       const scope = await ok('GET',url + '/acceptance-scope');
       assert.equal(scope.targets[0].action,'reuse');
-      write(path, 'two');
+      parts[part] = 'two';
+      save();
       const stale = await request('POST', all(), preview);
       assert.equal(stale.statusCode,409);
       assert.deepEqual(stale.json().changes.map((c: {item:{entityId:string}}) => c.item.entityId), [pg]);
@@ -162,34 +123,9 @@ describe('server review round one', () => {
     assert.equal(accepted.workOrder.pipeline.acceptanceReceipt[0].resultVersion,5);
   });
 
-  it('R4 literal fetch and XHR plus shared data invalidate both previews; computed paths warn', async () => {
-    const id = await order({pageId:pg,requirementId:req});
-    const url = '/api/work-orders/'+id;
-    await ok('POST',url+'/stage-action',{action:'confirm_scope'});
-    await ok('POST',url+'/stage-action',{action:'submit_review'});
-    const read = () => ok('GET',all()+'/preview');
-    const scope = () => ok('GET',url+'/acceptance-scope');
-    write(join(pageDir(),'index.html'),'<script src="js/app.js"></script>');
-    write(join(pageDir(),'js/app.js'),"fetch('../../config/quote.json'); const xhr=new XMLHttpRequest(); xhr.open('GET','/project-assets/fixture/catalog/rate.csv');");
-    const files = ['config/quote.json','catalog/rate.csv','data/unused.json','shared/data/nested/table.csv'];
-    for (const path of files) write(join(assets(),path),'one');
-    for (const path of files) {
-      const before = await read(), orderBefore = await scope();
-      assert.equal(orderBefore.targets[0].resourceWarning,undefined);
-      write(join(assets(),path),'two');
-      assert.equal((await request('POST',all(),before)).statusCode,409,path);
-      assert.equal((await request('POST',url+'/accept',{revision:orderBefore.revision})).statusCode,409,path);
-    }
-    write(join(pageDir(),'js/app.js'),"const xhr=new XMLHttpRequest(); xhr.open('GET','../../config/'+name); fetch(path);");
-    const preview = await read(), message = '含动态加载的资源，无法自动核对';
-    assert.equal(preview.checklist.find((i:{entityId:string})=>i.entityId===pg).resourceWarning,message);
-    assert.equal((await scope()).targets[0].resourceWarning,message);
-    assert.equal((await ok('POST',all(),preview)).confirmedCount,1);
-  });
-
   it('R5 verdicts bind the observed snapshot and keep revised feedback in history', async () => {
     const url = base() + '/verdicts';
-    write(join(pageDir(), 'index.html'), '<main>Main</main>');
+    saveAtomicPage(app.db, pg, '<main>Main</main>');
     const payload = { targetType:'page', targetId:pg, verdict:'changes_requested', note:'one' };
     assert.equal((await request('POST',url,payload)).statusCode,409);
     await ok('POST',url,{...payload,snapshotId:'none'});
@@ -248,7 +184,7 @@ describe('server review round one', () => {
   });
 
   it('R7 candidate notes become public exactly once after successful activation', async () => {
-    write(join(pageDir(), 'index.html'), '<main>Main</main>');
+    saveAtomicPage(app.db, pg, '<main>Main</main>');
     const notes = 'Visible only after activation';
     confirmReleaseFixture(app, project);
     const draft = (await ok('POST',release(),{ activate:false,publishChangelog:{notes,notifyMembers:true} })).snapshot.id;
@@ -293,13 +229,8 @@ describe('server review round one', () => {
     assert.deepEqual(notices.map(n=>JSON.parse(String(n.target_member_ids_json))),[[first]]);
   });
 
-  it('R10 restart records orphan packages without deleting bytes and operator resolution only records a decision', async t => {
+  it('R10 restart records pending purges without deleting bytes and operator resolution only records a decision', async t => {
     const root = join(dir,'assets');
-    const crypto = await import('node:crypto');
-    const dbFile = String(app.db.prepare('PRAGMA database_list').get()!.file);
-    const scope = crypto.createHash('sha256').update(dbFile).digest('hex').slice(0,20);
-    const folder = join(root,'.suria-page-transactions',scope,'previous','orphan-package');
-    write(join(folder,'old.html'),'old');
     const oldQueue = app.db.prepare("INSERT INTO pending_asset_purges(slug,page_id) VALUES('abandoned','')");
     oldQueue.run();
     app.db.exec("DELETE FROM schema_migrations WHERE version='202611_v2_30_manual_cleanup'");
@@ -317,7 +248,7 @@ describe('server review round one', () => {
     }
     const url = '/api/system/manual-cleanup';
     const list = await ok('GET',url);
-    const row = list.items.find((i:{kind:string})=>i.kind==='previous_package');
+    const row = list.items.find((i:{kind:string})=>i.kind==='purge');
     assert.ok(row && row.reason && row.recordedAt);
     assert.ok(list.items.some((i:{relativePath:string})=>i.relativePath==='abandoned'));
     assert.equal((await app.inject({method:'GET',url})).statusCode,401);
@@ -334,7 +265,6 @@ describe('server review round one', () => {
     await app.close(); app = await open();
     assert.ok(!(await ok('GET',url)).items.some((i:{id:number})=>i.id===row.id));
     assert.equal((await ok('GET',url+'?status=resolved')).items[0].note,'still needed');
-    assert.equal(readFileSync(join(folder,'old.html'),'utf8'),'old');
     assert.equal(readFileSync(join(root,'abandoned','only-copy'),'utf8'),'keep');
   });
 });

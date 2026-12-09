@@ -57,7 +57,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'review-password', methods: ['POST'], pattern: proj('review-password'), review: 'project', projectFrom: 'param', auth: 'member' },
 
   // ── Review content (guest links may read) ───────────────────────────────────
-  { id: 'project-assets', methods: ['GET'], pattern: /^\/project-assets\/([^/]+)\/.+$/, review: 'any', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'review-data', methods: ['GET'], pattern: proj('review-data'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'review-content', methods: ['GET'], pattern: proj('review-(?:pages|requirements)/[^/]+/.+'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'shared-assets-read', methods: ['GET'], pattern: proj('shared/[^/]+/.+'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
@@ -89,7 +88,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'push-channel', methods: ['GET', 'PUT'], pattern: proj('review-push-channel'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'push-channel-test', methods: ['POST'], pattern: proj('review-push-channel/test'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'workbench-contract-create', methods: ['POST'], pattern: proj('contracts'), review: false, auth: 'workbench', workbenchRoles: CONTRACT_EDITORS },
-  { id: 'workbench-contract-import-legacy', methods: ['POST'], pattern: proj('api-contracts/import-legacy-docs'), review: false, auth: 'workbench', workbenchRoles: CONTRACT_EDITORS },
   { id: 'workbench-contract-edit', methods: ['PATCH', 'DELETE'], pattern: /^\/api\/contracts\/[^/]+$/, review: false, auth: 'workbench', workbenchRoles: CONTRACT_EDITORS },
   { id: 'contract-ack', methods: ['POST'], pattern: proj('review-contracts/[^/]+/ack'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'page-graph', methods: ['GET'], pattern: proj('page-graph'), review: 'project', projectFrom: 'param', auth: 'member' },
@@ -100,7 +98,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'requirement-flows-workbench-read', methods: ['GET'], pattern: proj('requirements/[^/]+/flows'), review: false, projectFrom: 'param', auth: 'workbench' },
   { id: 'requirement-flows-workbench-write', methods: ['POST', 'PUT', 'DELETE'], pattern: proj('requirements/[^/]+/flows(?:/(?:clone|bind|[^/]+(?:/nodes/[^/]+/upgrade)?))?'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'requirement-flow-canvas-write', methods: ['PUT'], pattern: proj('requirement-flows/[^/]+/canvas'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
-  { id: 'project-blobs-gc', methods: ['POST'], pattern: proj('blobs/gc'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'flow-rules-create', methods: ['POST'], pattern: proj('flow-rules'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'flow-rules-edit', methods: ['PATCH', 'DELETE'], pattern: proj('flow-rules/[^/]+'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'page-notifications-read', methods: ['GET'], pattern: proj('pages/[^/]+/notifications'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
@@ -258,7 +255,7 @@ export function routedPath(request: RoutedRequest): string {
     .join('/');
 }
 
-/** True when the path belongs to a guarded namespace (API, MCP, project assets). */
+/** True when the path belongs to a guarded namespace (API, MCP). */
 export function isGuardedPath(pathOnly: string): boolean {
-  return /^\/(?:api|mcp|dev-mcp|project-assets)(?:\/|$)/.test(pathOnly);
+  return /^\/(?:api|mcp|dev-mcp)(?:\/|$)/.test(pathOnly);
 }

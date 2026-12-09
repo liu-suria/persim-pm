@@ -1,7 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import type { RequirementFlowView } from '@persim/shared';
 import type { FlowchartNodeLayout } from './flow-dag-layout';
-import { LEGACY_SNAPSHOT_RELEASE } from './useNavigateBridge';
 
 interface AutoFitZoomInput {
   viewportRef: RefObject<HTMLDivElement | null>;
@@ -75,7 +74,7 @@ function fromPrototypeFrame(ev: MessageEvent): boolean {
     .some(frame => frame.contentWindow === ev.source);
 }
 
-type NavigablePage = { code: string; baseCode?: string | null; entryFile?: string | null };
+type NavigablePage = { code: string; baseCode?: string | null };
 
 interface FlowNavigateAnchorsInput {
   pinMode: boolean;
@@ -87,8 +86,7 @@ interface FlowNavigateAnchorsInput {
 }
 
 /**
- * Binds in-prototype navigation clicks (v2 data-nav, and the page-code form older pages still send)
- * as live anchors on the 2D flowchart: a target in this flow is selected and scrolled to, a target
+ * Binds in-prototype navigation clicks (v2 data-nav page refs) as live anchors on the 2D flowchart: a target in this flow is selected and scrolled to, a target
  * on another flow of the same endpoint jumps there.
  */
 export function useFlowNavigateAnchors({ pinMode, nodes, flow, allFlows, onJumpToFlow, onLocalMatch }: FlowNavigateAnchorsInput) {
@@ -98,34 +96,25 @@ export function useFlowNavigateAnchors({ pinMode, nodes, flow, allFlows, onJumpT
 
   useEffect(() => {
     const normalizeKey = (raw: string) => raw.trim().toUpperCase().replace(/-V\d+$/i, '');
-    const matchPage = (pg: NavigablePage, key: string, rawCode: string, cleanHref: string) => {
+    const matchPage = (pg: NavigablePage, key: string, rawCode: string) => {
       const pgCode = pg.code.trim().toUpperCase();
       const pgBase = (pg.baseCode ?? '').trim().toUpperCase();
-      if (rawCode && (pgCode === rawCode || pgBase === rawCode)) return true;
-      if (key && (normalizeKey(pgCode) === key || (pgBase && normalizeKey(pgBase) === key))) return true;
-      if (cleanHref && (pg.entryFile ?? '').trim().toLowerCase() === cleanHref) return true;
-      return false;
+      if (pgCode === rawCode || pgBase === rawCode) return true;
+      return normalizeKey(pgCode) === key || Boolean(pgBase && normalizeKey(pgBase) === key);
     };
     const onMessage = (ev: MessageEvent) => {
       if (pinMode) return;
       const msg = ev.data;
       if (!msg || typeof msg !== 'object' || msg.type !== 'suria:navigate-page') return;
-      // v2 messages, plus the v1 form only from a published review snapshot (rendered by the old path
-      // until v2 releases exist); a draft frame's v1 message is ignored.
-      if (msg.v !== 2 && msg.release !== LEGACY_SNAPSHOT_RELEASE) return;
-      if (!fromPrototypeFrame(ev)) return;
-      const refPageKey =
+      if (msg.v !== 2 || !fromPrototypeFrame(ev)) return;
+      const rawCode =
         msg.ref && typeof msg.ref === 'object' && msg.ref.kind === 'page' && typeof msg.ref.pageKey === 'string'
           ? msg.ref.pageKey.trim().toUpperCase()
           : '';
-      const legacy = msg.v !== 2;
-      const rawCode = (refPageKey || (legacy && typeof msg.pageCode === 'string' ? msg.pageCode : '')).trim().toUpperCase();
-      const key = rawCode ? normalizeKey(rawCode) : '';
-      const rawHref = legacy && typeof msg.href === 'string' ? msg.href.trim() : '';
-      const cleanHref = rawHref.split(/[?#]/)[0].replace(/^\.\//, '').toLowerCase();
-      if (!rawCode && !cleanHref) return;
+      if (!rawCode) return;
+      const key = normalizeKey(rawCode);
       const localMatch = nodes.find(
-        item => item.kind === 'page' && item.node.page && matchPage(item.node.page, key, rawCode, cleanHref)
+        item => item.kind === 'page' && item.node.page && matchPage(item.node.page, key, rawCode)
       );
       if (localMatch) {
         onLocalMatchRef.current(localMatch.node.id);
@@ -139,7 +128,7 @@ export function useFlowNavigateAnchors({ pinMode, nodes, flow, allFlows, onJumpT
           const stack = [...fl.nodes];
           while (stack.length) {
             const n = stack.shift()!;
-            if (n.page && n.pageId && matchPage(n.page, key, rawCode, cleanHref)) {
+            if (n.page && n.pageId && matchPage(n.page, key, rawCode)) {
               onJumpToFlow(fl, n.pageId);
               return;
             }

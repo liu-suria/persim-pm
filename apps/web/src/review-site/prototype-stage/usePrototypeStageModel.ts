@@ -9,7 +9,6 @@ import type { StoryboardItem } from '../MobileStoryboardView';
 import { useReviewStatusConfig } from '../statusConfig';
 import { resolveStageViewport } from './stage-viewport';
 import { detectHeroVariants } from '../hero-variants/heroVariants';
-import { useInnerPhoneShell } from './useInnerPhoneShell';
 import { useFlowStageState } from './useFlowStageState';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
@@ -92,10 +91,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     endpoint,
     isMobileScreenPage
   );
-
-  // Detect legacy HTML mobile pages that already embed their own inner phone frame(s)
-  const [iframeHasInnerPhoneShell, setIframeHasInnerPhoneShell] = useState(false);
-  const [innerPhoneShellCount, setInnerPhoneShellCount] = useState(0);
 
   const [versionModalOpen, setVersionModalOpen] = useState(false);
 
@@ -220,8 +215,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   useEffect(() => {
     setAllMenuOpen(false);
     setVersionModalOpen(false);
-    setIframeHasInnerPhoneShell(false);
-    setInnerPhoneShellCount(0);
     const matchedUrlEntry = entryFromUrl();
 
     if (matchedUrlEntry) {
@@ -243,12 +236,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
       }
     }
   }, [page.id, queryParams, pageEntries, entryFromUrl, syncEntryParamInUrl, matchingRequirementFlows.length]);
-
-  // Reset inner phone shell detection when active entry file changes
-  useEffect(() => {
-    setIframeHasInnerPhoneShell(false);
-    setInnerPhoneShellCount(0);
-  }, [activeEntryFile]);
 
 
   // Close "全部 ▾" menu on an outside press or Esc
@@ -317,39 +304,28 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   const pageRevById = useMemo(() => pageRevisionMap(page, allPages), [allPages, page]);
 
   const buildPreviewUrl = useCallback(
-    (pageId: string, entryFile?: string | null, mobileViewport = isMobile) =>
+    (pageId: string, view?: string | null) =>
       reviewRenderHref(projectId, pageId, {
         queryParams,
-        entryFile,
-        mobileViewport,
+        view,
         draft: isInternalPreview,
         rev: pageRevById.get(pageId),
       }),
-    [isInternalPreview, isMobile, pageRevById, projectId, queryParams],
+    [isInternalPreview, pageRevById, projectId, queryParams],
   );
   const buildRenderUrl = useCallback(
-    (entryFile?: string, mobileViewport = isMobile && innerPhoneShellCount <= 1) => {
-      const file = pageEntries.find(entry => entry.file === entryFile)?.file ?? pageEntries[0]?.file ?? page.entryFile;
-      return buildPreviewUrl(page.id, file, mobileViewport);
+    (view?: string) => {
+      // A known view of this page, else the page's default view (no entry: the server picks it).
+      const key = pageEntries.find(entry => entry.file === view)?.file;
+      return buildPreviewUrl(page.id, key);
     },
-    [buildPreviewUrl, innerPhoneShellCount, isMobile, page.entryFile, page.id, pageEntries],
+    [buildPreviewUrl, page.id, pageEntries],
   );
 
   const renderUrl = useMemo(
     () => buildRenderUrl(activeEntryFile || undefined),
     [activeEntryFile, buildRenderUrl]
   );
-
-  useInnerPhoneShell({
-    isMobile: isMobile && !isFlowStoryboardActive,
-    isMobileScreenPage,
-    page,
-    pageEntries,
-    activeEntryFile,
-    buildRenderUrl,
-    setInnerPhoneShellCount,
-    setIframeHasInnerPhoneShell,
-  });
 
   const handleCopyCode = async () => {
     const codeText = displayCode;
@@ -393,7 +369,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     canDownloadPrd &&
     requirement?.previewSource !== 'empty' &&
     (!isQuickSpec || Boolean(requirement?.previewMarkdown?.trim()));
-  const skipOuterPhoneBezel = iframeHasInnerPhoneShell && !isMobileScreenPage;
 
   return {
     ...flowStage,
@@ -435,7 +410,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     frameMode,
     rawOuterW,
     rawOuterH,
-    innerPhoneShellCount,
     versionModalOpen,
     setVersionModalOpen,
     breadcrumbSegments,
@@ -479,7 +453,6 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     isQuickSpec,
     showPrdToolbarBtn,
     showPrdDownloadBtn,
-    skipOuterPhoneBezel,
     reviewerName,
     reviewerRole,
     heroVariants,

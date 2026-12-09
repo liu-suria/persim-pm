@@ -2,7 +2,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import { gradePrdMarkdown, type DraftEntityType, type DraftPair, type PrdGradeResult } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
-import { readPageFile } from '../../utils/safe-file.js';
 import { readHead } from '../prototype-v2/heads.js';
 import { readPackageFile } from '../prototype-v2/package-store.js';
 import { CommandError } from '../../utils/command.js';
@@ -87,68 +86,34 @@ export function getDraftPair(
   };
 }
 
-function readAssetDraft(db: DatabaseSync, entityId: string, assetsRootDir: string) {
-  const row = db
-    .prepare(
-      `SELECT p.entry_file, p.updated_at, j.slug FROM pages p
-    JOIN projects j ON j.id=p.project_id WHERE p.id=?`
-    )
-    .get(entityId) as { entry_file: string; updated_at: string; slug: string } | undefined;
-  if (!row) return null;
-  const content = readPageFile(assetsRootDir, row.slug, entityId, row.entry_file || 'index.html')?.toString('utf8');
-  if (!content) return null;
-  return content.trim()
-    ? {
-        content,
-        contentHash: sha256(content),
-        note: '从页面文件加载',
-        updatedBy: 'system',
-        updatedAt: row.updated_at
-      }
-    : null;
-}
-
-export function readEditableDraft(
-  db: DatabaseSync,
-  type: DraftEntityType,
-  id: string,
-  assetsRoot: string
-): DraftPair {
+export function readEditableDraft(db: DatabaseSync, type: DraftEntityType, id: string): DraftPair {
   if (type === 'page_html') {
-    // A v2 page is read only from its head package; a legacy draft row or page folder left behind is stale,
-    // and its "previous" slot cannot be restored (legacy writes are refused on v2 pages).
+    // A page is read only from its head package; it has no "previous" slot (restore goes through heads).
     const head = readHead(db, id);
     const index = head ? readPackageFile(db, head.draft_package_id, 'index.html') : null;
-    if (head && index) {
-      const content = new TextDecoder().decode(index.bytes);
-      return {
-        entityType: type,
-        entityId: id,
-        revision: `v2:${head.revision}`,
-        current: { content, contentHash: sha256(content), note: '', updatedBy: head.updated_by, updatedAt: head.updated_at },
-        previous: null,
-      };
-    }
+    if (!head || !index) return { entityType: type, entityId: id, revision: null, current: null, previous: null };
+    const content = new TextDecoder().decode(index.bytes);
+    return {
+      entityType: type,
+      entityId: id,
+      revision: `v2:${head.revision}`,
+      current: { content, contentHash: sha256(content), note: '', updatedBy: head.updated_by, updatedAt: head.updated_at },
+      previous: null,
+    };
   }
-  const pair = getDraftPair(db, type, id);
-  if (!pair.current && type === 'page_html') {
-    const current = readAssetDraft(db, id, assetsRoot);
-    if (current) return { ...pair, current, revision: 'file:' + current.contentHash };
-  }
-  return pair;
+  return getDraftPair(db, type, id);
 }
 
 export interface DraftPrecondition {
   expectedRevision?: string | null;
-  assetsRootDir?: string;
 }
 
-export function externalDraftPrecondition(revision: unknown, assetsRootDir: string): DraftPrecondition {
+export function externalDraftPrecondition(revision: unknown): DraftPrecondition {
   if (revision !== undefined && revision !== null && (typeof revision !== 'string' || !revision.trim())) {
     throw new CommandError('草稿版本无效', 400);
   }
   // A write without a base revision may create a draft, but never replace one.
-  return { expectedRevision: revision == null ? null : String(revision), assetsRootDir };
+  return { expectedRevision: revision == null ? null : String(revision) };
 }
 
 function assertDraftRevision(db: DatabaseSync, type: DraftEntityType, id: string, basis: DraftPrecondition) {
@@ -156,16 +121,9 @@ function assertDraftRevision(db: DatabaseSync, type: DraftEntityType, id: string
   const row = db
     .prepare("SELECT id FROM working_drafts WHERE entity_type=? AND entity_id=? AND slot='current'")
     .get(type, id);
-  let current = row ? String(row.id) : null;
-  const asset =
-    !current && type === 'page_html' && basis.assetsRootDir
-      ? readAssetDraft(db, id, basis.assetsRootDir)
-      : null;
-  if (asset) current = 'file:' + asset.contentHash;
-  if (current !== basis.expectedRevision) {
+  if ((row ? String(row.id) : null) !== basis.expectedRevision) {
     throw new CommandError('草稿版本已变化，请核对最新稿后重试。', 409);
   }
-  return asset;
 }
 
 export interface SaveWorkingDraftInput extends DraftPrecondition {
@@ -202,7 +160,7 @@ export function saveWorkingDraft(
   const writeDraft = () => {
     // Page content is atomic v2 only; a legacy page_html draft is never written (refused and audited).
     if (entityType === 'page_html') rejectLegacyPageWrite(db, entityId, updatedBy);
-    const assetDraft = assertDraftRevision(db, entityType, entityId, input);
+    assertDraftRevision(db, entityType, entityId, input);
     const existingCurrent = db
       .prepare(
         `SELECT id, project_id, entity_type, entity_id, slot, content, content_hash, note, updated_by, updated_at
@@ -211,10 +169,7 @@ export function saveWorkingDraft(
       )
       .get(entityType, entityId) as WorkingDraftRow | undefined;
 
-    const base = existingCurrent ?? (assetDraft && {
-      project_id: projectId, content: assetDraft.content, content_hash: assetDraft.contentHash,
-      note: assetDraft.note, updated_by: assetDraft.updatedBy, updated_at: assetDraft.updatedAt
-    });
+    const base = existingCurrent;
     if (base && draftDigest(base) !== contentHash) {
       // Promote old current into previous slot (strictly 2 slots total)
       db.prepare(
@@ -406,37 +361,17 @@ export function restorePreviousDraft(
   };
 }
 
-export function readCurrentDraft(db: DatabaseSync, type: DraftEntityType, id: string, assetsRoot?: string) {
+/** The content finalizing would freeze: a page's head index.html, or a PRD's current working draft. */
+export function readCurrentDraft(db: DatabaseSync, type: DraftEntityType, id: string) {
   if (type === 'page_html') {
     const head = readHead(db, id);
-    if (head) {
-      const index = readPackageFile(db, head.draft_package_id, 'index.html');
-      if (index) {
-        const content = new TextDecoder().decode(index.bytes);
-        return { revision: `v2:${head.revision}`, content, content_hash: sha256(content), note: '' };
-      }
-    }
+    const index = head ? readPackageFile(db, head.draft_package_id, 'index.html') : null;
+    if (!head || !index) return undefined;
+    const content = new TextDecoder().decode(index.bytes);
+    return { revision: `v2:${head.revision}`, content, content_hash: sha256(content), note: '' };
   }
   const row = db.prepare(`SELECT id AS revision, content, content_hash, note FROM working_drafts
     WHERE entity_type=? AND entity_id=? AND slot='current'`).get(type, id) as
     { revision: string; content: string; content_hash: string; note: string } | undefined;
-  // Older draft rows may have no digest. Derive the same identity as a fresh save
-  // without rewriting the user's working slot or changing its revision.
-  if (row) return { ...row, content_hash: draftDigest(row) };
-  if (type !== 'page_html' || !assetsRoot) return undefined;
-  const file = readAssetDraft(db, id, assetsRoot);
-  return file && { revision: 'file:' + file.contentHash, content: file.content, content_hash: file.contentHash, note: file.note };
-}
-
-/**
- * Old legacy HTML of a page without a v2 head: its current draft row, its page folder, else its latest
- * milestone. Migration input only (a copy or upgrade converts it into a v2 head); never written back.
- */
-export function readLegacyPageHtml(db: DatabaseSync, pageId: string, assetsRoot: string): string | undefined {
-  const current = readCurrentDraft(db, 'page_html', pageId, assetsRoot);
-  if (current) return current.content;
-  const latest = db
-    .prepare("SELECT content FROM milestones WHERE entity_type = 'page_html' AND entity_id = ? ORDER BY version DESC LIMIT 1")
-    .get(pageId) as { content: string } | undefined;
-  return latest ? String(latest.content) : undefined;
+  return row && { ...row, content_hash: draftDigest(row) };
 }

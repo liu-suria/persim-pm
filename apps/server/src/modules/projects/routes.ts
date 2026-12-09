@@ -1,11 +1,10 @@
+import { normalizeHostname } from '../../utils/request-origin.js';
 import { isEndpointKind, unknownEndpointKindError, type EndpointKind } from '@persim/shared';
 import { canonicalTimeZone, DEFAULT_PROJECT_TIME_ZONE } from '../../utils/time-zone.js';
 import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runTransaction } from '../../db/connection.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
-import { reserveProjectDirectories } from '../../utils/project-assets.js';
-import { recordPreviousPackages } from '../drafts/page-files.js';
 import { collectUnreferencedData, recordPurgedDirectory } from '../requirements/purge-assets.js';
 import { mapEndpointRow, type EndpointRow } from '../project-config/endpoint-mapper.js';
 import type { EndpointCreateResponse, EndpointsListResponse, ProjectDeleteResponse, ProjectResponse, ProjectRestoreResponse, ProjectsListResponse } from '@persim/shared';
@@ -17,7 +16,7 @@ import type { EndpointDeviceFrame, ProjectSummary } from '@persim/shared';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256, slugify } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
-import { isWorkbenchHost, normalizeHostname } from '../isolation/host-guard.js';
+import { isWorkbenchHost } from '../isolation/host-guard.js';
 import { resolveAnyProject, parseJsonOr, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError, commandTransaction } from '../../utils/command.js';
 import { ensureDesktopAdminKitForEndpoint } from '../prototype-v2/desktop-admin-kit.js';
@@ -119,7 +118,6 @@ function purgeProject(
     if (expectedDeletedAt === undefined && app.db.prepare(
       "SELECT 1 FROM project_trash_history WHERE project_id=?"
     ).get(existing.id)) throw new CommandError('请提供回收站中的 deletedAt 确认本次删除', 409);
-    recordPreviousPackages(app.db, resolveAssetsRootDir(app.db.location()), existing.id);
     recordPurgedDirectory(app.db, existing.id, existing.slug);
     // Capture even noncanonical attachment paths before the project cascades remove their owners.
     app.db.prepare(`INSERT OR IGNORE INTO manual_cleanup_items(kind,root,relative_path,source_id,reason)
@@ -154,7 +152,6 @@ function purgeProject(
       'requirements',
       'project_standard_overrides',
       'project_release_logs',
-      'project_api_docs',
       'endpoints'
     ];
     for (const table of projectTables) {
@@ -259,8 +256,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       .replace(/[^A-Z0-9_]/g, '')
       .slice(0, 16);
 
-    let rollbackDirectories: (() => void) | undefined;
-    try {
+    {
       runTransaction(app.db, () => {
         if (key) {
           const prior = app.db.prepare(`SELECT r.intent_hash, r.project_id, p.deleted_at FROM project_create_requests r
@@ -282,22 +278,17 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         const reserved = app.db.prepare(`SELECT 1 FROM projects WHERE slug=?
           UNION ALL SELECT 1 FROM manual_cleanup_items
           WHERE disposition IS NULL AND (relative_path=? OR relative_path LIKE ?) LIMIT 1`);
-        const assetsRoot = resolveAssetsRootDir(app.db.location());
-        const privateRoot = join(dirname(assetsRoot), 'assets-private');
+        // A slug still named by a pending cleanup item, or by a private attachment folder, is not reused.
+        const privateRoot = join(dirname(resolveAssetsRootDir(app.db.location())), 'assets-private');
         let slug = baseSlug;
-        while (true) {
-          if (!reserved.get(slug, slug, slug + '/%') && !lstatSync(join(privateRoot, slug), { throwIfNoEntry: false })) {
-            rollbackDirectories = reserveProjectDirectories(assetsRoot, slug);
-            if (rollbackDirectories) break;
-          }
+        while (reserved.get(slug, slug, slug + '/%') || lstatSync(join(privateRoot, slug), { throwIfNoEntry: false })) {
           slug = baseSlug + '-' + createId('slug').slice(-4);
         }
 
         app.db
           .prepare(
-            // New projects are pure v2 (atomic prototypes); 'legacy' remains only for older projects (imports are atomic too).
-            `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, requirement_code_prefix, time_zone, status, prototype_mode, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'atomic', ?, ?)`
+            `INSERT INTO projects (id, slug, name, company, summary, brand_color, logo_url, public_domain, normalized_hostname, requirement_code_prefix, time_zone, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`
           )
           .run(
             id,
@@ -308,6 +299,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
             body.brandColor && /^#[0-9a-fA-F]{6}$/.test(body.brandColor) ? body.brandColor : '#4F46E5',
             body.logoUrl ?? null,
             body.publicDomain ?? null,
+            normalizeHostname(body.publicDomain),
             reqCodePrefix,
             timeZone,
             ts,
@@ -318,9 +310,6 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
             .run(actor, key, fingerprint, id);
         }
       });
-    } catch (error) {
-      rollbackDirectories?.();
-      throw error;
     }
 
     const row = app.db
@@ -420,7 +409,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
 
     const body = request.body ?? {};
     const updates: string[] = [];
-    const params: Array<string | null> = [];
+    const params: Array<string | number | null> = [];
 
     if (typeof body.name === 'string' && body.name.trim()) {
       updates.push('name = ?');
@@ -450,8 +439,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
       const owner = normalizedPublicDomain ? reviewDomainOwner(app.db, normalizedPublicDomain, existing.id) : null;
       if (owner) return reply.code(409).send({ error: `域名已被项目「${owner.name}」使用，请换一个域名` });
-      updates.push('public_domain = ?');
-      params.push(normalizedPublicDomain ? normalizedPublicDomain : null);
+      updates.push('public_domain = ?', 'normalized_hostname = ?');
+      params.push(normalizedPublicDomain || null, normalizeHostname(normalizedPublicDomain));
     }
     if (body.timeZone !== undefined) {
       const timeZone = canonicalTimeZone(body.timeZone);

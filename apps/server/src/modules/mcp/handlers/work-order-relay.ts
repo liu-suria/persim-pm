@@ -66,9 +66,9 @@ function relayRequirement({ db, auth }: ProductToolContext, requirementId: strin
     .get(reqRow.id) as { content: string; note: string; updated_at: string } | undefined;
   const pages = db
     .prepare(
-      `SELECT pg.id, pg.code, pg.title, pg.endpoint_id, pg.entry_file, pg.change_role, pg.change_note, pg.spec_md,
+      `SELECT pg.id, pg.code, pg.title, pg.endpoint_id, pg.change_role, pg.change_note, pg.spec_md,
               pg.confirmed_version, pg.updated_at,
-              (SELECT COUNT(*) FROM working_drafts d WHERE d.entity_type = 'page_html' AND d.entity_id = pg.id AND d.slot = 'current') AS has_current_draft
+              EXISTS(SELECT 1 FROM page_heads h WHERE h.page_id = pg.id) AS has_current_draft
        FROM pages pg WHERE pg.requirement_id = ? AND pg.deleted_at IS NULL ORDER BY pg.sort_order ASC, pg.created_at ASC`
     )
     .all(reqRow.id) as Array<{
@@ -76,7 +76,6 @@ function relayRequirement({ db, auth }: ProductToolContext, requirementId: strin
     code: string;
     title: string;
     endpoint_id: string | null;
-    entry_file: string;
     change_role?: string;
     change_note?: string;
     spec_md?: string;
@@ -86,7 +85,7 @@ function relayRequirement({ db, auth }: ProductToolContext, requirementId: strin
   }>;
   const contextRefRows = db
     .prepare(
-      `SELECT r.id, r.page_id, r.role, r.note, p.code AS page_code, p.legacy_code AS page_legacy_code, p.title AS page_title
+      `SELECT r.id, r.page_id, r.role, r.note, p.code AS page_code, p.title AS page_title
        FROM requirement_page_refs r
        JOIN pages p ON p.id = r.page_id AND p.deleted_at IS NULL
        WHERE r.requirement_id = ?
@@ -116,7 +115,6 @@ function relayRequirement({ db, auth }: ProductToolContext, requirementId: strin
         code: p.code,
         title: p.title,
         endpointId: p.endpoint_id,
-        entryFile: p.entry_file,
         changeRole: p.change_role === 'modified' || p.change_role === 'context' ? p.change_role : 'new',
         changeNote: p.change_note ?? '',
         specMd: p.spec_md ?? '',
@@ -138,7 +136,6 @@ function relayRequirement({ db, auth }: ProductToolContext, requirementId: strin
       id: String(r.id),
       pageId: String(r.page_id),
       pageCode: String(r.page_code ?? ''),
-      legacyCode: String(r.page_legacy_code ?? ''),
       title: String(r.page_title ?? ''),
       role: r.role === 'reference' ? 'reference' : 'context',
       note: String(r.note ?? '')

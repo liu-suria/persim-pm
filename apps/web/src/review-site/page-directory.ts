@@ -284,7 +284,6 @@ export function buildPageDirectory(
       !latest.title.toLowerCase().includes(q) &&
       !(latest.code ?? '').toLowerCase().includes(q) &&
       !(latest.baseCode ?? '').toLowerCase().includes(q) &&
-      !(latest.legacyCode ?? '').toLowerCase().includes(q) &&
       !(latest.menuPath ?? '').toLowerCase().includes(q) &&
       !sorted.some(page => {
         const r = requirementById.get(page.requirementId);
@@ -292,7 +291,6 @@ export function buildPageDirectory(
           r?.code.toLowerCase().includes(q) ||
           r?.title.toLowerCase().includes(q) ||
           (page.code ?? '').toLowerCase().includes(q) ||
-          (page.legacyCode ?? '').toLowerCase().includes(q) ||
           (page.menuPath ?? '').toLowerCase().includes(q)
         );
       })

@@ -63,7 +63,9 @@ describe('v2.7.13 route-policy coverage', () => {
       const policy = matchRoutePolicy(route.method, samplePath(route.url))?.policy;
       assert.ok(policy && (policy.auth === 'public' || policy.workbenchRoles?.length), route.method + ' ' + route.url);
     }
-    const guardedNamespaces = routes.filter(r => /^\/(?:api|mcp|dev-mcp|project-assets)(?:\/|$)/.test(r.url));
+    assert.deepEqual(routes.filter(r => /^\/project-assets(?:\/|$)/.test(r.url)), [],
+      'public project asset routes must stay retired');
+    const guardedNamespaces = routes.filter(r => /^\/(?:api|mcp|dev-mcp)(?:\/|$)/.test(r.url));
     const leaked = guardedNamespaces.filter(r => r.policy === UNGUARDED).map(r => `${r.method} ${r.url}`);
     assert.deepEqual(leaked, [], 'API routes must fall under the guard');
 

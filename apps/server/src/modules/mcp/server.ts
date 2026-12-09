@@ -25,11 +25,11 @@ import { resolveReviewActor } from '../review-access/review-actor.js';
 import { handleExtractPageCopyBundle } from './handlers/ai-governance-handlers.js';
 import {
   handleGetProjectSpecs,
-  handleGetPrototypeTemplate,
   handleLinkRequirementContextPages
 } from './handlers/context-refs-handler.js';
 import {
   handleCreateOrUpdatePage,
+  pageMetadataArgumentError,
   handleCreateOrUpdateRequirement,
   handleDeletePage,
   handleGetWorkingDraft,
@@ -70,7 +70,6 @@ import {
   handleReportMissingUiComponent
 } from './handlers/ui-library-handlers.js';
 import { registerDevMcpToolPolicy, PRODUCT_TOOL_PERMISSIONS, projectIdsReferencedByToolArgs, productToolDenial, productContentViolation, toolScopeViolation, UI_CONFIG_WRITE_TOOLS } from './tool-scope.js';
-import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 
 export type { ProductMcpActor, ProductToolContext, ProductToolResult };
 
@@ -161,13 +160,11 @@ export function executeProductTool(
   name: string,
   args: Record<string, unknown>,
   auth: ProductMcpActor,
-  assetsRootDir: string,
   origin?: string
 ): ProductToolResult {
   const ctx: ProductToolContext = {
     db,
     auth,
-    assetsRootDir: assetsRootDir ?? '/var/lib/persim-pm/assets',
     origin
   };
 
@@ -175,6 +172,16 @@ export function executeProductTool(
   const violation = productToolDenial(auth, name) ?? toolScopeViolation(db, args, auth.projectScope) ?? productContentViolation(db, name, args, auth);
   if (violation) {
     return toolResult({ error: violation }, true);
+  }
+
+  const tool = [...PRODUCT_TOOLS, ACCEPT_WORK_ORDER_TOOL].find(tool => tool.name === name);
+  if (tool) {
+    const unknown = Object.keys(args).find(key => !Object.hasOwn(tool.inputSchema.properties, key));
+    if (name === 'create_or_update_page') {
+      const error = pageMetadataArgumentError(args);
+      if (error) return error;
+    }
+    if (unknown !== undefined) return toolResult({ error: `未知参数：${unknown} (${name})` }, true);
   }
 
   const referenced = projectIdsReferencedByToolArgs(db, args);
@@ -282,8 +289,6 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
       return handleSaveRequirementFlow(ctx, args);
     case 'extract_page_copy_bundle':
       return handleExtractPageCopyBundle(ctx, args);
-    case 'get_prototype_template':
-      return handleGetPrototypeTemplate(ctx, args);
     case 'get_project_specs':
       return handleGetProjectSpecs(ctx, args);
     case 'update_endpoint_theme':
@@ -306,7 +311,6 @@ export async function registerProductMcpServer(
   options: { dbPath?: string } = {}
 ): Promise<void> {
   registerDevMcpToolPolicy(app);
-  const assetsRootDir = resolveAssetsRootDir(options.dbPath);
 
   // Streamable HTTP GET probe: 401 when unauthenticated, 405 when authenticated
   app.get('/mcp', async (request, reply) => {
@@ -433,7 +437,7 @@ export async function registerProductMcpServer(
           current.allowedRequirementIds=reader.allowedRequirementIds;
           current.canViewPrd=reader.memberPermissions?.canViewPrd;
         }
-        const execute = () => executeProductTool(app.db, toolName, toolArgs, current, assetsRootDir, requestOrigin(request));
+        const execute = () => executeProductTool(app.db, toolName, toolArgs, current, requestOrigin(request));
         if (!UI_CONFIG_WRITE_TOOLS.has(toolName)) return execute();
         if (current.tokenId) return withAuditCredential(current.tokenId, execute);
         const bearer = extractMcpBearerToken(request);

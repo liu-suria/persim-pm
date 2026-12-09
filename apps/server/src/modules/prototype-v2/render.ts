@@ -45,6 +45,8 @@ export interface RenderAtomicDocumentOptions {
 export interface RenderedAtomicDocument {
   html: string;
   viewKey: string;
+  /** Whether the requested view key named one of the package's views (else the default view rendered). */
+  viewMatched: boolean;
   shellProfile: ShellProfile;
   packageHash: string;
 }
@@ -153,7 +155,7 @@ function rewriteUrlsInHtml(
   pageId: string,
   packageId: string,
   sharedVersions: Map<string, number>,
-  opts: { sharedBaseUrl?: string; assetBaseUrl?: string; inlinePackageAssets?: boolean }
+  opts: { sharedBaseUrl?: string; assetBaseUrl?: string; inlinePackageAssets?: boolean; frozen?: boolean }
 ): string {
   const sharedBase = (opts.sharedBaseUrl ?? `/api/projects/${encodeURIComponent(projectId)}/shared`).replace(/\/$/, '');
   const assetBase = (
@@ -162,10 +164,9 @@ function rewriteUrlsInHtml(
   ).replace(/\/$/, '');
 
   // Rewrite persim:shared/<logicalPath> -> /api/projects/:id/shared/:version/<logicalPath>
-  let out = html.replace(/persim:shared\/([a-z0-9./_-]+)/gi, (_match, rawPath: string) => {
+  let out = html.replace(SHARED_REF_RE, (_match, rawPath: string) => {
     const lp = rawPath.toLowerCase();
-    const ver = sharedVersions.get(lp);
-    return `${sharedBase}/${ver ?? 'latest'}/${lp}`;
+    return sharedAssetUrl(sharedBase, sharedVersions.get(lp), lp, Boolean(opts.frozen));
   });
 
   // Rewrite ./assets/<file> in HTML attributes & CSS url()
@@ -249,7 +250,7 @@ export function renderAtomicDocument(
   }));
 
   const matchedViewRow = resolveViewTarget(
-    viewRows.map(v => ({ key: v.view_key, legacyFile: v.legacy_file, row: v })),
+    viewRows.map(v => ({ key: v.view_key, row: v })),
     opts.viewKey
   );
   const activeView = matchedViewRow ? matchedViewRow.key : pkg.default_view;
@@ -308,7 +309,7 @@ export function renderAtomicDocument(
           (!/\brel\s*=/i.test(full) && key.endsWith('.css'));
         if (!isStylesheet) return full;
         const ver = sharedVersions.get(key);
-        const resolvedUrl = `${sharedBase}/${ver ?? 'latest'}/${key}`;
+        const resolvedUrl = sharedAssetUrl(sharedBase, ver, key, opts.mode === 'snapshot');
         inlinedSharedStyles.push(
           `<style data-persim-shared="${escapeHtml(key)}">@import url("${resolvedUrl.replace(/["\\\r\n]/g, '')}") layer(project.shared);</style>`
         );
@@ -329,6 +330,7 @@ export function renderAtomicDocument(
     sharedBaseUrl: opts.sharedBaseUrl,
     assetBaseUrl: opts.assetBaseUrl,
     inlinePackageAssets: Boolean(opts.inlineSharedAssets),
+    frozen: opts.mode === 'snapshot',
   });
 
   const layerStyles = buildLayerStyleBlock(db, opts.projectId, endpointId, shellProfile);
@@ -368,7 +370,24 @@ export function renderAtomicDocument(
   return {
     html,
     viewKey: activeView,
+    viewMatched: Boolean(matchedViewRow),
     shellProfile,
     packageHash: pkg.package_hash,
   };
 }
+/** Every `persim:shared/<path>` the renderer rewrites, anywhere in the document (markup, styles, scripts). */
+const SHARED_REF_RE = /persim:shared\/([a-z0-9./_-]+)/gi;
+
+/**
+ * The URL a shared reference renders to. A release (frozen) shows only the versions it pinned: an unpinned
+ * reference gets a version segment the server always refuses, so it never starts showing a later publish.
+ */
+function sharedAssetUrl(sharedBase: string, version: number | undefined, logicalPath: string, frozen: boolean): string {
+  return `${sharedBase}/${version ?? (frozen ? 'unpinned' : 'latest')}/${logicalPath}`;
+}
+
+/** The shared asset paths (lower case) a document loads, exactly as the renderer finds them. */
+export function sharedRefsInHtml(html: string): string[] {
+  return [...new Set([...html.matchAll(SHARED_REF_RE)].map(match => match[1]!.toLowerCase()))];
+}
+

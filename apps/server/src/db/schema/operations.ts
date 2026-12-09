@@ -1,14 +1,4 @@
-import { hasColumn } from './migrations/helpers.js';
-import { existsSync, statSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
-import { nowIso, sha256 } from '../utils/ids.js';
-import { listTables } from './connection.js';
-
-export const PERSIM_SCHEMA_VERSION = 111; // v1.0.11: AI usage logs & outbound webhooks
-
-const REQUIRED_LEGACY_TABLES = ['projects', 'requirements', 'pages', 'working_drafts', 'milestones'] as const;
-
-const V1_EXTENSION_DDL = `
+export const OPERATIONS_DDL = `
   CREATE TABLE IF NOT EXISTS persim_meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
@@ -186,6 +176,7 @@ const V1_EXTENSION_DDL = `
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'delivered', 'failed')),
     attempts INTEGER NOT NULL DEFAULT 0,
     max_attempts INTEGER NOT NULL DEFAULT 5,
+    lease_token TEXT,
     next_retry_at TEXT,
     last_status_code INTEGER,
     last_error TEXT NOT NULL DEFAULT '',
@@ -274,168 +265,12 @@ const V1_EXTENSION_DDL = `
     updated_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_version_retrospectives_project_id ON version_retrospectives(project_id);
-`;
 
-const BASELINE_HASH = sha256(V1_EXTENSION_DDL);
-
-
-function normalizeHostnameValue(raw: string | null | undefined): string | null {
-  const trimmed = String(raw ?? '').trim();
-  if (!trimmed) return null;
-  try {
-    const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-    const host = new URL(withScheme).hostname.trim().toLowerCase().replace(/\.+$/, '');
-    return host || null;
-  } catch {
-    return trimmed.toLowerCase().replace(/^https?:\/\//i, '').split('/')[0]?.split(':')[0]?.trim() || null;
-  }
-}
-
-/**
- * Inspect an existing non-empty SQLite file read-only BEFORE opening a writable connection,
- * setting WAL, or writing secret/backup files so foreign or newer databases are never touched.
- */
-export function verifyPersimDatabaseBeforeWrite(dbPath: string): void {
-  if (!dbPath || dbPath === ':memory:' || !existsSync(dbPath)) return;
-  try {
-    if (statSync(dbPath).size === 0) return;
-  } catch {
-    return;
-  }
-  const ro = new DatabaseSync(dbPath, { readOnly: true });
-  try {
-    // Empty means no schema objects at all: a file holding only virtual tables (or views,
-    // triggers) belongs to something else and must be rejected below, not initialised.
-    const objects = ro.prepare("SELECT count(*) AS n FROM sqlite_master WHERE substr(name, 1, 7) <> 'sqlite_'").get() as { n: number };
-    if (objects.n === 0) return;
-    const tables = new Set(listTables(ro));
-
-    if (tables.has('persim_meta')) {
-      const product = ro.prepare("SELECT value FROM persim_meta WHERE key='product'").get() as { value?: string } | undefined;
-      if (!product || product.value !== 'persim-pm') {
-        throw new Error(`拒绝打开不兼容或元数据不完整的数据库（标识：${product?.value ?? '缺失'}），原文件未被修改`);
-      }
-      const verRow = ro.prepare("SELECT value FROM persim_meta WHERE key='schema_version'").get() as { value?: string } | undefined;
-      const ver = Number(verRow?.value ?? '');
-      if (!Number.isInteger(ver) || ver <= 0) {
-        throw new Error(`数据库 persim_meta.schema_version 无效（${verRow?.value ?? '缺失'}），原文件未被修改`);
-      }
-      if (ver > PERSIM_SCHEMA_VERSION) {
-        throw new Error(`数据库 Schema 版本（${ver}）高于当前程序支持版本（${PERSIM_SCHEMA_VERSION}），请升级 Persim PM 后再打开`);
-      }
-      return;
-    }
-
-    // Require multiple Persim/Suria-specific core tables so a random SQLite with a `projects` table is rejected.
-    const recognized = REQUIRED_LEGACY_TABLES.every(t => tables.has(t));
-    if (!recognized) {
-      throw new Error('拒绝打开非 Persim PM 数据库文件（缺少核心领域表），原文件未被修改');
-    }
-  } finally {
-    ro.close();
-  }
-}
-
-/**
- * Apply Persim v1.0.0 baseline metadata, async_jobs, explicit release-log scope columns,
- * and persistent normalized_hostname unique index + triggers.
- */
-export function ensurePersimV1Baseline(db: DatabaseSync): void {
-  db.exec(V1_EXTENSION_DDL);
-  // Older databases may have the feature tables without the columns added by route initialization.
-  if (!hasColumn(db, 'project_members', 'session_version')) {
-    db.exec('ALTER TABLE project_members ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
-  }
-  if (!hasColumn(db, 'method_replay_runs', 'temperature')) {
-    db.exec('ALTER TABLE method_replay_runs ADD COLUMN temperature REAL');
-  }
-  if (!hasColumn(db, 'outbound_webhook_deliveries', 'lease_token')) {
-    db.exec('ALTER TABLE outbound_webhook_deliveries ADD COLUMN lease_token TEXT');
-  }
-  for (const table of ['knowledge_rules', 'work_orders']) {
-    if (!hasColumn(db, table, 'task_stage')) db.exec(`ALTER TABLE ${table} ADD COLUMN task_stage TEXT`);
-  }
-  db.exec(`CREATE TABLE IF NOT EXISTS project_rule_overrides (
+  CREATE TABLE IF NOT EXISTS project_rule_overrides (
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     rule_id TEXT NOT NULL REFERENCES knowledge_rules(id) ON DELETE CASCADE,
     enabled INTEGER NOT NULL CHECK (enabled IN (0,1)),
     content TEXT,
     PRIMARY KEY(project_id, rule_id)
-  )`);
-  if (!hasColumn(db, 'async_jobs', 'payload_hash')) {
-    db.exec("ALTER TABLE async_jobs ADD COLUMN payload_hash TEXT NOT NULL DEFAULT ''");
-  }
-
-  if (!hasColumn(db, 'project_release_logs', 'visibility_scope')) {
-    db.exec("ALTER TABLE project_release_logs ADD COLUMN visibility_scope TEXT NOT NULL DEFAULT 'project_all'");
-  }
-  if (!hasColumn(db, 'project_release_logs', 'snapshot_id')) {
-    db.exec('ALTER TABLE project_release_logs ADD COLUMN snapshot_id TEXT');
-  }
-  if (!hasColumn(db, 'project_release_logs', 'version_id')) {
-    db.exec('ALTER TABLE project_release_logs ADD COLUMN version_id TEXT');
-  }
-
-  if (!hasColumn(db, 'projects', 'normalized_hostname')) {
-    db.exec('ALTER TABLE projects ADD COLUMN normalized_hostname TEXT');
-  }
-  if (!hasColumn(db, 'ui_libraries', 'shell_contract_json')) {
-    db.exec('ALTER TABLE ui_libraries ADD COLUMN shell_contract_json TEXT');
-  }
-  if (!hasColumn(db, 'ui_library_versions', 'shell_contract_json')) {
-    db.exec('ALTER TABLE ui_library_versions ADD COLUMN shell_contract_json TEXT');
-  }
-
-  // Recompute normalized_hostname across ALL rows (including public_domain IS NULL) in one atomic step
-  // so domain transfers (B unbinds -> A binds -> restart) never leave stale values behind.
-  db.exec('DROP INDEX IF EXISTS idx_projects_normalized_hostname_active');
-  const allProjects = db
-    .prepare('SELECT id, public_domain, normalized_hostname, deleted_at FROM projects ORDER BY rowid ASC')
-    .all() as Array<{ id: string; public_domain: string | null; normalized_hostname: string | null; deleted_at: string | null }>;
-  const seenActiveHosts = new Set<string>();
-  const updateHost = db.prepare('UPDATE projects SET normalized_hostname = ? WHERE id = ?');
-  let hasLegacyDuplicateHosts = false;
-  for (const row of allProjects) {
-    const norm = normalizeHostnameValue(row.public_domain);
-    if (!row.deleted_at && norm) {
-      if (seenActiveHosts.has(norm)) {
-        hasLegacyDuplicateHosts = true;
-        if (row.normalized_hostname !== null) updateHost.run(null, row.id);
-        continue;
-      }
-      seenActiveHosts.add(norm);
-    }
-    if (norm !== row.normalized_hostname) {
-      updateHost.run(norm, row.id);
-    }
-  }
-
-  // Keep normalized_hostname cleared automatically when public_domain is cleared on any connection.
-  db.exec(`
-    DROP TRIGGER IF EXISTS trg_projects_sync_norm_host_ins;
-    DROP TRIGGER IF EXISTS trg_projects_sync_norm_host_upd;
-    CREATE TRIGGER trg_projects_sync_norm_host_upd
-    AFTER UPDATE OF public_domain ON projects
-    WHEN NEW.public_domain IS NULL OR TRIM(NEW.public_domain) = ''
-    BEGIN
-      UPDATE projects SET normalized_hostname = NULL WHERE id = NEW.id;
-    END;
-  `);
-
-  if (!hasLegacyDuplicateHosts) {
-    db.exec(`
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_normalized_hostname_active
-        ON projects(normalized_hostname)
-        WHERE deleted_at IS NULL AND normalized_hostname IS NOT NULL AND normalized_hostname != '';
-    `);
-  }
-
-  const now = nowIso();
-  const upsertMeta = db.prepare(
-    `INSERT INTO persim_meta (key, value, updated_at) VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
   );
-  upsertMeta.run('product', 'persim-pm', now);
-  upsertMeta.run('schema_version', String(PERSIM_SCHEMA_VERSION), now);
-  upsertMeta.run('baseline_hash', BASELINE_HASH, now);
-}
+`;

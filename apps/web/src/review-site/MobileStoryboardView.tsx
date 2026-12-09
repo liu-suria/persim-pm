@@ -427,8 +427,7 @@ export const MobileStoryboardView: React.FC<MobileStoryboardViewProps> = ({
                     const isCtx = !isIncludedInDev(effectiveRole);
                     const isMod = !isCtx && effectiveRole !== 'new';
                     const entries = normalizePageEntries(page.entries, page.title);
-                    const primaryEntry = getPrimaryPageEntry(entries, page.entryFile);
-                    const currentEntry = primaryEntry?.file || page.entryFile;
+                    const currentEntry = getPrimaryPageEntry(entries)?.file;
                     const previewUrl = buildPreviewUrl(page, currentEntry);
                     const nextItem = lane.items[idx + 1];
                     const edgeMeta = nextItem ? findEdgeMeta(lane.name, page, nextItem.page) : undefined;

@@ -1,3 +1,4 @@
+import { withReleaseScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { gradePrdMarkdown, type DraftEntityType } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
@@ -8,11 +9,9 @@ import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
 import { allocateNextVersionNum, formatVersionedCode, parseBaseCodeAndVersion } from '../../utils/page-code.js';
 
 import { readCurrentDraft, type DraftPrecondition } from './service.js';
-import type { SharedPackageFiles } from './package-fingerprint.js';
 import { readMilestone, type MilestoneWithContent } from './milestone-history.js';
 import { inspectMilestone } from './milestone-preview.js';
-import { freezeMilestonePackage } from './milestone-packages.js';
-import { missingLocalReferences } from '../prototype-v2/frozen-identity.js';
+import { missingLocalReferences } from '../prototype-v2/page-source.js';
 import { CommandError } from '../../utils/command.js';
 
 export interface ConfirmMilestoneInput extends DraftPrecondition {
@@ -41,7 +40,7 @@ export function upsertProjectReleaseLog(
   const ts = input.publishedAt || nowIso();
   const key = (input.key && input.key.trim()) || `rel_${Date.now()}_${createId('log').slice(-6)}`;
   const id = `${input.projectId}:release_log:${key}`;
-  const valueObj = {
+  const valueObj = withReleaseScope({
     id: key,
     title: input.title.trim(),
     content: input.content.trim(),
@@ -49,7 +48,7 @@ export function upsertProjectReleaseLog(
     ...(input.projectWide ? { projectWide: true } : {}),
     requirementIds: Array.from(new Set(input.requirementIds ?? [])),
     pageIds: Array.from(new Set(input.pageIds ?? []))
-  };
+  });
 
   db.prepare(
     `INSERT INTO project_release_logs (id, project_id, log_key, label, value_json, updated_at)
@@ -66,9 +65,13 @@ export function confirmMilestoneInTx(
   input: ConfirmMilestoneInput,
   options: {
     skipAutoReleaseLog?: boolean;
-    sharedFiles?: SharedPackageFiles;
     /** Confirm the content only: requirement/page status stays as people set it (agent-driven acceptance). */
     keepStatus?: boolean;
+    /**
+     * A system baseline: records the page's current package as a new version without touching anything
+     * people see as a change (page code, status, release log, notifications, webhooks).
+     */
+    baseline?: boolean;
   } = {}
 ): MilestoneWithContent {
   const {
@@ -82,35 +85,32 @@ export function confirmMilestoneInTx(
 
   const ts = nowIso();
 
-  const currentRow = readCurrentDraft(db,entityType,entityId,input.assetsRootDir);
+  const currentRow = readCurrentDraft(db, entityType, entityId);
+  if (!currentRow && entityType === 'page_html') throw new CommandError('页面还没有原型包，无法定稿', 409);
   if(input.expectedRevision !== undefined && input.expectedRevision !== (currentRow?.revision ?? null))
     throw new CommandError('草稿版本已变化，请核对最新稿后重试。', 409);
   if (!currentRow) throw new CommandError('当前没有可确认为里程碑的工作草稿', 400);
-  const {basis,latest,decision,v2PackageId}=inspectMilestone(db,entityType,entityId,0,currentRow,input.assetsRootDir,options.sharedFiles);
-  if (input.expectedFinalizationRevision !== undefined && input.expectedFinalizationRevision !== basis.revision) {
+  const { revision, latest, decision, v2PackageId } = inspectMilestone(db, entityType, entityId, 0, currentRow);
+  if (input.expectedFinalizationRevision !== undefined && input.expectedFinalizationRevision !== revision) {
     throw new CommandError('页面包已变化，请重新核对后定稿', 409);
   }
-  // A v2 head is frozen as a whole package, so every package-local file it references must be in it
-  // (P2_ASSET_CLOSURE, which the save stage does not check); otherwise the version would freeze a broken link.
-  // Checked before a reuse too: confirming a version that already froze such a head must not report success.
-  if (entityType === 'page_html' && v2PackageId) {
+  // A page version is its head package, frozen whole: every package-local file it references must be in it
+  // (P2_ASSET_CLOSURE, which the save stage does not check). Checked before a reuse too.
+  if (entityType === 'page_html') {
+    if (!v2PackageId) throw new CommandError('页面还没有原型包，无法定稿', 409);
     const missing = missingLocalReferences(db, v2PackageId);
     if (missing.length) {
       throw new CommandError('页面引用的本地文件不在页面包中：' + missing.join('、') + '，请补齐后再定稿', 422);
     }
   }
-  // A v2 page reuses a version only when that version froze this very package (never re-pointed afterwards).
-  if (latest && decision.action === 'reuse') {
-    if (entityType==='page_html') freezeMilestonePackage(db,projectId,latest.id,input.assetsRootDir,basis);
-    return {...readMilestone(db,latest.id),reused:true};
-  }
+  if (latest && decision.action === 'reuse') return { ...readMilestone(db, latest.id), reused: true };
 
   const nextVersion = decision.resultVersion;
   const milestoneId = createId('ms');
   const resolvedLabel = (label && label.trim()) || `v${nextVersion}`;
   const summaryObj: Record<string, unknown> = {
-    packageHash: basis.packageHash,
-    ...(entityType === 'page_html' ? { entryFile: basis.entryFile, packageFiles: basis.files ?? [] } : {}),
+    ...(entityType === 'page_html' ? { packageId: v2PackageId } : {}),
+    ...(options.baseline ? { baseline: true } : {}),
     contentLength: currentRow.content.length,
     draftNote: currentRow.note
   };
@@ -142,11 +142,12 @@ export function confirmMilestoneInTx(
     v2PackageId
   );
 
-  if (entityType === 'page_html') freezeMilestonePackage(db,projectId,milestoneId,input.assetsRootDir,basis);
-
   const kind = entityType === 'requirement_prd' ? 'requirement' : 'page';
-  const readyEnabled = !options.keepStatus && isValidProjectStatus(db, projectId, kind, 'ready');
-  const promoteLifecycle = !options.keepStatus;
+  const quiet = Boolean(options.baseline);
+  const keepStatus = options.keepStatus || quiet;
+  const readyEnabled = !keepStatus && isValidProjectStatus(db, projectId, kind, 'ready');
+  const promoteLifecycle = !keepStatus;
+  const skipAutoReleaseLog = options.skipAutoReleaseLog || quiet;
   if (entityType === 'requirement_prd') {
     const prevReq = db
       .prepare('SELECT code, title, review_status FROM requirements WHERE id = ?')
@@ -194,7 +195,7 @@ export function confirmMilestoneInTx(
       );
     }
 
-    if (!options.skipAutoReleaseLog && prevReq) {
+    if (!skipAutoReleaseLog && prevReq) {
       upsertProjectReleaseLog(db, {
         projectId,
         title: `更新需求 ${prevReq.code} ${prevReq.title}`,
@@ -235,7 +236,7 @@ export function confirmMilestoneInTx(
     ).run(nextVersion, ts, Number(readyEnabled), ts, entityId);
 
     let effectivePageCode = prevPage?.code ?? '';
-    if (nextVersion > 1 && prevPage) {
+    if (nextVersion > 1 && prevPage && !quiet) {
       // Older versioned pages can have a suffix but no stored base_code.
       const parsed = parseBaseCodeAndVersion(prevPage.code);
       const baseCode = prevPage.base_code?.trim().toUpperCase() || (parsed.versionNum !== null ? parsed.baseCode : '');
@@ -270,7 +271,7 @@ export function confirmMilestoneInTx(
       );
     }
 
-    if (!options.skipAutoReleaseLog && prevPage) {
+    if (!skipAutoReleaseLog && prevPage) {
       const parentReq = db
         .prepare('SELECT id, code, title FROM requirements WHERE id = ?')
         .get(prevPage.requirement_id) as { id: string; code: string; title: string } | undefined;
@@ -318,7 +319,8 @@ export function confirmMilestoneInTx(
       milestoneId,
       version: nextVersion,
       label: resolvedLabel,
-      contentHash: currentRow.content_hash
+      contentHash: currentRow.content_hash,
+      ...(options.baseline ? { baseline: true } : {})
     }),
     ts
   );

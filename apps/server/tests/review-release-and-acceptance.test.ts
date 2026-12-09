@@ -1,8 +1,9 @@
-import { legacyPagePut } from './fixtures/legacy-bundle.js';
+import { createSharedAsset, publishSharedAsset, saveSharedDraft } from '../src/modules/prototype-v2/shared-assets.js';
+import { saveAtomicPage, atomicPagePut } from './fixtures/atomic-page.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, it } from 'node:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveMemberAllowedRequirementIds } from '../src/modules/project-config/permissions.js';
@@ -12,9 +13,8 @@ import type { FastifyInstance, HTTPMethods } from 'fastify';
 
 let app: FastifyInstance, root: string, project: string, req: string, a: string, b: string;
 async function call(method: HTTPMethods, url: string, payload?: Record<string, unknown>) {
-  // This file is about old legacy pages: a legacy page draft "save" seeds old data (nothing writes it any more).
-  const legacy = legacyPagePut(app.db, join(root, 'assets'), method, url, payload as Record<string, unknown> | undefined);
-  if (legacy) return legacy;
+  const atomic = atomicPagePut(app.db, method, url, payload as Record<string, unknown> | undefined);
+  if (atomic) return atomic;
   const r = await app.inject({ method, url, payload });
   assert.ok(r.statusCode < 300, r.statusCode + ' ' + url + ' ' + r.body.slice(0, 160));
   return r.headers['content-type']?.includes('application/json') ? r.json() : r.body;
@@ -42,6 +42,9 @@ const order = async (title: string) => {
 };
 const version = (id: string) =>
   app.db.prepare('SELECT confirmed_version FROM pages WHERE id=?').get(id)?.confirmed_version;
+const head = (id: string) => app.db.prepare('SELECT draft_package_id,previous_package_id,revision FROM page_heads WHERE page_id=?').get(id);
+const screens = (home: string, second: string, title = 'Second') =>
+  `<div data-view-outlet></div><template data-view="home" data-default>${home}</template><template data-view="second" data-view-title="${title}">${second}</template>`;
 const drafts = (id: string) =>
   app.db.prepare('SELECT * FROM working_drafts WHERE entity_id=? ORDER BY slot').all(id);
 beforeEach(async () => {
@@ -55,7 +58,6 @@ beforeEach(async () => {
       await call('POST', '/api/requirements/' + req + '/pages', {
         title: code,
         code,
-        entryFile: 'index.html'
       })
     ).id;
   a = await page('A');
@@ -70,23 +72,14 @@ afterEach(async () => {
 it('serves the frozen PRD, entry, screen manifest, CSS, page script and image after A → B → A', async () => {
   const prefix = '/api/projects/' + project,
     render = prefix + '/review-pages/' + a;
-  const assets = join(root, 'assets/release-test'),
-    folder = join(assets, 'pages', a);
-  mkdirSync(folder, { recursive: true });
   async function change(label: string) {
-    writeFileSync(join(assets, 'style.css'), '/* style-' + label + ' */');
-    writeFileSync(join(assets, 'picture.png'), Buffer.from('picture-' + label));
-    await draft(a, '<link rel="stylesheet" href="../../style.css"><img src="../../picture.png"><main>home-' + label + '</main>');
+    saveAtomicPage(app.db, a, `<style data-page>/* style-${label} */</style><script>window.release="${label}"</script>` +
+      screens('home-' + label, 'screen-' + label, 'screen-' + label), {
+      assets: {
+        'assets/picture.png': Buffer.from('picture-' + label),
+      }
+    });
     await draft(req, 'PRD-' + label, 'requirement_prd');
-    writeFileSync(
-      join(folder, 'entries.json'),
-      JSON.stringify([{ code: 's', file: 'second.html', title: 'screen-' + label }])
-    );
-    writeFileSync(
-      join(folder, 'second.html'),
-      '<head></head><body><script src="app.js"></script>screen-' + label + '</body>'
-    );
-    writeFileSync(join(folder, 'app.js'), '// script-' + label);
   }
   await change('A');
   await confirm(a);
@@ -101,40 +94,38 @@ it('serves the frozen PRD, entry, screen manifest, CSS, page script and image af
   await confirm(a);
   await confirm(req, 'requirement_prd');
   await snap('B');
-  assert.match(await call('GET', render + '/render?entry=second.html'), /screen-B/);
+  assert.match(await call('GET', render + '/render?entry=second'), /screen-B/);
   await call('POST', prefix + '/snapshots/' + first.id + '/activate', {});
   const data = await call('GET', prefix + '/review-data');
   assert.equal(data.activeSnapshot.versionLabel, 'A');
-  assert.equal(data.pages.find((p: { id: string }) => p.id === a).entries[0].title, 'screen-A');
+  assert.equal(data.pages.find((p: { id: string }) => p.id === a).entries.find((e: {file:string}) => e.file === 'second').title, 'screen-A');
   assert.equal(data.requirements[0].previewMarkdown, 'PRD-A');
   assert.match((await call('GET', render + '/content')).previewHtml, /home-A/);
   assert.match(await call('GET', render + '/render'), /home-A/);
-  assert.match(await call('GET', render + '/render?entry=second.html'), /screen-A/);
-  assert.equal(await call('GET', render + '/__review/' + first.id + '/app.js'), '// script-A');
-  assert.equal(
-    await call('GET', '/project-assets/release-test/__review/' + first.id + '/style.css'),
-    '/* style-A */'
-  );
-  assert.equal(
-    await call('GET', '/project-assets/release-test/__review/' + first.id + '/picture.png'),
-    'picture-A'
-  );
+  assert.match(await call('GET', render + '/render?entry=second'), /screen-A/);
+  const grant = new URL((await call('GET', render + '/render?bootstrap=1')).assetRoot).pathname;
+  const doc = await call('GET', grant + 'page/index.html');
+  assert.match(doc, /window.release="A"/);
+  assert.match(doc, /style-A/);
+  assert.equal(await call('GET', grant + 'page/assets/picture.png'), 'picture-A');
   assert.equal((await app.inject({ url: render + '/render?entry=missing.html' })).statusCode, 404);
 });
 
 for (const batch of [false, true])
   it(
     (batch ? 'batch' : 'single') +
-      ' acceptance freezes only page A, preserves both B draft slots and its version',
+      ' acceptance freezes only page A, preserves B’s head and its version',
     async () => {
       await draft(a, 'A1');
       await draft(b, 'B0');
       await confirm(b);
       await draft(b, 'B1');
       await draft(req, 'unrelated PRD', 'requirement_prd');
-      const before = drafts(b),
+      const before = head(b),
         v = version(b),
         prd = drafts(req);
+      assert.ok(before?.previous_package_id);
+      assert.notEqual(before.previous_package_id, before.draft_package_id);
       const wo = (await order('只验收 A')).workOrder;
       const path = '/api/work-orders/' + wo.id;
       await call('POST', path + '/stage-action', { action: 'submit_review' });
@@ -151,7 +142,7 @@ for (const batch of [false, true])
       else await call('POST', path + '/accept', { revision: scope.revision });
       assert.equal(version(a), 1);
       assert.equal(version(b), v);
-      assert.deepEqual(drafts(b), before);
+      assert.deepEqual(head(b), before);
       assert.deepEqual(drafts(req), prd);
       await call('POST', path + '/accept', {});
       assert.equal(version(a), 1);
@@ -193,7 +184,6 @@ it('keeps same-code pages and manifests independent across requirements and reje
     await call('POST', '/api/requirements/' + second + '/pages', {
       title: '改版 A',
       code: 'A',
-      entryFile: 'index.html'
     })
   ).id;
   assert.notEqual(a, next);
@@ -201,14 +191,9 @@ it('keeps same-code pages and manifests independent across requirements and reje
     [a, 'old'],
     [next, 'new']
   ]) {
-    await draft(id, marker);
-    const dir = join(root, 'assets/release-test/pages', id);
-    writeFileSync(
-      join(dir, 'entries.json'),
-      JSON.stringify([{ code: marker, file: 'screen-1.html', title: marker }])
-    );
-    writeFileSync(join(dir, 'screen-1.html'), '<body>' + marker + '-screen</body>');
+    saveAtomicPage(app.db, id, screens(marker, marker + '-screen'));
   }
+  const before = head(a);
   const token = (
     await call('POST', '/api/projects/' + project + '/dev-tokens', { label: 'QA', track: 'product' })
   ).token;
@@ -223,37 +208,39 @@ it('keeps same-code pages and manifests independent across requirements and reje
       params: {
         name: 'create_or_update_page',
         arguments: {
-          projectId: project,
           requirementId: second,
           pageId: a,
-          title: '错误覆盖',
-          htmlContent: 'wrong'
+          title: '错误覆盖'
         }
       }
     }
   });
   assert.equal(res.json().result.isError, true);
+  assert.match(res.body, /页面属于其他需求/);
   await snap('范围验收');
   const prefix = '/api/projects/' + project + '/review-pages/';
-  assert.match(await call('GET', prefix + a + '/render?entry=screen-1.html'), /old-screen/);
-  assert.match(await call('GET', prefix + next + '/render?entry=screen-1.html'), /new-screen/);
-  assert.equal(drafts(a)[0].content, 'old');
+  assert.match(await call('GET', prefix + a + '/render?entry=second'), /old-screen/);
+  assert.match(await call('GET', prefix + next + '/render?entry=second'), /new-screen/);
+  assert.deepEqual(head(a), before);
   assert.throws(() => app.db.prepare('UPDATE pages SET requirement_id=? WHERE id=?').run(second, a));
 });
 
 it('aborts an incomplete candidate without deactivating A', async () => {
   await draft(a, 'stable A');
   await snap('A');
-  writeFileSync(
-    join(root, 'assets/release-test/pages', a, 'entries.json'),
-    JSON.stringify([{ file: 'missing.html' }])
-  );
+  // A later version finalized before packages (A keeps the packaged version it released).
+  app.db.prepare(`INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, note, content, content_hash,
+      package_id, summary_json, confirmed_by, confirmed_at)
+    SELECT id || '-legacy', project_id, entity_type, entity_id, version + 1, label, note, content, content_hash,
+      NULL, summary_json, confirmed_by, confirmed_at FROM milestones
+    WHERE entity_type='page_html' AND entity_id=? ORDER BY version DESC LIMIT 1`).run(a);
   const res = await app.inject({
     method: 'POST',
     url: '/api/projects/' + project + '/snapshots',
-    payload: { versionLabel: 'incomplete', activate: true }
+    payload: { versionLabel: 'incomplete', activate: true, acknowledgeUnconfirmed: true }
   });
-  assert.ok(res.statusCode >= 400);
+  assert.equal(res.statusCode, 409, res.body);
+  assert.equal(res.json().code, 'milestone_unavailable');
   assert.equal(
     (await call('GET', '/api/projects/' + project + '/review-data?lite=1')).activeSnapshot.versionLabel,
     'A'
@@ -264,19 +251,15 @@ it('aborts an incomplete candidate without deactivating A', async () => {
 it('keeps candidate B private until activation and serves A’s original isolated resources after deletion and rollback', async () => {
   const prefix = '/api/projects/' + project;
   const render = prefix + '/review-pages/' + a + '/render';
-  const folder = join(root, 'assets/release-test/pages', a);
-  await draft(a, 'main A');
+  const css = createSharedAsset(app.db, {projectId: project, logicalPath: 'theme/shared.css', kind: 'css'});
+  const save = (label: string, screen: string) => {
+    saveSharedDraft(app.db, css.id, '/* ' + label + ' shared */');
+    publishSharedAsset(app.db, css.id, 'test');
+    saveAtomicPage(app.db, a, '<link rel="stylesheet" href="persim:shared/theme/shared.css">' + screens('main ' + label, screen),
+      {assets: {'assets/local.svg': Buffer.from('<svg><title>' + label + ' local</title></svg>')}});
+  };
+  save('A', '原型 A 子屏');
   await draft(req, 'PRD-A', 'requirement_prd');
-  writeFileSync(
-    join(folder, 'entries.json'),
-    JSON.stringify([{ code: 'A2', file: 'second.html', title: 'A2' }])
-  );
-  writeFileSync(
-    join(folder, 'second.html'),
-    '<link rel="stylesheet" href="../../shared.css"><main id="A2">原型 A 子屏</main><script src="local.js"></script>'
-  );
-  writeFileSync(join(folder, 'local.js'), '// A local');
-  writeFileSync(join(root, 'assets/release-test', 'shared.css'), '/* A shared */');
   await call('POST', prefix + '/versions', { code: 'V-A', title: 'A 版本', requirementIds: [req] });
   const first = (await snap('A')).snapshot;
   const ascope = activeReviewSnapshot(app.db, project)!.manifest.catalog!;
@@ -286,12 +269,9 @@ it('keeps candidate B private until activation and serves A’s original isolate
   );
   const rootFor = async () => new URL((await call('GET', render + '?bootstrap=1')).assetRoot).pathname;
   const aAssets = await rootFor();
-  assert.equal(await call('GET', aAssets + 'page/local.js'), '// A local');
-  await draft(a, 'main B');
+  assert.equal(await call('GET', aAssets + 'page/assets/local.svg'), '<svg><title>A local</title></svg>');
+  save('B', 'B2');
   await confirm(a);
-  writeFileSync(join(folder, 'second.html'), '<link rel="stylesheet" href="../../shared.css"><main>B2</main>');
-  writeFileSync(join(folder, 'local.js'), '// B local');
-  writeFileSync(join(root, 'assets/release-test', 'shared.css'), '/* B shared */');
   const laterReq = (await call('POST', prefix + '/requirements', { code: 'REQ-NEW', title: '后续需求' })).id;
   const later = (
     await call('POST', '/api/requirements/' + laterReq + '/pages', { code: 'NEW', title: '仅 B 存在' })
@@ -313,10 +293,10 @@ it('keeps candidate B private until activation and serves A’s original isolate
   assert.ok(
     (await call('GET', prefix + '/review-data?lite=1')).pages.some((p: { id: string }) => p.id === later)
   );
-  assert.equal((await app.inject({ url: aAssets + 'page/local.js' })).statusCode, 409);
+  assert.equal((await app.inject({ url: aAssets + 'page/assets/local.svg' })).statusCode, 409);
   const bAssets = await rootFor();
-  assert.equal(await call('GET', bAssets + 'shared/shared.css'), '/* B shared */');
-  assert.match(await call('GET', render + '?entry=second.html'), /B2/);
+  assert.match(await call('GET', render), /B shared/);
+  assert.match(await call('GET', render + '?entry=second'), /B2/);
   await call('DELETE', '/api/requirements/' + req);
   await call('POST', prefix + '/snapshots/' + first.id + '/activate', {});
   assert.deepEqual(
@@ -331,10 +311,10 @@ it('keeps candidate B private until activation and serves A’s original isolate
     [...resolveMemberAllowedRequirementIds(app.db, project, 'version', ['V-WRONG'], ascope)!],
     []
   );
-  assert.equal(await call('GET', (await rootFor()) + 'page/local.js'), '// A local');
-  assert.equal(await call('GET', (await rootFor()) + 'shared/shared.css'), '/* A shared */');
-  assert.equal((await app.inject({ url: bAssets + 'page/local.js' })).statusCode, 409);
-  assert.match(await call('GET', render + '?entry=second.html'), /原型 A 子屏/);
+  assert.equal(await call('GET', (await rootFor()) + 'page/assets/local.svg'), '<svg><title>A local</title></svg>');
+  assert.match(await call('GET', render), /A shared/);
+  assert.equal((await app.inject({ url: bAssets + 'page/assets/local.svg' })).statusCode, 409);
+  assert.match(await call('GET', render + '?entry=second'), /原型 A 子屏/);
   assert.equal(
     (await call('GET', prefix + '/review-requirements/' + req + '/content')).previewMarkdown,
     'PRD-A'
@@ -358,7 +338,7 @@ it('keeps candidate B private until activation and serves A’s original isolate
   );
 });
 
-it('stage acceptance uses the scoped revision and leaves both B slots intact across failure and retry', async () => {
+it('stage acceptance uses the scoped revision and leaves B’s head intact across failure and retry', async () => {
   await draft(a, 'page-A');
   await draft(b, 'B-previous');
   await confirm(b);
@@ -366,9 +346,8 @@ it('stage acceptance uses the scoped revision and leaves both B slots intact acr
   const wo = (await order('仅 A 的阶段验收')).workOrder;
   const path = '/api/work-orders/' + wo.id;
   const scope = await call('GET', path + '/acceptance-scope');
-  const before = drafts(b);
-  // A same-main-HTML page bundle update still creates a new draft revision.
-  await draft(a, 'page-A');
+  const before = head(b);
+  saveAtomicPage(app.db, a, 'page-A', { assets: { 'assets/local.svg': Buffer.from('<svg/>') } });
   assert.equal(
     (
       await app.inject({
@@ -394,13 +373,13 @@ it('stage acceptance uses the scoped revision and leaves both B slots intact acr
   );
   assert.equal(version(a), 0);
   assert.equal(version(b), 1);
-  assert.deepEqual(drafts(b), before);
+  assert.deepEqual(head(b), before);
   assert.equal((await call('GET', path)).workOrder.status, wo.status);
   app.db.exec('DROP TRIGGER stage_fault');
   await call('POST', path + '/stage-action', { action: 'accept', revision: fresh.revision });
   assert.equal(version(a), 1);
   assert.equal(version(b), 1);
-  assert.deepEqual(drafts(b), before);
+  assert.deepEqual(head(b), before);
 });
 
 it('batch acceptance rolls back earlier orders when a later milestone fails, including annotations and audit state', async () => {
@@ -442,17 +421,15 @@ it('batch acceptance rolls back earlier orders when a later milestone fails, inc
 });
 
 it('reports a sub-screen-only change and a shared-asset-only change before and after freezing', async () => {
-  const folder = join(root, 'assets/release-test/pages', a);
-  const css = join(root, 'assets/release-test', 'theme.css');
-  writeFileSync(css, '/* unchanged */');
-  await draft(a, '<link rel="stylesheet" href="../../theme.css">same entry');
-  writeFileSync(join(folder, 'second.html'), '<p>old sub-screen</p>');
-  writeFileSync(join(folder, 'entries.json'), JSON.stringify([{ file: 'second.html', title: 'second' }]));
+  const css = createSharedAsset(app.db, {projectId: project, logicalPath: 'theme/style.css', kind: 'css', content: '/* unchanged */'});
+  publishSharedAsset(app.db, css.id, 'test');
+  saveAtomicPage(app.db, a, screens('same entry', 'old sub-screen'));
   await snap('A');
   const url = '/api/projects/' + project + '/snapshots/changelog-suggestions';
   assert.equal((await call('GET', url)).diff.changedPages.length, 0);
-  writeFileSync(join(folder, 'second.html'), '<p>new sub-screen</p>');
-  writeFileSync(css, '/* changed shared theme */');
+  saveAtomicPage(app.db, a, screens('same entry', 'new sub-screen'));
+  saveSharedDraft(app.db, css.id, '/* changed shared theme */');
+  publishSharedAsset(app.db, css.id, 'test');
   await confirm(a);
   const preview = await call('GET', url);
   assert.ok(preview.diff.sharedAssetsChanged);
