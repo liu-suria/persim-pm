@@ -135,7 +135,7 @@ export function resolveFrozenPackage(db: DatabaseSync, version: FrozenVersionRef
 }
 
 /** Every sealed v2 package of the page that can stand in for an unrecorded version (standsInForUnrecorded), oldest first. */
-export function standInPackages(db: DatabaseSync, contentHash: string, pageId: string): Array<{ id: string; created_at: string }> {
+function standInPackages(db: DatabaseSync, contentHash: string, pageId: string): Array<{ id: string; created_at: string }> {
   return (
     db
       .prepare(

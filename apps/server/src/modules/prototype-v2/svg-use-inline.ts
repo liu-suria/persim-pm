@@ -97,6 +97,14 @@ export function inlineSvgUseReferences(html: string, readSvg: (file: string) => 
     // Nested members of the closure are copied with their ancestor, not again on their own.
     const roots = closure.filter(ref => !closure.some(other => other !== ref && elements(byId.get(other)!).includes(byId.get(ref)!)));
     const suffix = '--' + sha256(file).slice(0, 8);
+    // An id nothing in the document or another copy uses yet: the id itself, else `id--<file hash>[-n]`.
+    const reserved = new Set<string>();
+    const freeId = (own: string) => {
+      let next = own;
+      for (let n = 1; taken.has(next) || reserved.has(next); n++) next = own + suffix + (n > 1 ? '-' + n : '');
+      reserved.add(next);
+      return next;
+    };
     // Every id the copies carry (referenced or not) that the document or another copy already uses is renamed,
     // so a copy never takes over a page element's id; references inside the copies follow the new names.
     const rename = new Map<string, string>();
@@ -110,10 +118,16 @@ export function inlineSvgUseReferences(html: string, readSvg: (file: string) => 
       for (const node of [copy, ...elements(copy)]) {
         const own = attr(node, 'id');
         if (own === undefined || rename.has(own)) continue;
-        rename.set(own, placed.get(file + '#' + own) ?? (taken.has(own) ? own + suffix : own));
+        rename.set(own, placed.get(file + '#' + own) ?? freeId(own));
       }
     }
     for (const ref of closure) if (!rename.has(ref)) rename.set(ref, placed.get(file + '#' + ref)!);
+    const renameIdSelectors = (css: string) =>
+      css.replace(/#(-?[A-Za-z_][\w-]*)/g, (m, r: string, at: number) => {
+        // Not inside url(#...) (renamed above) and only an id the copy renamed.
+        const before = css.slice(Math.max(0, at - 5), at);
+        return rename.has(r) && rename.get(r) !== r && !/url\(\s*["']?$/.test(before) ? '#' + rename.get(r) : m;
+      });
     const renameUrls = (text: string) =>
       text.replace(/url\(\s*(["']?)#([^"')\s]+)\1\s*\)/g, (m, q: string, r: string) => (rename.has(r) ? `url(${q}#${rename.get(r)}${q})` : m));
     for (const copy of copies) {
@@ -125,7 +139,12 @@ export function inlineSvgUseReferences(html: string, readSvg: (file: string) => 
           } else a.value = renameUrls(a.value);
         }
         for (const child of node.childNodes) {
-          if (child.nodeName === '#text') (child as DefaultTreeAdapterTypes.TextNode).value = renameUrls((child as DefaultTreeAdapterTypes.TextNode).value);
+          if (child.nodeName !== '#text') continue;
+          const text = child as DefaultTreeAdapterTypes.TextNode;
+          text.value = renameUrls(text.value);
+          // A copied <style> also selects by id (`#total{...}`): it follows the rename, so it never styles the
+          // page's own element of that id.
+          if (node.tagName === 'style') text.value = renameIdSelectors(text.value);
         }
       }
       sprite.push(serializeOuter(copy));

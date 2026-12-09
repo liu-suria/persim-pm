@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { sha256 } from '../../utils/ids.js';
-import { isSealedV2Package, recordedFrozenPackage, standInPackages } from '../prototype-v2/frozen-identity.js';
+import { isSealedV2Package, recordedFrozenPackage, resolveFrozenPackage } from '../prototype-v2/frozen-identity.js';
 
 export interface SnapshotPageRef {
   id: string;
@@ -23,8 +23,8 @@ export interface SnapshotPackage {
  *   are immutable, so it is trusted as is. A package written onto the version only afterwards is not trusted;
  *   the version is treated as one that recorded none. The snapshot's frozen files come
  *   from the version's legacy file list and need not hold the package's own assets, so they are not consulted.
- * - The confirmed version recorded no package: the candidate is the sealed v2 package that can stand in for it
- *   (standInPackages) and was the newest when the snapshot was published (else the oldest), never the head, and it stands in only when it is exactly what the
+ * - The confirmed version recorded no package: the candidate is the stand-in resolveFrozenPackage gives (the
+ *   oldest that can stand in, the same one the release precheck compares with), never the head, and it stands in only when it is exactly what the
  *   snapshot froze: its index.html has the frozen main document's hash and every other file of it is frozen
  *   with the same hash.
  * - Otherwise (no confirmed version, or no candidate passes) none: the frozen files render.
@@ -51,9 +51,12 @@ export function resolveSnapshotPackage(
         | { package_id: string | null; content_hash: string | null; content: string | null; confirmed_at: string | null }
         | undefined)
     : undefined;
+  // A snapshot item an earlier build wrote naming the version's own package_id (one written onto the version
+  // after it was finalized) names what the version recorded, not a draft: it is not a rejection, so such a
+  // snapshot still activates and renders its frozen files when no stand-in passes.
   const settle = (packageId: string | null): SnapshotPackage => ({
     packageId,
-    recordedRejected: Boolean(recorded) && recorded !== packageId,
+    recordedRejected: Boolean(recorded) && recorded !== packageId && recorded !== (version?.package_id ?? null),
   });
   if (!version) return settle(null);
 
@@ -67,16 +70,10 @@ export function resolveSnapshotPackage(
     return settle(isSealedV2Package(db, recordedAtFinalize, pageId) ? recordedAtFinalize : null);
   }
 
-  // No package recorded at finalize (none, or one written onto the version afterwards): the stand-in the
-  // snapshot showed when it was published, i.e. the newest one that existed then (an earlier build preferred
-  // the head, which was the newest), fixed by the snapshot's own time so a later package never changes it. A
-  // snapshot published before any stand-in existed keeps the oldest one, as it has rendered since.
-  const standIns = standInPackages(db, ref.content_hash, pageId);
-  const published = (db.prepare('SELECT created_at FROM review_snapshots WHERE id = ?').get(snapshotId) as { created_at?: string } | undefined)
-    ?.created_at;
-  const publishedAt = published ? Date.parse(published) : NaN;
-  const before = Number.isFinite(publishedAt) ? standIns.filter(p => Date.parse(p.created_at) <= publishedAt) : [];
-  const candidate = (before.length ? before[before.length - 1] : standIns[0])?.id ?? null;
+  // No package recorded at finalize (none, or one written onto the version afterwards): the same stand-in the
+  // release precheck compares the head with (resolveFrozenPackage, the oldest), so what the precheck accepts
+  // is exactly what the snapshot shows and a draft it flags never goes live in its place.
+  const candidate = resolveFrozenPackage(db, { ...ref, package_id: null }, pageId);
   if (!candidate) return settle(null);
   const consistent = db
     .prepare(

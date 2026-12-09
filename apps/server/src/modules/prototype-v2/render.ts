@@ -138,6 +138,14 @@ function resolveSharedVersionMap(
   return map;
 }
 
+function decodedPath(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 function rewriteUrlsInHtml(
   db: DatabaseSync,
   html: string,
@@ -172,7 +180,8 @@ function rewriteUrlsInHtml(
       const file = queryAt < 0 ? beforeHash : beforeHash.slice(0, queryAt);
       const query = queryAt < 0 ? '' : beforeHash.slice(queryAt + 1);
       if (opts.inlinePackageAssets) {
-        const pkgFile = readPackageFile(db, packageId, `assets/${file}`);
+        // A percent-encoded reference (`body%2Dregular.woff2`) names the file the browser would ask for decoded.
+        const pkgFile = readPackageFile(db, packageId, `assets/${file}`) ?? readPackageFile(db, packageId, `assets/${decodedPath(file)}`);
         if (pkgFile) {
           const mime = pkgFile.mime || 'application/octet-stream';
           return `${prefix}data:${mime};base64,${Buffer.from(pkgFile.bytes).toString('base64')}${fragment}`;
@@ -310,7 +319,9 @@ export function renderAtomicDocument(
   if (opts.inlineSharedAssets) {
     // A sprite `<use>` cannot load the data: URL the asset rewrite below would give it: inline its symbol.
     rawHtml = inlineSvgUseReferences(rawHtml, file => {
-      const svg = /\.svg$/i.test(file) ? readPackageFile(db, opts.packageId, `assets/${file}`) : undefined;
+      const svg = /\.svg$/i.test(file)
+        ? (readPackageFile(db, opts.packageId, `assets/${file}`) ?? readPackageFile(db, opts.packageId, `assets/${decodedPath(file)}`))
+        : undefined;
       return svg ? new TextDecoder().decode(svg.bytes) : undefined;
     });
   }

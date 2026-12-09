@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { UnconfirmedReleaseItem } from '@persim/shared';
 import { pagePackageFingerprint, type SharedPackageFiles } from '../drafts/package-fingerprint.js';
 import { readHead } from '../prototype-v2/heads.js';
-import { headMatchesFrozenVersion, recordedFrozenPackage } from '../prototype-v2/frozen-identity.js';
+import { headMatchesFrozenVersion, missingLocalReferences, recordedFrozenPackage } from '../prototype-v2/frozen-identity.js';
 import { buildCurrentManifest } from './snapshot-manifest.js';
 
 export interface ReleaseMilestone {
@@ -52,6 +52,15 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
         if (v2Head) {
           // Same rule as finalizing: the version froze this very package (headMatchesFrozenVersion).
           if (!headMatchesFrozenVersion(db, ms, v2Head.draft_package_id)) reason = 'draft_changed';
+          else {
+            // The frozen package itself links a local file it lacks (frozen before finalizing checked it):
+            // publishing it would ship a broken link, so it waits like any package that cannot be published.
+            const missing = missingLocalReferences(db, v2Head.draft_package_id);
+            if (missing.length) {
+              reason = 'package_unavailable';
+              detail = '页面引用的本地文件不在页面包中：' + missing.slice(0, 5).join('、');
+            }
+          }
         } else if (current && (current.content_hash || sha256(String(current.content))) !== ms.content_hash) {
           reason = 'draft_changed';
         }

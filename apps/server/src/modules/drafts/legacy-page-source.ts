@@ -134,7 +134,10 @@ function carryRef(
   // gate judges, and a link to no file loses nothing. A linked file a package cannot hold is refused below.
   if (link && (!bytes || /\.html?$/i.test(rel))) return undefined;
   if (!bytes || !isAllowedAssetPath(target)) {
-    if (gateRefuses) return undefined;
+    // An absolute download link to this very page's file (`<a href="/project-assets/<slug>/pages/<id>/manual.pdf">`)
+    // that exists but cannot be a package asset is refused like a relative one: the gate does not refuse a link,
+    // so it would be dropped silently. Other absolute references stay for the gate to refuse.
+    if (gateRefuses && !(link && self && bytes)) return undefined;
     throw new CommandError(
       bytes
         ? '来源页面引用了无法带入原子原型 v2 的文件：' + rel + '（仅支持图片、字体、JSON、视频资源），请先迁移该页面'

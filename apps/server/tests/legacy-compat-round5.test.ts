@@ -13,6 +13,8 @@ import { headMatchesFrozenVersion, resolveFrozenPackage } from '../src/modules/p
 import { createSharedAsset, publishSharedAsset } from '../src/modules/prototype-v2/shared-assets.js';
 import { readCurrentDraft } from '../src/modules/drafts/service.js';
 import { inspectMilestone } from '../src/modules/drafts/milestone-preview.js';
+import { createHash } from 'node:crypto';
+import { resolveSnapshotPackage } from '../src/modules/review/snapshot-package.js';
 import { buildGuestCookieValue, GUEST_COOKIE_NAME, type GuestLinkRow } from '../src/modules/review-access/guest-session.js';
 
 let app: FastifyInstance, root: string, cookie: string, project: string, base: string, req: string, page: string;
@@ -282,17 +284,25 @@ it('shared CSS used only by headless pages travels with the bundle and the impor
 });
 
 // Review follow-ups.
-it('an unrecorded version\'s snapshot keeps the stand-in that was newest when it was published', async () => {
+it('an unrecorded version\'s snapshot shows exactly the package the release precheck accepted', async () => {
   saveAtomicPage(app.db, page, VIEWS_HTML);
   await confirm('page_html', page);
   const version = latestVersion()!;
   app.db.prepare("UPDATE milestones SET package_id = NULL, confirmed_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(version.id);
-  receiptDefault(); // the head when the snapshot is published, as an earlier build would have shown it
+  const reasons = async () => ((await ok('GET', base + '/snapshots/preflight')).unconfirmed as Array<{ id: string; reason: string }>)
+    .filter(item => item.id === page).map(item => item.reason);
+  // The head opens on receipt: the precheck flags it, so publishing without it shows the version (home).
+  receiptDefault();
+  assert.deepEqual(await reasons(), ['draft_changed']);
   await ok('POST', base + '/snapshots', { activate: true, acknowledgeUnconfirmed: true });
-  assert.equal(initialView((await render()).body), 'receipt');
-  saveAtomicPage(app.db, page, VIEWS_HTML); // back to the home-default package
+  assert.equal(initialView((await render()).body), 'home');
+  // Head moved back to the home-default package before publishing: the precheck passes and the snapshot agrees.
+  saveAtomicPage(app.db, page, VIEWS_HTML);
+  assert.deepEqual(await reasons(), []);
+  await ok('POST', base + '/snapshots', { activate: true });
+  assert.equal(initialView((await render()).body), 'home');
   saveAtomicPage(app.db, page, doc('<main>LATER</main>'));
-  assert.equal(initialView((await render()).body), 'receipt', 'a later head never changes it');
+  assert.equal(initialView((await render()).body), 'home', 'a later head never changes it');
 });
 
 it('a package written onto a version after it was finalized grants no asset and still lets a snapshot activate', async () => {
@@ -379,4 +389,73 @@ it('a headless page linking a file over the v2 size limit fails the export namin
   assert.equal(res.statusCode, 409, res.body.slice(0, 300));
   assert.match(res.json().error, /P-001 Page/);
   assert.match(res.json().error, /big\.png/);
+});
+
+// Review round 2 follow-ups.
+it('the release precheck holds back a frozen package that links a local file it lacks', async () => {
+  saveAtomicPage(app.db, page, doc('<main>V1</main>'));
+  await confirm('page_html', page);
+  const version = latestVersion()!;
+  const broken = saveAtomicPage(app.db, page, doc('<main>MANUAL<a href="./assets/manual.pdf">m</a></main>')).packageId;
+  // A version an earlier build froze from that head (finalized after the package existed).
+  app.db.prepare('UPDATE milestones SET package_id = ?, confirmed_at = ? WHERE id = ?').run(broken, new Date(Date.now() + 1000).toISOString(), version.id);
+  const items = ((await ok('GET', base + '/snapshots/preflight')).unconfirmed as Array<{ id: string; reason: string; detail?: string }>)
+    .filter(item => item.id === page);
+  assert.deepEqual(items.map(i => i.reason), ['package_unavailable']);
+  assert.match(String(items[0]!.detail), /assets\/manual\.pdf/);
+});
+
+it('a snapshot item an earlier build wrote naming a back-filled package is not a rejection', async () => {
+  const html = doc('<main>BACKFILL</main>');
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  // Every package of the page carries a file besides index.html, so none can stand in for the version.
+  saveAtomicPage(app.db, page, html, { assets: { 'assets/a.png': png } });
+  await confirm('page_html', page);
+  const version = latestVersion()!;
+  app.db.prepare("UPDATE milestones SET package_id = NULL, confirmed_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(version.id);
+  await ok('POST', base + '/snapshots', { activate: true, acknowledgeUnconfirmed: true });
+  const later = saveAtomicPage(app.db, page, html, { assets: { 'assets/extra.png': png } }).packageId;
+  app.db.prepare('UPDATE milestones SET package_id = ? WHERE id = ?').run(later, version.id);
+  const snapshot = app.db.prepare('SELECT id FROM review_snapshots WHERE project_id = ? ORDER BY created_at DESC LIMIT 1').get(project) as { id: string };
+  const resolved = resolveSnapshotPackage(app.db, {
+    projectId: project, snapshotId: snapshot.id, page: { id: page, packageId: later, confirmedVersion: version.version }, mainHtml: html,
+  });
+  assert.deepEqual(resolved, { packageId: null, recordedRejected: false });
+});
+
+it('a percent-encoded package asset is inlined in the review render', async () => {
+  saveAtomicPage(app.db, page, doc('<main><img src="./assets/logo%2Ddark.png" alt="">'
+    + '<svg><use href="./assets/ic%2Dons.svg#a"></use></svg></main>'), {
+    assets: {
+      'assets/logo-dark.png': Buffer.from('89504e470d0a1a0a', 'hex'),
+      'assets/ic-ons.svg': Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><symbol id="a"><path d="M0 0"/></symbol></svg>'),
+    },
+  });
+  const res = await render();
+  assert.match(res.body, /<img src="data:image\/png;base64,/);
+  assert.match(res.body, /<use href="#a">/);
+  assert.doesNotMatch(res.body, /logo%2Ddark|ic%2Dons/);
+});
+
+it('a copied symbol\'s id selectors follow its renames, and a generated id never repeats one in use', async () => {
+  const sprite = '<svg xmlns="http://www.w3.org/2000/svg"><symbol id="sum" viewBox="0 0 10 10">'
+    + '<style>#total{display:none}</style><rect id="total"/></symbol></svg>';
+  const suffix = '--' + createHash('sha256').update('s.svg').digest('hex').slice(0, 8);
+  saveAtomicPage(app.db, page, doc(`<main><input id="total"><i id="total${suffix}"></i><svg><use href="./assets/s.svg#sum"></use></svg></main>`), {
+    assets: { 'assets/s.svg': Buffer.from(sprite) },
+  });
+  const res = await render();
+  const renamed = /<rect id="([^"]+)"/.exec(res.body)?.[1];
+  assert.ok(renamed && renamed !== 'total' && renamed !== 'total' + suffix, String(renamed));
+  assert.match(res.body, new RegExp('#' + renamed + '\\{display:none\\}'));
+  assert.doesNotMatch(res.body, /#total\{display:none\}/);
+  for (const id of ['total', 'total' + suffix, renamed]) assert.equal(res.body.split('id="' + id + '"').length - 1, 1, id);
+});
+
+it('a headless page linking its own file by an absolute path a package cannot hold fails the export', async () => {
+  headlessPage(doc(`<main>DL<a href="/project-assets/compat5/pages/${page}/manual.pdf" download>manual</a></main>`), { 'manual.pdf': '%PDF-1.4 manual' });
+  const res = await exportBundle();
+  assert.equal(res.statusCode, 409, res.body.slice(0, 300));
+  assert.match(res.json().error, /P-001 Page/);
+  assert.match(res.json().error, /manual\.pdf/);
 });
