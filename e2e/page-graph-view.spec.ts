@@ -14,7 +14,7 @@ function graph(title: string, view: 'live' | 'published', release = 'R1', endpoi
     nodes: [{
       id: 'pg', projectId: 'demo', endpointId, endpointCode: 'WEB', endpointKind: 'desktop', endpointName: endpointId,
       requirementId: 'r1', requirementCode: 'R1', requirementTitle: '核对菜单', code: 'P1', title,
-      entryFile: 'index.html', menuPath: '设置', canonicalKey: 'screen', sourcePageId: null, updatedAt: '',
+      menuPath: '设置', canonicalKey: 'screen', sourcePageId: null, updatedAt: '',
       confirmedVersion: 1, reviewStatus: 'ready', inDegree: 0, outDegree: 0, isOrphan: true, isDeadEnd: true,
     }],
     edges: [], health: {
