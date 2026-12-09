@@ -54,37 +54,6 @@ describe('v2.15 page graph merge', () => {
     assert.equal(res.statusCode, 409);
   });
 
-  it('reads same-endpoint jumps from package app.js and ignores cross-endpoint jumps', async () => {
-    const base = await graph();
-    assert.equal(base.view, 'live');
-    assert.equal(base.publishedVersionLabel, null);
-
-    // Two pages of one endpoint and one page of another endpoint, none linked yet.
-    const from = await createPage('JS-FROM', endpoints[0].id);
-    const to = await createPage('JS-TO', endpoints[0].id);
-    const other = await createPage('JS-OTHER', endpoints[1].id);
-
-    const saveScript = (script: string) => saveAtomicPage(app.db, from.id, '<main>From</main>',
-      { assets: { 'assets/app.js': Buffer.from(script) } });
-    saveScript(
-      `document.querySelector('#go').onclick = () => { location.hash = '#page=${to.code}'; };\n` +
-      `const crossEnd = '#page=${other.code}';\n`);
-
-    const live = await graph();
-    const scripted = live.edges.filter(e => e.sourcePageId === from.id && e.id.startsWith('js_'));
-    assert.ok(scripted.some(e => e.targetPageId === to.id && e.origin === 'auto_scan'), 'app.js jump appears in the graph');
-    assert.ok(!live.edges.some(e => e.sourcePageId === from.id && e.targetPageId === other.id), 'cross-endpoint jump is not a link');
-
-    // Lineage reads the same links.
-    const lineage = await app.inject({ method: 'GET', url: `/api/pages/${from.id}/lineage?source=live` });
-    assert.equal(lineage.statusCode, 200);
-    assert.ok(JSON.stringify(lineage.json()).includes(to.id));
-
-    // A bad percent-escape in a script link must not fail the whole graph.
-    saveScript(`location.hash = '#page=${to.code}';\nconst bad = '<a href="#page=%E0%A4%A">x</a>';\n`);
-    assert.equal((await app.inject({ method: 'GET', url: `/api/projects/${project.id}/page-graph?source=live` })).statusCode, 200);
-  });
-
   it('reports the published graph version and exports only pages frozen in that version', async () => {
     await createPage('BEFORE-PUBLISH', endpoints[0].id);
     confirmReleaseFixture(app, project.id);

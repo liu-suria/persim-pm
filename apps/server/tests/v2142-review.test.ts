@@ -232,7 +232,7 @@ describe('v2.14.2 review and data hygiene', () => {
     assert.equal(app.db.prepare("SELECT id FROM review_snapshots WHERE status='active'").get()!.id, id);
   });
 
-  it('R7 isolates null-endpoint codes and purges only unreferenced data after commit', async () => {
+  it('R7 isolates null-endpoint codes, keeps released pages from purge and purges only unreferenced data after commit', async () => {
     const other = (await ok('POST', '/api/projects', { name: 'Other', slug: 'other-fixture' })).id;
     const otherReq = (await ok('POST', '/api/projects/' + other + '/requirements', { title: 'Other' })).id;
     await ok('POST', '/api/requirements/' + otherReq + '/pages', { title: 'Other', code: 'PG-999-v88', endpointId: null });
@@ -253,17 +253,23 @@ describe('v2.14.2 review and data hygiene', () => {
     await ok('DELETE', url);
     assert.ok(app.db.prepare('SELECT 1 FROM page_heads WHERE page_id=?').get(page));
     assert.equal(await hasTodo(), false);
+    // The active release still shows the page: purging it would delete the package that release renders.
+    const inRelease = await request('DELETE', url + '/purge');
+    assert.equal(inRelease.statusCode, 409);
+    assert.equal(inRelease.json().code, 'page_in_release');
+    assert.match((await request('GET', render)).body, /frozen/);
+    const replacement = (await ok('POST', snapshots(), { activate: true })).snapshot.id;
+    await ok('DELETE', snapshots() + '/' + active);
     app.db.exec("CREATE TRIGGER reject_purge BEFORE DELETE ON pages BEGIN SELECT RAISE(ABORT,'fixture'); END");
     assert.equal((await request('DELETE', url + '/purge')).statusCode, 500);
     assert.ok(app.db.prepare('SELECT 1 FROM page_heads WHERE page_id=?').get(page));
     app.db.exec('DROP TRIGGER reject_purge');
     app.db.prepare("INSERT INTO review_content_blobs VALUES('orphan',x'00')").run();
     await ok('DELETE', url + '/purge');
-    const frozen = await request('GET', render);
     assert.equal(app.db.prepare('SELECT status FROM annotations WHERE id=?').get(annotation)!.status, 'dismissed');
     assert.equal(await hasTodo(), false);
     assert.equal(app.db.prepare("SELECT 1 FROM review_content_blobs WHERE hash='orphan'").get(), undefined);
-    assert.ok(app.db.prepare('SELECT 1 FROM review_snapshot_files f JOIN review_content_blobs b ON b.hash=f.hash WHERE f.snapshot_id=?').get(active));
+    assert.ok(app.db.prepare('SELECT 1 FROM review_snapshot_files f JOIN review_content_blobs b ON b.hash=f.hash WHERE f.snapshot_id=?').get(replacement));
     for (const id of [project, other]) app.db.prepare('INSERT OR IGNORE INTO runtime_revisions VALUES(?,1)').run('page_links:' + id);
     const otherDir = join(dir, 'assets', 'other-fixture');
     mkdirSync(otherDir, { recursive: true });
@@ -273,8 +279,6 @@ describe('v2.14.2 review and data hygiene', () => {
     assert.equal(count('review_content_blobs'), 0);
     assert.equal(app.db.prepare('SELECT 1 FROM runtime_revisions WHERE key=?').get('page_links:' + project), undefined);
     assert.ok(app.db.prepare('SELECT 1 FROM runtime_revisions WHERE key=?').get('page_links:' + other));
-    assert.equal(frozen.statusCode, 200, 'purging a page must retain its published package: ' + frozen.body.slice(0, 150));
-    assert.match(frozen.body, /frozen/);
   });
 
   it('R8 identifies every missing required table and labels database-only backups', async () => {
