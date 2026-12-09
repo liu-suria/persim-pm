@@ -315,7 +315,6 @@ export function listProjectFlows(
         requirementTitle: row.page_req_title ?? '',
         endpointId: row.page_endpoint_id,
         canonicalKey: row.canonical_key,
-        entryFile: row.entry_file ?? 'index.html',
         ...(row.page_change_note ? { changeNote: row.page_change_note } : {}),
         ...(specBullets.length > 0 ? { specBullets } : {})
       };

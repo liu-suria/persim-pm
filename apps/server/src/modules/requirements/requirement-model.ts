@@ -166,7 +166,6 @@ export function mapPageRow(
     changeItems,
     specMd: String(row.spec_md ?? ''),
     title: row.title,
-    entryFile: row.entry_file,
     ...(entries.length > 0 ? { entries } : {}),
     sortOrder: Number(row.sort_order ?? 0),
     isReusable: Boolean(row.is_reusable),
