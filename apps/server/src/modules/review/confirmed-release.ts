@@ -91,7 +91,7 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string) {
 }
 
 /** Every active shared asset's latest published version: what a release renders with, frozen. */
-export function publishedSharedAssetPins(db: DatabaseSync, projectId: string) {
+function publishedSharedAssetPins(db: DatabaseSync, projectId: string) {
   const rows = db
     .prepare(
       `SELECT sa.logical_path, sa.latest_version, sav.blob_hash

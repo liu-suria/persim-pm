@@ -251,7 +251,7 @@ const renderedHtmlCache = new BoundedCache<string, { isolated: string; etag: str
 });
 
 /** The isolated prototype document, reused while the page HTML, the grant roots and the snapshot are unchanged. */
-export function renderPrototypeHtml(html: string, bootstrap: PrototypeBootstrap): { isolated: string; etag: string } {
+function renderPrototypeHtml(html: string, bootstrap: PrototypeBootstrap): { isolated: string; etag: string } {
   const cacheKey = createHash('sha256')
     .update(html)
     .update('\0')

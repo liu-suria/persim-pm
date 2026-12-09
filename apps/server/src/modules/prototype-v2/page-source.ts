@@ -14,7 +14,7 @@ export type PagePackageSource =
 /** A release from before pages were frozen as packages: kept as a read-only record, never rendered. */
 export const ARCHIVED_RELEASE_ERROR = '该评审版本是旧格式存档，原型画面不再提供，请查看当前评审版本';
 /** A page whose latest finalized version predates packages. */
-export const UNPACKAGED_VERSION_ERROR = '该页面的已定稿版本是旧格式，请重新定稿';
+const UNPACKAGED_VERSION_ERROR = '该页面的已定稿版本是旧格式，请重新定稿';
 
 export interface LatestPageMilestone {
   id: string;
