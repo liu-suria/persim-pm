@@ -144,8 +144,9 @@ describe('Suria PM v2.0.6 Formal Review Site Backend', () => {
     });
     assert.equal(depContractRes.statusCode, 201);
 
-    // Create project members: dev, admin, customer (viewer)
+    // The PM receives issue notifications raised by the developer.
     for (const m of [
+      { username: 'issue_pm', displayName: 'Issue PM', role: 'pm', password: 'review-password-123' },
       { username: 'dev_alice', displayName: 'Alice Dev', role: 'dev', password: 'secret-dev' },
       { username: 'admin_bob', displayName: 'Bob Admin', role: 'admin', password: 'secret-admin' },
       { username: 'viewer_carl', displayName: 'Carl Viewer', role: 'customer', password: 'secret-viewer' }

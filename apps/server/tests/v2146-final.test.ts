@@ -171,7 +171,7 @@ describe('v2.14 final server review', () => {
       const { spec } = await ok('POST', base + '/specs', { kind: 'release_log', key, label: key,
         value: { title: key, content, ...targets } });
       const { notification, notifiedCount } = await ok('POST', base + '/release-notify', { title: '发版更新：' + key, body: content,
-        entityType: 'requirement', entityId: req, ...(key === 'pages' ? { releaseLogId: spec.id } : {}) });
+        entityType: 'requirement', entityId: req, releaseLogId: spec.id });
       assert.equal(notification.entityId, spec.id);
       assert.equal(notifiedCount, 1);
       for (const reader of [partial, full]) {
@@ -231,7 +231,7 @@ describe('v2.14 final server review', () => {
     app.db.exec('DELETE FROM notifications');
     const insert = app.db.prepare(`INSERT INTO notifications(id, project_id,type,title,body,target_id,target_member_ids_json,created_at)
       VALUES(?,?,'work_order.reopened','Message','body',?,?,?)`);
-    insert.run('all', project, order, '[]', '2020');
+    insert.run('all', project, order, null, '2020');
     insert.run('mine', project, order, JSON.stringify([reader.id]), '2021');
     for (let i = 0; i < 205; i++) insert.run('other-' + i, project, order, JSON.stringify([other.id]), '2022');
     const wb = await ok('GET', inbox + '?limit=1&unreadOnly=1', undefined, admin);

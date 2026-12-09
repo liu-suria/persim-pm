@@ -479,6 +479,11 @@ describe('Suria PM v2.0.4 System Settings, Site Context, CRUD, Notifications & S
       payload: { note: '已达标' }
     });
 
+    // The issue notification needs a recipient matched by its project rule.
+    const memberRes = await app.inject({ method: 'POST', url: `/api/projects/${projectAId}/members`,
+      payload: { username: 'issue_reader', password: 'review-password-123', role: 'pm', scopeType: 'project' } });
+    assert.equal(memberRes.statusCode, 201, memberRes.body);
+
     // Create dev issue & reply -> notifications
     const issueRes = await app.inject({
       method: 'POST',

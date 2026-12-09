@@ -360,6 +360,9 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
   });
 
   it('Test 4: Formal review annotation automatically creates workbench notification', async () => {
+    const recipient = await app.inject({ method: 'POST', url: `/api/projects/${projectId}/members`,
+      payload: { username: 'annotation_reader', password: 'review-password-123', role: 'pm', scopeType: 'project' } });
+    assert.equal(recipient.statusCode, 201, recipient.body);
     const longContent = '客户批注：按钮颜色需要更醒目，且在移动端需要增加点击热区大小，方便单手操作。'.repeat(4);
     const annRes = await app.inject({
       method: 'POST',

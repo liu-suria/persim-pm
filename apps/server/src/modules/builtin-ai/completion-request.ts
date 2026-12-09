@@ -19,10 +19,13 @@ function recordAiUsage(
   }
 ) {
   if (!db) return;
+  const promptTokens = Number(entry.usage?.prompt_tokens ?? 0) || 0;
+  const reportedCompletion = Number(entry.usage?.completion_tokens ?? 0) || 0;
+  const totalTokens = Number(entry.usage?.total_tokens ?? promptTokens + reportedCompletion) || 0;
+  // Charge any tokens without a breakdown at the output rate.
+  const completionTokens = entry.usage?.prompt_tokens == null || entry.usage?.completion_tokens == null
+    ? Math.max(reportedCompletion, totalTokens - promptTokens) : reportedCompletion;
   try {
-    const promptTokens = Number(entry.usage?.prompt_tokens ?? 0) || 0;
-    const completionTokens = Number(entry.usage?.completion_tokens ?? 0) || 0;
-    const totalTokens = Number(entry.usage?.total_tokens ?? promptTokens + completionTokens) || 0;
     db.prepare(
       `INSERT INTO ai_usage_logs
          (id, project_id, integration_id, model, action, status, prompt_tokens, completion_tokens, total_tokens, latency_ms, error_message, created_at)
@@ -41,9 +44,13 @@ function recordAiUsage(
       (entry.errorMessage ?? '').slice(0, 300),
       nowIso()
     );
-    if (totalTokens > 0) queueBudgetWarning(db);
   } catch {
-    // Non-fatal: never break AI responses if usage logging fails
+    // Non-fatal: never break AI responses if usage logging fails.
+    return;
+  }
+  if (totalTokens > 0) {
+    try { queueBudgetWarning(db); }
+    catch { process.emitWarning('AI 预算不可用，本次用量已记录，预算预警未完成'); }
   }
 }
 

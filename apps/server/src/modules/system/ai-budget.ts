@@ -50,22 +50,17 @@ export function readAiBudgetConfig(db: DatabaseSync): AiBudgetConfig {
 export function computeMonthlyAiSpend(db: DatabaseSync, config: AiBudgetConfig) {
   const now = new Date();
   const monthStart = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01T00:00:00.000Z`;
-  let rows: Array<{ model: string; calls: number; prompt_tokens: number; completion_tokens: number }> = [];
-  try {
-    rows = db
-      .prepare(
-        `SELECT model, COUNT(*) AS calls,
-                COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
-                COALESCE(SUM(completion_tokens), 0) AS completion_tokens
-         FROM ai_usage_logs
-         WHERE created_at >= ? AND created_at < ?
-         GROUP BY model
-         ORDER BY prompt_tokens + completion_tokens DESC`
-      )
-      .all(monthStart, new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString()) as typeof rows;
-  } catch {
-    rows = [];
-  }
+  const rows = db
+    .prepare(
+      `SELECT model, COUNT(*) AS calls,
+              COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+              COALESCE(SUM(completion_tokens), 0) AS completion_tokens
+       FROM ai_usage_logs
+       WHERE created_at >= ? AND created_at < ?
+       GROUP BY model
+       ORDER BY prompt_tokens + completion_tokens DESC`
+    )
+    .all(monthStart, new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString()) as Array<{ model: string; calls: number; prompt_tokens: number; completion_tokens: number }>;
 
   const fallbackPricing = config.pricingPer1MTokens.default ?? { inputUsdPer1M: 0.5, outputUsdPer1M: 1.5 };
   let totalUsd = 0;

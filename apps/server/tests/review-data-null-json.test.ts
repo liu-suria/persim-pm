@@ -31,7 +31,7 @@ it('review data loads when stored API docs, release logs, status audits or speci
   const specs = (body.specialSpecs as Array<{ id: string; markdown: string; category: string }>)
     .filter(spec => spec.id.startsWith('spec')).map(spec => [spec.id, spec.markdown, spec.category]).sort();
   assert.deepEqual(specs, [['spec-ok', 'object rule', 'delivery'], ['spec-text', 'plain markdown rule', 'plain']]);
-  // A release log without a usable object falls back to its label, as arrays and strings always did.
+  // Only a usable release log with an explicit scope can be authorized.
   const logs = (body.updateRecords as Array<{ id: string; title: string }>).map(log => [log.id, log.title]).sort();
-  assert.deepEqual(logs, [['l1', 'Log 1'], ['l2', 'Log 2'], ['l3', 'Log 3'], ['release-ok', 'Release 1']]);
+  assert.deepEqual(logs, [['release-ok', 'Release 1']]);
 });

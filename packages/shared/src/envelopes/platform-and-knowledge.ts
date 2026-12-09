@@ -333,7 +333,7 @@ export interface NotificationRecord {
   targetId: string | null;
   entityType: string;
   entityId: string | null;
-  targetMemberIds: string[];
+  targetMemberIds: string[] | null;
   isRead: boolean;
   createdAt: string;
 }
