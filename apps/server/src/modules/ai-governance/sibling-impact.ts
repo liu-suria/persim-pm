@@ -61,7 +61,7 @@ export function computeWorkOrderSiblingChecklist(
     wo.requirement_id
       ? db
           .prepare(
-            `SELECT p.id, p.code, p.title, p.endpoint_id, p.menu_path, p.entry_file, e.name AS endpoint_name
+            `SELECT p.id, p.code, p.title, p.endpoint_id, p.menu_path, e.name AS endpoint_name
              FROM pages p
              LEFT JOIN endpoints e ON e.id = p.endpoint_id AND e.project_id = p.project_id
              WHERE p.requirement_id = ? AND p.deleted_at IS NULL AND COALESCE(p.review_status, 'ready') != 'deprecated'
@@ -71,7 +71,7 @@ export function computeWorkOrderSiblingChecklist(
       : wo.page_id
         ? db
             .prepare(
-              `SELECT p.id, p.code, p.title, p.endpoint_id, p.menu_path, p.entry_file, e.name AS endpoint_name
+              `SELECT p.id, p.code, p.title, p.endpoint_id, p.menu_path, e.name AS endpoint_name
                FROM pages p
                LEFT JOIN endpoints e ON e.id = p.endpoint_id AND e.project_id = p.project_id
                WHERE p.id = ? AND p.deleted_at IS NULL`
@@ -84,7 +84,6 @@ export function computeWorkOrderSiblingChecklist(
     title: string;
     endpoint_id: string | null;
     menu_path: string | null;
-    entry_file: string;
     endpoint_name: string | null;
   }>;
 

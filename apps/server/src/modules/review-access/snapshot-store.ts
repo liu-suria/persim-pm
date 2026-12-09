@@ -23,8 +23,6 @@ export type SnapshotItem = {
   title: string;
   contentHash: string;
   acceptanceHash?: string;
-  entryFile?: string;
-  entry_file?: string;
   bundleHash?: string;
   packageId?: string | null;
   requirementId?: string;
@@ -155,7 +153,6 @@ function mapManifestItemToRow(item: SnapshotItem, kind: 'pages' | 'requirements'
     spec_md: item.specMd ?? item.spec_md ?? '',
     is_reusable: rawReusable ? 1 : 0,
     title: item.title,
-    entry_file: item.entryFile ?? item.entry_file ?? 'index.html',
     menu_path: item.menuPath ?? item.menu_path ?? '',
     canonical_key: item.canonicalKey ?? item.canonical_key ?? '',
     source_page_id:

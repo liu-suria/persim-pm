@@ -238,7 +238,6 @@ export function assembleReviewDataPayload(params: AssembleReviewDataParams) {
       specMd: String(pg.spec_md ?? pg.specMd ?? '').trim(),
       isReusable: Boolean(pg.is_reusable ?? pg.isReusable),
       title: pg.title,
-      entryFile: pg.entry_file ?? pg.entryFile ?? 'index.html',
       menuPath: String(pg.menu_path ?? pg.menuPath ?? '').trim(),
       canonicalKey: String(pg.canonical_key ?? pg.canonicalKey ?? '').trim(),
       sourcePageId: (pg.source_page_id ?? pg.sourcePageId)

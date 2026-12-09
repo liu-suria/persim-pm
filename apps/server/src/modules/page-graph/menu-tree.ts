@@ -150,7 +150,7 @@ export function buildMenuBlueprint(
         String(b.updated_at).localeCompare(String(a.updated_at)) || String(b.created_at).localeCompare(String(a.created_at)))
     : db
     .prepare(
-      `SELECT id, project_id, requirement_id, endpoint_id, code, title, entry_file,
+      `SELECT id, project_id, requirement_id, endpoint_id, code, title,
               sort_order, menu_path, canonical_key, source_page_id, confirmed_version,
               review_status, created_at, updated_at
        FROM pages

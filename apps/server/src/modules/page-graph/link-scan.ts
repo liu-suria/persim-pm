@@ -217,14 +217,10 @@ export function resolveTargetPage(
   const candidates = projectPages.filter(p => {
     if (p.id === sourcePage.id) return false;
     const codeLower = p.code.trim().toLowerCase();
-    const entryLower = p.entry_file.trim().toLowerCase();
-    const entryBase = entryLower.replace(/\.html?$/i, '');
     const canonicalLower = (p.canonical_key || '').trim().toLowerCase();
     return (
       p.id.toLowerCase() === needle ||
       codeLower === needle ||
-      entryLower === needle ||
-      entryBase === needle ||
       canonicalLower === needle ||
       (canonicalLower.includes('::') && canonicalLower.split('::').pop() === needle)
     );

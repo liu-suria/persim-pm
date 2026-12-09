@@ -84,7 +84,7 @@ export async function registerCoreDomainModules(
   app: FastifyInstance,
   deps: DomainRegistryDeps
 ): Promise<void> {
-  const { dbPath, requireAuth, assetsRootDir, domainProvisioningDeps } = deps;
+  const { dbPath, requireAuth, domainProvisioningDeps } = deps;
 
   // 1. Platform Domain (Auth, System Ops, Governance, Webhooks, Jobs)
   registerSessionLifecycle(app);
@@ -110,7 +110,7 @@ export async function registerCoreDomainModules(
   // 2. Project Core Domain (Projects, Portable Bundles, Config, Domains, Lifecycle)
   registerIntake(app);
   await registerProjectRoutes(app);
-  await registerPortableProjectRoutes(app, { assetsRootDir });
+  await registerPortableProjectRoutes(app);
   await registerDomainProvisioningRoutes(app, { provisionDeps: domainProvisioningDeps });
   await registerProjectConfigRoutes(app, { onStatusKeyRenamed: renameStatusNotificationRule });
   registerReviewMemberSessionRoutes(app);

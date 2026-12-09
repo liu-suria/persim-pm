@@ -85,6 +85,7 @@ export function confirmMilestoneInTx(
   const ts = nowIso();
 
   const currentRow = readCurrentDraft(db, entityType, entityId);
+  if (!currentRow && entityType === 'page_html') throw new CommandError('页面还没有原型包，无法定稿', 409);
   if(input.expectedRevision !== undefined && input.expectedRevision !== (currentRow?.revision ?? null))
     throw new CommandError('草稿版本已变化，请核对最新稿后重试。', 409);
   if (!currentRow) throw new CommandError('当前没有可确认为里程碑的工作草稿', 400);

@@ -58,7 +58,6 @@ export interface SnapshotPageItem {
   specMd?: string;
   isReusable?: boolean;
   title: string;
-  entryFile?: string;
   menuPath?: string;
   canonicalKey?: string;
   sourcePageId?: string | null;
@@ -195,7 +194,7 @@ export function buildCurrentManifest(
     .prepare(
       `SELECT id, project_id, requirement_id, endpoint_id, code,
               base_code, version_num, legacy_code, change_role, change_note, change_items_json, spec_md,
-              is_reusable, title, entry_file, menu_path, canonical_key, source_page_id,
+              is_reusable, title, menu_path, canonical_key, source_page_id,
               sort_order, review_status, confirmed_version, confirmed_at, updated_at
        FROM pages
        WHERE project_id = ? AND deleted_at IS NULL
@@ -216,7 +215,6 @@ export function buildCurrentManifest(
     spec_md: string | null;
     is_reusable: number | null;
     title: string;
-    entry_file: string;
     menu_path: string | null;
     canonical_key: string | null;
     source_page_id: string | null;
@@ -269,7 +267,6 @@ export function buildCurrentManifest(
       specMd: String(p.spec_md ?? '').trim(),
       isReusable: Boolean(p.is_reusable),
       title: p.title,
-      entryFile: p.entry_file || 'index.html',
       menuPath: String(p.menu_path ?? '').trim(),
       canonicalKey: String(p.canonical_key ?? '').trim(),
       sourcePageId: p.source_page_id ? String(p.source_page_id) : null,
@@ -407,7 +404,6 @@ export function diffManifests(
     const placementChanges: string[] = [];
     const describe = {
       endpointId: p.endpointId ? '移动到' + (p.endpointName || p.endpointId) : '移至未分配端',
-      entryFile: '入口文件调整为 ' + p.entryFile,
       entries: '分屏入口调整',
       menuPath: '菜单入口调整为 ' + (p.menuPath || '未设置'),
       sortOrder: '顺序调整',

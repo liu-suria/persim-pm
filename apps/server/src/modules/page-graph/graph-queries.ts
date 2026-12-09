@@ -170,7 +170,7 @@ function readVisibleGraph(
 
   const allPages = snapshot ? snapshotRows(snapshot, 'pages') as unknown as PageDbRow[] : db
     .prepare(
-      `SELECT id, project_id, requirement_id, endpoint_id, code, title, entry_file,
+      `SELECT id, project_id, requirement_id, endpoint_id, code, title,
               sort_order, menu_path, canonical_key, source_page_id, confirmed_version,
               review_status, created_at, updated_at
        FROM pages
@@ -354,7 +354,6 @@ export function buildProjectPageGraph(
       endpointKind,
       code: p.code,
       title: p.title,
-      entryFile: p.entry_file,
       menuPath: p.menu_path ?? '',
       canonicalKey: p.canonical_key || normalizeCanonicalKey(p.code, p.title, p.endpoint_id),
       sourcePageId: p.source_page_id && authorizedIds.has(p.source_page_id) ? p.source_page_id : null,
@@ -460,7 +459,6 @@ export function getPageLineageAndImpact(
       id: p.id,
       code: p.code,
       title: p.title,
-      entryFile: p.entry_file,
       menuPath: p.menu_path ?? '',
       canonicalKey: p.canonical_key || normalizeCanonicalKey(p.code, p.title, p.endpoint_id),
       sourcePageId: p.source_page_id && pageMap.has(p.source_page_id) ? p.source_page_id : null,
@@ -695,7 +693,7 @@ export function getWorkOrderPageGraphContext(
 
   const allPages = (db
     .prepare(
-      `SELECT id, project_id, requirement_id, endpoint_id, code, title, entry_file,
+      `SELECT id, project_id, requirement_id, endpoint_id, code, title,
               sort_order, menu_path, canonical_key, source_page_id, confirmed_version,
               review_status, created_at, updated_at
        FROM pages

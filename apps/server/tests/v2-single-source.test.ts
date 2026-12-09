@@ -144,12 +144,14 @@ it('a release whose pages carry no package is an archive: it cannot be activated
   assert.equal(res.statusCode, 409, res.body);
 });
 
-it('package assets are served from the package the reader sees, never from a later draft', async () => {
-  saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } });
+it('package assets are served from the package the reader sees, or a sealed package of the page they name', async () => {
+  const packageA = saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } }).packageId;
   await confirm('page_html', page);
-  await ok('POST', base + '/snapshots', { activate: true });
   saveAtomicPage(app.db, page, html('B'));
-  const res = await send('GET', base + '/review-pages/' + page + '/v2/assets/t.svg');
-  assert.equal(res.statusCode, 200, res.body.slice(0, 200));
-  assert.equal(res.rawPayload.toString(), svg.toString());
+  const asset = (query = '') => send('GET', base + '/review-pages/' + page + '/v2/assets/t.svg' + query);
+  assert.equal((await asset()).statusCode, 404, 'the owner sees the head, which no longer carries the image');
+  const pinned = await asset('?pkg=' + packageA);
+  assert.equal(pinned.statusCode, 200, pinned.body.slice(0, 200));
+  assert.equal(pinned.rawPayload.toString(), svg.toString());
+  assert.equal((await asset('?pkg=pkg_unknown')).statusCode, 404);
 });

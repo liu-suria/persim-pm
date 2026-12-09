@@ -25,7 +25,7 @@ export async function registerMcpRoutes(app: FastifyInstance): Promise<void> {
 
     const pageRows = app.db
       .prepare(
-        `SELECT id, requirement_id, endpoint_id, code, title, entry_file, confirmed_version, updated_at
+        `SELECT id, requirement_id, endpoint_id, code, title, confirmed_version, updated_at
          FROM pages WHERE project_id = ? AND deleted_at IS NULL ORDER BY code ASC`
       )
       .all(projectId) as Array<Record<string, unknown>>;
@@ -84,7 +84,6 @@ export async function registerMcpRoutes(app: FastifyInstance): Promise<void> {
         code: pg.code,
         title: pg.title,
         endpointId: pg.endpoint_id,
-        entryFile: pg.entry_file,
         confirmedVersion: Number(pg.confirmed_version ?? 0),
         draftStatus: ds
       });
