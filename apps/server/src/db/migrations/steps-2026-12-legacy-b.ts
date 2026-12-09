@@ -80,8 +80,9 @@ function yamlDocLink(source: string): { url: string; description: string } | nul
   return url ? { url, description: fields.get('description') ?? '' } : null;
 }
 
-function migrateApiDocs(db: DatabaseSync) {
-  const docs = db.prepare('SELECT project_id, doc_key, label, value_json, updated_at FROM project_api_docs ORDER BY project_id, updated_at, id').all() as Array<{
+/** Imports old API docs as contracts; `since` limits it to docs written after that time. */
+export function migrateApiDocs(db: DatabaseSync, since = '') {
+  const docs = db.prepare('SELECT project_id, doc_key, label, value_json, updated_at FROM project_api_docs WHERE updated_at > ? ORDER BY project_id, updated_at, id').all(since) as Array<{
     project_id: string; doc_key: string; label: string; value_json: string; updated_at: string;
   }>;
   const existing = db.prepare('SELECT title, format, spec_text FROM api_contracts WHERE project_id=?');

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { getTableSql, hasColumn, type SchemaMigrationStep } from './helpers.js';
+import { migrateApiDocs } from './steps-2026-12-legacy-b.js';
 
 /**
  * Storage the removed legacy prototype pipeline wrote and nothing reads any more: per-version frozen page
@@ -73,6 +74,12 @@ const UNREFERENCED_CONTENT_BLOBS = `DELETE FROM content_blobs WHERE
   AND NOT EXISTS (SELECT 1 FROM shared_assets a WHERE a.draft_blob_hash = content_blobs.hash)
   AND NOT EXISTS (SELECT 1 FROM shared_asset_versions v WHERE v.blob_hash = content_blobs.hash)`;
 
+/** Atomic triggers whose definition changed with this step; initSchema recreates them from the live DDL. */
+const REDEFINED_TRIGGERS = new Set([
+  'trg_page_packages_seal_check', 'trg_ppf_v2_whitelist', 'trg_ph_ins_check', 'trg_ph_upd_check',
+  'trg_milestones_pkg', 'trg_milestones_pkg_ins',
+]);
+
 function needsRebuild(db: DatabaseSync): boolean {
   return getTableSql(db, 'page_packages').includes('legacy_archive')
     || hasColumn(db, 'page_heads', 'legacy_package_id')
@@ -83,17 +90,26 @@ function mentions(sql: string, tables: string[]): boolean {
   return tables.some(table => new RegExp(`\\b${table}\\b`, 'i').test(sql));
 }
 
+type SchemaObject = { name: string; sql: string };
+const schemaObjects = (db: DatabaseSync, type: string) =>
+  db.prepare('SELECT name, sql FROM sqlite_master WHERE type = ? AND sql IS NOT NULL').all(type) as SchemaObject[];
+
 /**
- * Deletes the 333-style v1 archive packages and every pointer to them, then rebuilds page_packages
- * (format 2 only, index required), page_heads (no legacy pointer) and page_views (no legacy file name).
- * Foreign keys are off for the rebuild and checked in full before commit.
+ * One transaction, foreign keys off and checked in full before commit: any failure leaves the database
+ * exactly as it was. Old API docs get one more import pass first, so a doc written after the 2026-12
+ * legacy-b import (a rolled-back server) is not lost with its table. Then the retired tables are dropped,
+ * the v1 archive packages and their child rows deleted, page_packages (format 2 only, index required),
+ * page_heads (no legacy pointer) and page_views (no legacy file name) rebuilt, their indexes and triggers
+ * put back, and blobs nothing references deleted.
  */
-function rebuildV2Only(db: DatabaseSync) {
-  const triggers = (db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL").all() as Array<{ name: string; sql: string }>)
-    .filter(trigger => mentions(trigger.sql, REBUILT_TABLES));
-  const views = (db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'view' AND sql IS NOT NULL").all() as Array<{ name: string; sql: string }>)
-    .filter(view => mentions(view.sql, REBUILT_TABLES));
-  if (views.length) throw new Error(`views depend on rebuilt tables: ${views.map(view => view.name).join(', ')}`);
+function dropLegacyStorage(db: DatabaseSync) {
+  const rebuild = needsRebuild(db);
+  const touched = rebuild ? [...RETIRED_TABLES, ...REBUILT_TABLES] : RETIRED_TABLES;
+  const views = schemaObjects(db, 'view').filter(view => mentions(view.sql, touched));
+  if (views.length) throw new Error(`views depend on retired or rebuilt tables: ${views.map(view => view.name).join(', ')}`);
+  const triggers = schemaObjects(db, 'trigger').filter(trigger => mentions(trigger.sql, touched));
+  const indexes = rebuild ? (db.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL
+    AND tbl_name IN ('page_packages', 'page_heads')`).all() as SchemaObject[]) : [];
 
   const fkWasOn = Number((db.prepare('PRAGMA foreign_keys').get() as { foreign_keys?: number } | undefined)?.foreign_keys ?? 0) === 1;
   if (fkWasOn) db.exec('PRAGMA foreign_keys = OFF');
@@ -101,39 +117,45 @@ function rebuildV2Only(db: DatabaseSync) {
     db.exec('BEGIN IMMEDIATE');
     try {
       for (const trigger of triggers) db.exec(`DROP TRIGGER IF EXISTS "${trigger.name}"`);
-      const v1 = "SELECT id FROM page_packages WHERE format_version <> 2";
-      db.exec(`
-        DELETE FROM page_package_files WHERE package_id IN (${v1});
-        DELETE FROM page_views WHERE package_id IN (${v1});
-        DELETE FROM page_nav_refs WHERE package_id IN (${v1});
-        DELETE FROM page_shared_refs WHERE package_id IN (${v1});
-      `);
-      if (hasColumn(db, 'page_views', 'legacy_file')) db.exec('ALTER TABLE page_views DROP COLUMN legacy_file');
+      // Only docs written after the legacy-b import ran: an earlier doc was imported then, and if its contract
+      // is gone now a user deleted it, so it must not come back.
+      const imported = db.prepare("SELECT applied_at FROM schema_migrations WHERE version = '2026_12_legacy_b_api_contracts'").get() as { applied_at?: string } | undefined;
+      if (getTableSql(db, 'project_api_docs')) migrateApiDocs(db, imported?.applied_at ?? '');
+      for (const table of RETIRED_TABLES) db.exec(`DROP TABLE IF EXISTS ${table}`);
 
-      db.exec(`${PAGE_PACKAGES_V2_DDL};
-        INSERT INTO page_packages_v2 (${PACKAGE_COLUMNS}) SELECT ${KEPT_PACKAGE_COLUMNS} FROM page_packages WHERE format_version = 2;
-        DROP TABLE page_packages;
-        ALTER TABLE page_packages_v2 RENAME TO page_packages;
-        CREATE INDEX IF NOT EXISTS ix_page_packages_page ON page_packages(page_id, created_at DESC);
-        CREATE INDEX IF NOT EXISTS ix_page_packages_project ON page_packages(project_id);
+      if (rebuild) {
+        const v1 = 'SELECT id FROM page_packages WHERE format_version <> 2';
+        db.exec(`
+          DELETE FROM page_package_files WHERE package_id IN (${v1});
+          DELETE FROM page_views WHERE package_id IN (${v1});
+          DELETE FROM page_nav_refs WHERE package_id IN (${v1});
+          DELETE FROM page_shared_refs WHERE package_id IN (${v1});
+        `);
+        if (hasColumn(db, 'page_views', 'legacy_file')) db.exec('ALTER TABLE page_views DROP COLUMN legacy_file');
+        db.exec(`${PAGE_PACKAGES_V2_DDL};
+          INSERT INTO page_packages_v2 (${PACKAGE_COLUMNS}) SELECT ${KEPT_PACKAGE_COLUMNS} FROM page_packages WHERE format_version = 2;
+          DROP TABLE page_packages;
+          ALTER TABLE page_packages_v2 RENAME TO page_packages;
 
-        ${PAGE_HEADS_V2_DDL};
-        INSERT INTO page_heads_v2 (${HEAD_COLUMNS}) SELECT ${HEAD_COLUMNS} FROM page_heads;
-        DROP TABLE page_heads;
-        ALTER TABLE page_heads_v2 RENAME TO page_heads;
-        CREATE INDEX IF NOT EXISTS ix_page_heads_project ON page_heads(project_id);
+          ${PAGE_HEADS_V2_DDL};
+          INSERT INTO page_heads_v2 (${HEAD_COLUMNS}) SELECT ${HEAD_COLUMNS} FROM page_heads;
+          DROP TABLE page_heads;
+          ALTER TABLE page_heads_v2 RENAME TO page_heads;
+        `);
+        for (const index of indexes) db.exec(index.sql.replace(/^CREATE (UNIQUE )?INDEX /i, 'CREATE $1INDEX IF NOT EXISTS '));
+      }
+      db.exec(UNREFERENCED_CONTENT_BLOBS);
 
-        ${UNREFERENCED_CONTENT_BLOBS};
-      `);
-
-      // Put back the triggers that did not test the package format or the legacy pointer. Those that did are
-      // left dropped: initSchema recreates them from the live DDL right after the migrations run.
       for (const trigger of triggers) {
-        if (/\bformat_version\b|\blegacy_package_id\b/.test(trigger.sql)) continue;
+        if (REDEFINED_TRIGGERS.has(trigger.name) || !trigger.sql || mentions(trigger.sql, RETIRED_TABLES)) continue;
         db.exec(trigger.sql);
       }
       const broken = db.prepare('PRAGMA foreign_key_check').all();
-      if (broken.length) throw new Error(`foreign key check failed after v2-only rebuild: ${JSON.stringify(broken.slice(0, 5))}`);
+      if (broken.length) throw new Error(`foreign key check failed after dropping legacy storage: ${JSON.stringify(broken.slice(0, 5))}`);
+      // Commit the version bump with the incompatible DDL, so no crash window leaves an older server able to open it.
+      db.prepare(`INSERT INTO persim_meta (key, value, updated_at) VALUES ('schema_version', '112', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+        WHERE CAST(persim_meta.value AS INTEGER) < 112`).run();
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
@@ -145,18 +167,5 @@ function rebuildV2Only(db: DatabaseSync) {
 }
 
 export const STEPS_2026_12_LEGACY_D: SchemaMigrationStep[] = [
-  {
-    version: '2026_12_legacy_d_retired_tables',
-    apply(db) {
-      // Children before parents: migration_page_results → migration_runs, milestone_asset_files → the others.
-      for (const table of RETIRED_TABLES) db.exec(`DROP TABLE IF EXISTS ${table}`);
-      db.exec('DROP TRIGGER IF EXISTS cleanup_milestone_asset');
-    },
-  },
-  {
-    version: '2026_12_legacy_d_v2_only_packages',
-    apply(db) {
-      if (needsRebuild(db)) rebuildV2Only(db);
-    },
-  },
+  { version: '2026_12_legacy_d_v2_only_storage', apply: dropLegacyStorage },
 ];
