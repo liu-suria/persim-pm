@@ -53,6 +53,14 @@ export interface PortableSharedAsset {
   deps: string[];
 }
 
+/**
+ * Every `persim:shared/...` path an HTML document names anywhere, not only in href/src (a `<style>` `@import`,
+ * a CSS url()), spelled as the renderer resolves them. Collecting one too many only exports an extra asset.
+ */
+function sharedPathsIn(html: string): string[] {
+  return [...html.matchAll(/persim:shared\/([a-z0-9./_-]+)/gi)].map((m) => m[1]!.toLowerCase());
+}
+
 export function exportPageContents(
   db: DatabaseSync,
   projectId: string,
@@ -82,6 +90,8 @@ export function exportPageContents(
     }));
     pageContents.push({ pageId, files, views });
     for (const ref of listPackageSharedRefs(db, head.draft_package_id)) sharedPaths.push(ref.logical_path);
+    const index = files.find((f) => f.path === 'index.html');
+    if (index) sharedPaths.push(...sharedPathsIn(Buffer.from(index.base64, 'base64').toString('utf8')));
   }
   return { pageContents, sharedPaths, headPageIds };
 }
@@ -159,7 +169,17 @@ export function exportHeadlessPageContents(
     const prepared = prepareAtomicPage(db, {
       projectId, pageId: page.id, html: source.html, assets: source.assets, endpointKind: pageEndpointKind(kind?.kind),
     });
-    sharedPaths.push(...prepared.sharedRefs.map((ref) => ref.logicalPath));
+    // A file the page uses that no v2 package can hold (over the size limits) would only fail the import.
+    const tooLarge = prepared.report.errors.find((issue) => issue.ruleId === 'P2_SIZE');
+    if (tooLarge) {
+      throw new CommandError(
+        `页面「${page.code} ${page.title}」是旧版原型，且无法完整导出（${tooLarge.location ? tooLarge.location + ' ' : ''}超出原子原型 v2 的大小限制）。` +
+          '为避免导入后该页面原型丢失，导出已取消；请先把该页面迁移为原子原型 v2 后再导出。',
+        409,
+        'PORTABLE_LEGACY_SOURCE_INCOMPLETE'
+      );
+    }
+    sharedPaths.push(...prepared.sharedRefs.map((ref) => ref.logicalPath), ...sharedPathsIn(prepared.sanitizedHtml));
   }
   return { contents, sharedPaths };
 }

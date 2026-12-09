@@ -90,19 +90,19 @@ export function confirmMilestoneInTx(
   if (input.expectedFinalizationRevision !== undefined && input.expectedFinalizationRevision !== basis.revision) {
     throw new CommandError('页面包已变化，请重新核对后定稿', 409);
   }
-  // A v2 page reuses a version only when that version froze this very package (never re-pointed afterwards).
-  if (latest && decision.action === 'reuse') {
-    if (entityType==='page_html') freezeMilestonePackage(db,projectId,latest.id,input.assetsRootDir,basis);
-    return {...readMilestone(db,latest.id),reused:true};
-  }
-
   // A v2 head is frozen as a whole package, so every package-local file it references must be in it
   // (P2_ASSET_CLOSURE, which the save stage does not check); otherwise the version would freeze a broken link.
+  // Checked before a reuse too: confirming a version that already froze such a head must not report success.
   if (entityType === 'page_html' && v2PackageId) {
     const missing = missingLocalReferences(db, v2PackageId);
     if (missing.length) {
       throw new CommandError('页面引用的本地文件不在页面包中：' + missing.join('、') + '，请补齐后再定稿', 422);
     }
+  }
+  // A v2 page reuses a version only when that version froze this very package (never re-pointed afterwards).
+  if (latest && decision.action === 'reuse') {
+    if (entityType==='page_html') freezeMilestonePackage(db,projectId,latest.id,input.assetsRootDir,basis);
+    return {...readMilestone(db,latest.id),reused:true};
   }
 
   const nextVersion = decision.resultVersion;

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
 import { readHead } from './heads.js';
+import { recordedFrozenPackage } from './frozen-identity.js';
 import { readPackage, readPackageFile } from './package-store.js';
 import { activeReviewSnapshot, snapshotRows } from '../review-access/snapshot-store.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
@@ -101,13 +102,17 @@ export function registerPrototypeV2Routes(app: FastifyInstance, options: { requi
     if (!draftsAllowed && snapshot && !snapshotRows(snapshot, 'pages').some(row => row.id === page.id)) {
       return reply.code(404).send({ error: '页面不在当前评审版本中' });
     }
+    // Only packages versions recorded when they were finalized (recordedFrozenPackage), never one written onto a
+    // version afterwards.
     const confirmed = (app.db
       .prepare(
-        `SELECT package_id FROM milestones
+        `SELECT package_id, content_hash, confirmed_at FROM milestones
          WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND package_id IS NOT NULL
          ORDER BY version DESC`
       )
-      .all(project.id, page.id) as Array<{ package_id: string }>).map(r => r.package_id);
+      .all(project.id, page.id) as Array<{ package_id: string; content_hash: string; confirmed_at: string | null }>)
+      .map(r => recordedFrozenPackage(app.db, r))
+      .filter((id): id is string => Boolean(id));
 
     const requestedPkg = request.query?.pkg?.trim();
     let packageId: string | null = null;

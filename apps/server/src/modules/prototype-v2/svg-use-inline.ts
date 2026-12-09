@@ -39,11 +39,14 @@ function localRefs(el: Element): string[] {
   return refs;
 }
 
+/** Elements that run or embed content of their own; never copied into the document. */
+const ACTIVE = new Set(['script', 'foreignObject', 'iframe', 'object', 'embed', 'handler']);
+
 /** Drops what must never run when a file's markup joins the document: scripts and inline event handlers. */
 function inert(el: Element): void {
   const strip = (node: Element) => {
     node.attrs = node.attrs.filter(a => !/^on/i.test(a.name) && !/^\s*javascript:/i.test(a.value));
-    node.childNodes = node.childNodes.filter(c => !(isElement(c) && (c.tagName === 'script' || c.tagName === 'foreignObject')));
+    node.childNodes = node.childNodes.filter(c => !(isElement(c) && ACTIVE.has(c.tagName)));
   };
   strip(el);
   for (const node of elements(el)) strip(node);
@@ -54,8 +57,9 @@ function inert(el: Element): void {
  * <use>), so when package assets are inlined such a reference is resolved inside the document instead: the
  * element `id` of the package SVG (usually a <symbol>), with every element it references by `#id` in the same
  * file (gradients, nested symbols), is copied once into a hidden sprite at the start of <body>, and the <use>
- * points at `#id`. The copy is made inert (no scripts or foreignObject, no on* handlers or javascript: URLs). An id the document already uses, or
- * that another file's copy took, is renamed (`id--<file hash>`) with the references inside the copy. A file or
+ * points at `#id`. The copy is made inert: no active element (script, foreignObject, embedded content) as target,
+ * dependency or descendant, no on* handler or javascript: URL. Every id the copy carries that the document or
+ * another file's copy already uses is renamed (`id--<file hash>`), with the references inside the copy. A file or
  * id that does not resolve leaves the reference to the general asset rewrite.
  */
 export function inlineSvgUseReferences(html: string, readSvg: (file: string) => string | undefined): string {
@@ -80,10 +84,12 @@ export function inlineSvgUseReferences(html: string, readSvg: (file: string) => 
     if (!byId.has(id)) return undefined;
     const key = file + '#' + id;
     if (placed.has(key)) return placed.get(key);
-    // The closure of `#id` references within this file, the requested element first.
+    // The closure of `#id` references within this file, the requested element first. An active element
+    // (script, foreignObject, embedded content) is never copied, as the target or as anything it references.
+    if (ACTIVE.has(byId.get(id)!.tagName)) return undefined;
     const closure: string[] = [];
     const visit = (ref: string) => {
-      if (closure.includes(ref) || !byId.has(ref)) return;
+      if (closure.includes(ref) || !byId.has(ref) || ACTIVE.has(byId.get(ref)!.tagName)) return;
       closure.push(ref);
       for (const next of localRefs(byId.get(ref)!)) visit(next);
     };
@@ -91,35 +97,42 @@ export function inlineSvgUseReferences(html: string, readSvg: (file: string) => 
     // Nested members of the closure are copied with their ancestor, not again on their own.
     const roots = closure.filter(ref => !closure.some(other => other !== ref && elements(byId.get(other)!).includes(byId.get(ref)!)));
     const suffix = '--' + sha256(file).slice(0, 8);
+    // Every id the copies carry (referenced or not) that the document or another copy already uses is renamed,
+    // so a copy never takes over a page element's id; references inside the copies follow the new names.
     const rename = new Map<string, string>();
-    for (const ref of closure) {
-      const k = file + '#' + ref;
-      if (placed.has(k)) rename.set(ref, placed.get(k)!);
-      else rename.set(ref, taken.has(ref) ? ref + suffix : ref);
-    }
+    const copies: Element[] = [];
     for (const ref of roots) {
-      const k = file + '#' + ref;
-      if (placed.has(k)) continue;
+      if (placed.has(file + '#' + ref)) continue;
       // Re-parsed inside an <svg> context so SVG names (linearGradient, viewBox) keep their case.
       const copy = parseFragment(svgContext(), serializeOuter(byId.get(ref)!), {}).childNodes.find(isElement)!;
       inert(copy);
+      copies.push(copy);
+      for (const node of [copy, ...elements(copy)]) {
+        const own = attr(node, 'id');
+        if (own === undefined || rename.has(own)) continue;
+        rename.set(own, placed.get(file + '#' + own) ?? (taken.has(own) ? own + suffix : own));
+      }
+    }
+    for (const ref of closure) if (!rename.has(ref)) rename.set(ref, placed.get(file + '#' + ref)!);
+    const renameUrls = (text: string) =>
+      text.replace(/url\(\s*(["']?)#([^"')\s]+)\1\s*\)/g, (m, q: string, r: string) => (rename.has(r) ? `url(${q}#${rename.get(r)}${q})` : m));
+    for (const copy of copies) {
       for (const node of [copy, ...elements(copy)]) {
         for (const a of node.attrs) {
           if (a.name === 'id' && rename.has(a.value)) a.value = rename.get(a.value)!;
           else if ((a.name === 'href' || a.name === 'xlink:href') && a.value.startsWith('#') && rename.has(a.value.slice(1))) {
             a.value = '#' + rename.get(a.value.slice(1))!;
-          } else {
-            a.value = a.value.replace(/url\(\s*(["']?)#([^"')\s]+)\1\s*\)/g, (m, q: string, r: string) =>
-              rename.has(r) ? `url(${q}#${rename.get(r)}${q})` : m
-            );
-          }
+          } else a.value = renameUrls(a.value);
+        }
+        for (const child of node.childNodes) {
+          if (child.nodeName === '#text') (child as DefaultTreeAdapterTypes.TextNode).value = renameUrls((child as DefaultTreeAdapterTypes.TextNode).value);
         }
       }
       sprite.push(serializeOuter(copy));
     }
-    for (const ref of closure) {
-      placed.set(file + '#' + ref, rename.get(ref)!);
-      taken.add(rename.get(ref)!);
+    for (const [own, next] of rename) {
+      placed.set(file + '#' + own, next);
+      taken.add(next);
     }
     return placed.get(key);
   };

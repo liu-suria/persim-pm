@@ -23,8 +23,16 @@ export function missingLocalReferences(db: DatabaseSync, packageId: string): str
   const held = new Set(
     (db.prepare('SELECT path FROM page_package_files WHERE package_id = ?').all(packageId) as Array<{ path: string }>).map(f => f.path)
   );
+  const decoded = (path: string) => {
+    try {
+      return decodeURIComponent(path);
+    } catch {
+      return path;
+    }
+  };
+  // A percent-encoded reference (`logo%2Ddark.png`) names the same file the browser asks for once decoded.
   const refs = localAssetReferences(Buffer.from(index.bytes).toString('utf8')).map(ref => ref.split(/[?#]/)[0]!);
-  return [...new Set(refs)].filter(path => !held.has(path));
+  return [...new Set(refs)].filter(path => !held.has(path) && !held.has(decoded(path)));
 }
 
 /** What identifies a finalized version's frozen package; confirmed_at tells a recorded package from a backfilled one. */
@@ -123,15 +131,19 @@ export function headMatchesFrozenVersion(db: DatabaseSync, frozen: FrozenVersion
 export function resolveFrozenPackage(db: DatabaseSync, version: FrozenVersionRef, pageId: string): string | null {
   const recorded = recordedFrozenPackage(db, version);
   if (recorded) return recorded;
-  const candidates = (
+  return standInPackages(db, version.content_hash, pageId)[0]?.id ?? null;
+}
+
+/** Every sealed v2 package of the page that can stand in for an unrecorded version (standsInForUnrecorded), oldest first. */
+export function standInPackages(db: DatabaseSync, contentHash: string, pageId: string): Array<{ id: string; created_at: string }> {
+  return (
     db
       .prepare(
-        `SELECT p.id FROM page_packages p
+        `SELECT p.id, p.created_at FROM page_packages p
          JOIN page_package_files f ON f.package_id = p.id AND f.path = 'index.html'
          WHERE p.page_id = ? AND f.blob_hash = ? AND ${SEALED_V2}
          ORDER BY p.created_at ASC, p.id ASC`
       )
-      .all(pageId, version.content_hash) as Array<{ id: string }>
-  ).map(row => row.id);
-  return candidates.find(id => standsInForUnrecorded(db, version.content_hash, id)) ?? null;
+      .all(pageId, contentHash) as Array<{ id: string; created_at: string }>
+  ).filter(row => standsInForUnrecorded(db, contentHash, row.id));
 }

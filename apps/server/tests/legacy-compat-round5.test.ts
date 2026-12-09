@@ -11,6 +11,8 @@ import { commitAtomicPage } from '../src/modules/prototype-v2/commit.js';
 import { prepareAtomicPage } from '../src/modules/prototype-v2/prepare.js';
 import { headMatchesFrozenVersion, resolveFrozenPackage } from '../src/modules/prototype-v2/frozen-identity.js';
 import { createSharedAsset, publishSharedAsset } from '../src/modules/prototype-v2/shared-assets.js';
+import { readCurrentDraft } from '../src/modules/drafts/service.js';
+import { inspectMilestone } from '../src/modules/drafts/milestone-preview.js';
 import { buildGuestCookieValue, GUEST_COOKIE_NAME, type GuestLinkRow } from '../src/modules/review-access/guest-session.js';
 
 let app: FastifyInstance, root: string, cookie: string, project: string, base: string, req: string, page: string;
@@ -277,4 +279,104 @@ it('shared CSS used only by headless pages travels with the bundle and the impor
   const copy = imported.json().projectId as string;
   const copied = app.db.prepare("SELECT p.id FROM pages p JOIN page_heads h ON h.page_id = p.id WHERE p.project_id = ? AND p.title = 'Page'").get(copy);
   assert.ok(copied, 'the imported page has a v2 head');
+});
+
+// Review follow-ups.
+it('an unrecorded version\'s snapshot keeps the stand-in that was newest when it was published', async () => {
+  saveAtomicPage(app.db, page, VIEWS_HTML);
+  await confirm('page_html', page);
+  const version = latestVersion()!;
+  app.db.prepare("UPDATE milestones SET package_id = NULL, confirmed_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(version.id);
+  receiptDefault(); // the head when the snapshot is published, as an earlier build would have shown it
+  await ok('POST', base + '/snapshots', { activate: true, acknowledgeUnconfirmed: true });
+  assert.equal(initialView((await render()).body), 'receipt');
+  saveAtomicPage(app.db, page, VIEWS_HTML); // back to the home-default package
+  saveAtomicPage(app.db, page, doc('<main>LATER</main>'));
+  assert.equal(initialView((await render()).body), 'receipt', 'a later head never changes it');
+});
+
+it('a package written onto a version after it was finalized grants no asset and still lets a snapshot activate', async () => {
+  const html = doc('<main>BACKFILL</main>');
+  saveAtomicPage(app.db, page, html);
+  await confirm('page_html', page);
+  const version = latestVersion()!;
+  app.db.prepare("UPDATE milestones SET package_id = NULL, confirmed_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(version.id);
+  const later = saveAtomicPage(app.db, page, html, { assets: { 'assets/secret.png': Buffer.from('89504e470d0a1a0a', 'hex') } }).packageId;
+  app.db.prepare('UPDATE milestones SET package_id = ? WHERE id = ?').run(later, version.id);
+  const guest = await guestCookie();
+  const asset = await render('', guest).then(() => send('GET', base + '/review-pages/' + page + '/v2/assets/secret.png', undefined, guest));
+  assert.equal(asset.statusCode, 404, asset.body.slice(0, 200));
+  const pinned = await send('GET', base + '/review-pages/' + page + '/v2/assets/secret.png?pkg=' + later, undefined, guest);
+  assert.equal(pinned.statusCode, 404, pinned.body.slice(0, 200));
+  saveAtomicPage(app.db, page, html); // the index-only head again, so the release has nothing to refreeze
+  const created = await send('POST', base + '/snapshots', { activate: true, acknowledgeUnconfirmed: true });
+  assert.ok(created.statusCode < 300, created.body.slice(0, 400));
+  const item = (app.db.prepare("SELECT manifest_json FROM review_snapshots WHERE project_id=? ORDER BY created_at DESC LIMIT 1").get(project) as { manifest_json: string });
+  const pageItem = (JSON.parse(item.manifest_json).pages as Array<{ id: string; packageId?: string | null }>).find(p => p.id === page)!;
+  assert.notEqual(pageItem.packageId, later);
+  assert.equal((await render()).statusCode, 200);
+});
+
+it('a percent-encoded local reference to a file the package holds finalizes', async () => {
+  saveAtomicPage(app.db, page, doc('<main><img src="./assets/logo%2Ddark.png?theme=dark#icon" alt=""></main>'), {
+    assets: { 'assets/logo-dark.png': Buffer.from('89504e470d0a1a0a', 'hex') },
+  });
+  await confirm('page_html', page);
+  assert.ok(latestVersion()!.package_id);
+});
+
+it('confirming a version that already froze a head with a dangling local reference is refused, not reused', async () => {
+  saveAtomicPage(app.db, page, doc('<main>V1</main>'));
+  await confirm('page_html', page);
+  const version = latestVersion()!;
+  const broken = saveAtomicPage(app.db, page, doc('<main>MANUAL<a href="./assets/manual.pdf">m</a></main>')).packageId;
+  // A version an earlier build froze from that head: same content, package and package hash.
+  const draft = readCurrentDraft(app.db, 'page_html', page, assets())!;
+  const { basis } = inspectMilestone(app.db, 'page_html', page, 0, draft, assets());
+  app.db.prepare("UPDATE milestones SET package_id = ?, content = ?, content_hash = ?, summary_json = json_set(summary_json, '$.packageHash', ?), confirmed_at = ? WHERE id = ?")
+    .run(broken, draft.content, draft.content_hash, basis.packageHash, new Date(Date.now() + 1000).toISOString(), version.id);
+  const check = inspectMilestone(app.db, 'page_html', page, 0, draft, assets());
+  assert.equal(check.decision.action, 'reuse', JSON.stringify({ latest: check.latest, basis: check.basis, draft: draft.content_hash, broken }));
+  const res = await send('POST', '/api/milestones', { entityType: 'page_html', entityId: page });
+  assert.equal(res.statusCode, 422, res.body.slice(0, 300));
+  assert.match(res.body, /assets\/manual\.pdf/);
+});
+
+it('a sprite reference to an active element is not inlined, and a copied child never takes a page id', async () => {
+  const sprite = '<svg xmlns="http://www.w3.org/2000/svg"><script id="run">alert(3)</script>'
+    + '<foreignObject id="fo"><div>x</div></foreignObject>'
+    + '<symbol id="sum" viewBox="0 0 10 10"><style>.a{fill:url(#total)}</style><rect id="total" class="a"/></symbol></svg>';
+  saveAtomicPage(app.db, page, doc('<main><input id="total"><svg><use href="./assets/s.svg#run"></use></svg>'
+    + '<svg><use href="./assets/s.svg#fo"></use></svg><svg><use href="./assets/s.svg#sum"></use></svg></main>'), {
+    assets: { 'assets/s.svg': Buffer.from(sprite) },
+  });
+  const res = await render();
+  const spriteHtml = /<svg[^>]*data-persim-sprite[\s\S]*?<\/svg>/.exec(res.body)?.[0] ?? '';
+  assert.match(spriteHtml, /<symbol/);
+  assert.doesNotMatch(res.body, /alert\(3\)/);
+  assert.doesNotMatch(spriteHtml, /<foreignObject|<script/i);
+  assert.doesNotMatch(res.body, /href="#run"|href="#fo"/);
+  assert.equal(res.body.match(/id="total"/g)?.length, 1, 'only the page input keeps id="total"');
+  const renamed = /<rect id="([^"]+)"/.exec(res.body)?.[1];
+  assert.ok(renamed && renamed !== 'total');
+  assert.match(res.body, new RegExp('url\\(#' + renamed + '\\)'), 'the copy\'s own style follows the rename');
+});
+
+it('shared CSS a headless page only @imports travels with the bundle', async () => {
+  const tokens = createSharedAsset(app.db, {
+    projectId: project, logicalPath: 'base/tokens.css', kind: 'css', title: 'Tokens', content: ':root { --brand: #1677ff; }',
+  });
+  publishSharedAsset(app.db, tokens.id, 'tester');
+  headlessPage(doc('<main>IMPORTED</main>').replace('</head>', '<style>@import "persim:shared/base/tokens.css";</style></head>'));
+  const res = await exportBundle();
+  assert.equal(res.statusCode, 200, res.body.slice(0, 300));
+  assert.deepEqual(res.json().sharedAssets.map((a: { logicalPath: string }) => a.logicalPath), ['base/tokens.css']);
+});
+
+it('a headless page linking a file over the v2 size limit fails the export naming the page and file', async () => {
+  headlessPage(doc('<main>BIG<a href="big.png" download>big</a></main>'), { 'big.png': 'x'.repeat(3 * 1024 * 1024) });
+  const res = await exportBundle();
+  assert.equal(res.statusCode, 409, res.body.slice(0, 300));
+  assert.match(res.json().error, /P-001 Page/);
+  assert.match(res.json().error, /big\.png/);
 });

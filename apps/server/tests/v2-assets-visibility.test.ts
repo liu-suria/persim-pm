@@ -71,7 +71,7 @@ it('v2 package assets respect review scope and only serve confirmed packages to 
 
   // Once confirmed as a milestone the guest gets the confirmed package's asset.
   db.prepare(`INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, content, content_hash, package_id, confirmed_at)
-    VALUES ('ms_1', 'prj_a', 'page_html', 'pg_1', 1, 'v1', '', 'h', ?, ?)`).run(packages.pg_1!, NOW);
+    VALUES ('ms_1', 'prj_a', 'page_html', 'pg_1', 1, 'v1', '', 'h', ?, ?)`).run(packages.pg_1!, new Date().toISOString()); // finalized after its package exists
   const confirmed = await asGuest(assetUrl('pg_1'));
   assert.equal(confirmed.statusCode, 200);
   assert.match(confirmed.body, /<svg/);

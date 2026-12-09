@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { UnconfirmedReleaseItem } from '@persim/shared';
 import { pagePackageFingerprint, type SharedPackageFiles } from '../drafts/package-fingerprint.js';
 import { readHead } from '../prototype-v2/heads.js';
-import { headMatchesFrozenVersion } from '../prototype-v2/frozen-identity.js';
+import { headMatchesFrozenVersion, recordedFrozenPackage } from '../prototype-v2/frozen-identity.js';
 import { buildCurrentManifest } from './snapshot-manifest.js';
 
 export interface ReleaseMilestone {
@@ -84,7 +84,8 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
         if (page) {
           // Only the frozen package. Without one the release carries the milestone's frozen legacy files;
           // the current head is a draft and must never stand in for it.
-          (item as { packageId?: string | null }).packageId = ms.package_id ?? null;
+          // A package written onto the version after it was finalized is not what it froze (recordedFrozenPackage).
+          (item as { packageId?: string | null }).packageId = recordedFrozenPackage(db, ms);
         }
       }
       if (reason) {
