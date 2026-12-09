@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openWorkOrderProcess } from './support/sections';
 import { readFile } from 'node:fs/promises';
 
 test('交接人下载核对过的清单，并从协作单查看该对象的审计', async ({ page, request }) => {
@@ -22,6 +23,7 @@ test('交接人下载核对过的清单，并从协作单查看该对象的审�
     bundle.requirements.length,
   );
   await page.goto('/?project=persim-demo&tab=work-orders&wo=' + workOrder.id);
+  await openWorkOrderProcess(page);
   const search = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/audit-logs');
   await page.getByRole('button', { name: '查看对象审计' }).click();
   const url = new URL((await search).url());

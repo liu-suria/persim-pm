@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openRequirementSources } from './support/sections';
 
 test('a product owner archives a report, verifies its ratio, and references the original version in a requirement', async ({
   page,
@@ -36,11 +37,12 @@ test('a product owner archives a report, verifies its ratio, and references the 
   await page.getByRole('searchbox').fill('9%');
   await expect(page.getByRole('region', { name: '已确认知识列表' })).toContainText('三店周报 v1');
   await page.goto('/?project=' + p.id + '&tab=requirements&req=' + req.id);
+  await openRequirementSources(page);
   const refs = page.getByRole('region', { name: '引用的项目知识' });
-  await refs.getByRole('button', { name: '引用项目资料' }).click();
-  await refs.getByRole('button', { name: /18 \/ 200 = 9%.*引用/ }).click();
-  await expect(refs.getByRole('link', { name: '查看来源版本' })).toBeVisible();
-  await refs.getByRole('link', { name: '查看来源版本' }).click();
+  await refs.getByRole('button', { name: '引用资料' }).click();
+  await refs.getByRole('button', { name: /18 \/ 200 = 9% · v1/ }).click();
+  await expect(refs.getByRole('link', { name: '来源', exact: true })).toBeVisible();
+  await refs.getByRole('link', { name: '来源', exact: true }).click();
   await expect(page.getByRole('region', { name: '资料详情' })).toContainText('三店,18,200');
 });
 
@@ -77,21 +79,34 @@ test('copying a previously opened brief rereads permissions after the source own
   await post(v + '/review/' + f, { action: 'confirm' });
   await post(base + '/materials/references', { type: 'work_order', target: order.id, findingId: f });
   await post('/api/work-orders/' + order.id + '/stage-action', { action: 'confirm_scope' });
+  const fullBrief = async () =>
+    (await (await request.get('/api/work-orders/' + order.id + '/brief')).json()).fullBrief as string;
+  // The workbench now previews and copies only the lightweight relay; the full brief (which carries
+  // agent-visible material quotes) is pulled by the Agent through MCP. Check both halves: the
+  // full brief carries the quote while external use is allowed, and the open preview's copy
+  // rereads the brief so it reflects the revoke.
+  expect(await fullBrief()).toContain(raw);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/?project=' + p.id + '&tab=work-orders&wo=' + order.id);
-  await page.getByRole('button', { name: '预览完整 AI 接力指令' }).click();
+  await page.getByRole('button', { name: '预览接力指令' }).click();
   const modal = page.getByRole('dialog');
-  await expect(modal).toContainText(raw);
+  await expect(modal).toContainText(order.id);
+  await expect(modal).not.toContainText(raw);
   const revoke = await request.patch(source + '/policy', {
     data: { revision: 1, visibility: 'project', allowAgent: false }
   });
   expect(revoke.ok()).toBeTruthy();
-  await modal.getByRole('button', { name: '复制完整工单简报', exact: true }).click();
+  const reread = page.waitForResponse(
+    (r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/work-orders/' + order.id + '/brief',
+  );
+  await modal.getByRole('button', { name: '复制接力指令', exact: true }).click();
+  await reread;
   await expect(modal.getByRole('button', { name: '已复制', exact: true })).toBeVisible();
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
-  expect(clipboard).toContain('整理运营问题');
+  expect(clipboard).toContain(order.id);
   expect(clipboard).not.toContain(raw);
   await expect(modal).not.toContainText(raw);
+  expect(await fullBrief()).not.toContain(raw);
 });
 
 test('a reviewer can verify full-width operational numbers in the scope before confirming', async ({ page }) => {

@@ -175,6 +175,8 @@ test('只有目标的协作单在常规确认后仍可处理已发起的竞稿�
       ],
     },
   });
+  // The record entry moved into the header's 更多 menu.
+  await page.getByTitle('更多操作').click();
   await page.getByRole('button', { name: '需求确认竞稿记录' }).click();
   const dialog = page.getByRole('dialog', { name: '需求确认竞稿' });
   await dialog.getByRole('button', { name: '差异对照与签发' }).click();

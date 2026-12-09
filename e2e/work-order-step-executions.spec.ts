@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openWorkOrderProcess } from './support/sections';
 
 test('a PM delegates a research step, hands off the recorded evidence and judges the named execution', async ({
   page,
@@ -22,6 +23,7 @@ test('a PM delegates a research step, hands off the recorded evidence and judges
   const dialog = page.getByRole('dialog', { name: '确认本单交付范围' });
   await dialog.getByLabel(/验收条件/).fill('核对两次漏单记录');
   await dialog.getByRole('button', { name: '确认并开始执行' }).click();
+  await openWorkOrderProcess(page);
   await page.getByText('步骤委派与执行记录', { exact: true }).click();
   const panel = page
     .locator('details')
@@ -40,7 +42,7 @@ test('a PM delegates a research step, hands off the recorded evidence and judges
   const asked = await page.request.post(decisions,{data:{action:'ask',taskId:'report',question:'复核哪组？',blocking:false}});
   const answer = await page.request.post(decisions,{data:{action:'answer',decisionId:(await asked.json()).id,answer:'晚班组'}});
   expect(answer.ok()).toBeTruthy();
-  for(const name of ['复制此步接手材料','复制此步轻量接力']) {
+  for(const name of ['复制此步接力指令']) {
     await page.evaluate(() => navigator.clipboard.writeText(''));
     await panel.getByRole('button',{name}).click();
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText());

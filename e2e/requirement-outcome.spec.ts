@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openRequirementSources } from './support/sections';
 
 test('registers an expectation and records the observed result on the same requirement', async ({ page, request }) => {
   const { projects } = await (await request.get('/api/projects')).json();
@@ -9,6 +10,7 @@ test('registers an expectation and records the observed result on the same requi
   const endpoint = '/api/projects/' + project.id + '/requirements/' + id + '/outcome';
   const { today } = await (await request.get(endpoint)).json();
   await page.goto('/?project=persim-demo&tab=requirements&req=' + id);
+  await openRequirementSources(page);
   const panel = page.getByRole('region', { name: '上线结果回看' });
   await panel.getByLabel('可检验的预期').fill('抽查的工单均附签收凭证。');
   await panel.getByLabel('观察日期（UTC）').fill(today);
@@ -20,6 +22,7 @@ test('registers an expectation and records the observed result on the same requi
   await panel.getByRole('button', { name: '保存回看结果' }).click();
   await expect(panel).toContainText('已回看');
   await page.reload();
+  await openRequirementSources(page);
   await expect(panel.getByLabel('实际结果')).toHaveValue('抽查十单，九单有凭证。');
   await expect(panel.getByRole('link', { name: '查看来源证据' })).toHaveAttribute('href', 'https://example.org/receipts');
   await expect(panel.getByLabel('决定')).toHaveValue('adjust');
@@ -29,6 +32,7 @@ test('registers an expectation and records the observed result on the same requi
   await expect(followUp).toBeVisible();
   await expect(panel.getByRole('button', { name: '创建后续工单' })).toHaveCount(0);
   await page.reload();
+  await openRequirementSources(page);
   await followUp.click();
   await expect(page.getByRole('heading', { name: '研究结论' })).toBeVisible();
   await expect(page).toHaveURL(/wo=wo_/);

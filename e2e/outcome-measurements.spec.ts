@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openRequirementSources } from './support/sections';
 test('在需求回看选择已发布批次、登记前后样本，刷新后仍可核对来源', async ({ request, page }) => {
   const p = (await (await request.get('/api/projects')).json()).projects.find(
     (v: { slug: string }) => v.slug === 'persim-demo'
@@ -29,6 +30,7 @@ test('在需求回看选择已发布批次、登记前后样本，刷新后仍�
     ).ok()
   ).toBeTruthy();
   await page.goto('/?project=persim-demo&tab=requirements&req=' + req);
+  await openRequirementSources(page);
   const facts = page.getByRole('region', { name: '需求的计划、评审与投放' });
   await expect(facts).toContainText('批次核对');
   await expect(facts).toContainText('正式快照未收录本需求');
@@ -51,6 +53,7 @@ test('在需求回看选择已发布批次、登记前后样本，刷新后仍�
   await panel.getByRole('button', { name: '保存回看结果' }).click();
   await expect(panel).toContainText('8/10（80%）');
   await page.reload();
+  await openRequirementSources(page);
   await expect(panel.getByLabel('实际发布批次')).toHaveValue(batch.id);
   await expect(panel).toContainText('5/20（25%）');
 });

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openRequirementSources } from './support/sections';
 
 test('到期待办跳转到需求，调整工单验收后可显式开始新的空白观察', async ({ request, page }) => {
   const projects = (await (await request.get('/api/projects')).json()).projects;
@@ -12,6 +13,7 @@ test('到期待办跳转到需求，调整工单验收后可显式开始新的�
   await page.goto('/?project=persim-demo&tab=overview');
   const todo = page.locator('div.cursor-pointer').filter({ hasText: title }).filter({ hasText:'核实首轮样本' }).getByRole('button',{name:'去处理'});
   await todo.click();
+  await openRequirementSources(page);
   const panel = page.getByRole('region',{name:'上线结果回看'});
   await panel.getByLabel('实际结果').fill('三份里两份有签名');
   await panel.getByLabel('来源证据链接').fill('https://example.org/sample');
@@ -31,6 +33,7 @@ test('到期待办跳转到需求，调整工单验收后可显式开始新的�
   const accepted = await request.post(path + '/accept',{data:{revision:preview.revision}});
   expect(accepted.ok(),await accepted.text()).toBeTruthy();
   await page.reload();
+  await openRequirementSources(page);
   await panel.getByRole('button',{name:'开启下一轮观察'}).click();
   await panel.getByLabel('下一轮可检验的预期').fill('新样本都签名');
   await panel.getByLabel('下一轮观察日期').fill('2099-12-01');
