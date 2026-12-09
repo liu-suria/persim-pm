@@ -198,15 +198,6 @@ export function canViewUnconfirmedDrafts(
   return !options.requireAuth;
 }
 
-/** A page has a confirmed version once it has a page milestone. */
-function pageHasConfirmedVersion(db: DatabaseSync, projectId: string, pageId: string): boolean {
-  return Boolean(
-    db
-      .prepare(`SELECT 1 FROM milestones WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? LIMIT 1`)
-      .get(projectId, pageId)
-  );
-}
-
 /**
  * One spelling per page file: normalised, without leading/trailing slashes, lower-cased (asset
  * volumes may be case-insensitive, so `INDEX.HTML` opens the same file as `index.html`).
@@ -251,6 +242,81 @@ export function isMainEntryFile(db: DatabaseSync, assetsRootDir: string, project
   return mainDocumentKeys(db, assetsRootDir, projectId, pageId).has(pageFileKey(file));
 }
 
+/** The bytes a finalized version froze at a page-folder path (milestone_asset_files), if any. */
+function frozenPageFile(db: DatabaseSync, milestoneId: string, pageId: string, file: string): Buffer | undefined {
+  const row = db
+    .prepare(
+      `SELECT b.bytes FROM milestone_asset_files f JOIN milestone_asset_blobs b ON b.hash = f.hash
+       WHERE f.milestone_id = ? AND f.path = ?`
+    )
+    .get(milestoneId, 'pages/' + pageId + '/' + file) as { bytes: Uint8Array } | undefined;
+  return row ? Buffer.from(row.bytes) : undefined;
+}
+
+/**
+ * The entry file a finalized version froze: the one its frozen file list records (milestone_page_packages), else
+ * its summary's entryFile. Only a version that recorded neither falls back to the page's current entry.
+ */
+function frozenEntryFile(db: DatabaseSync, milestoneId: string, pageId: string): string {
+  const row = db
+    .prepare(
+      `SELECT k.entry_file AS frozen, CASE WHEN json_valid(m.summary_json) THEN json_extract(m.summary_json, '$.entryFile') END AS summary,
+              p.entry_file AS current
+       FROM milestones m LEFT JOIN milestone_page_packages k ON k.milestone_id = m.id LEFT JOIN pages p ON p.id = m.entity_id
+       WHERE m.id = ? AND m.entity_id = ?`
+    )
+    .get(milestoneId, pageId) as { frozen?: string | null; summary?: unknown; current?: string | null } | undefined;
+  const pick = [row?.frozen, typeof row?.summary === 'string' ? row.summary : null, row?.current]
+    .map(v => String(v ?? '').trim().replace(/^\/+/, ''))
+    .find(Boolean);
+  return pick || 'index.html';
+}
+
+/**
+ * Whether `file` is the main document of the finalized version `milestoneId`, decided only from what that
+ * version froze (never the page's current entry or the disk, which may have moved on): its frozen entry file,
+ * and, for index.html beside a custom entry, its frozen entries.json and frozen index.html. index.html is then
+ * the old saver's mirror of the entry (the main document) unless the frozen manifest lists it as a screen of
+ * its own or its frozen bytes are neither the version's main content nor the frozen entry file.
+ */
+export function isFrozenMainEntryFile(db: DatabaseSync, milestoneId: string, pageId: string, file: string): boolean {
+  const key = pageFileKey(file);
+  const entry = frozenEntryFile(db, milestoneId, pageId);
+  if (key === pageFileKey(entry)) return true;
+  if (key !== 'index.html') return false;
+  const manifest = frozenPageFile(db, milestoneId, pageId, 'entries.json');
+  if (manifest) {
+    let items: unknown = [];
+    try {
+      items = JSON.parse(manifest.toString('utf8'));
+    } catch {
+      items = [];
+    }
+    const listed = Array.isArray(items) && items.some(item => {
+      const listedFile = (item as { file?: unknown } | null)?.file;
+      return typeof listedFile === 'string' && pageFileKey(listedFile) === 'index.html' && (item as { mirrorsMain?: unknown }).mirrorsMain !== true;
+    });
+    if (listed) return false;
+  }
+  const index = frozenPageFile(db, milestoneId, pageId, 'index.html');
+  if (!index) return true;
+  const content = db.prepare('SELECT content FROM milestones WHERE id = ?').get(milestoneId) as { content?: string | null } | undefined;
+  if (index.equals(Buffer.from(String(content?.content ?? ''), 'utf8'))) return true;
+  const entryBytes = frozenPageFile(db, milestoneId, pageId, entry);
+  return Boolean(entryBytes && index.equals(entryBytes));
+}
+
+/** The latest finalized version of a page, if any. */
+function latestPageMilestoneId(db: DatabaseSync, projectId: string, pageId: string): string | undefined {
+  const row = db
+    .prepare(
+      `SELECT id FROM milestones WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ?
+       ORDER BY version DESC LIMIT 1`
+    )
+    .get(projectId, pageId) as { id: string } | undefined;
+  return row?.id;
+}
+
 /**
  * Same version rule as the formal render entry, for readers who may not see drafts: a live page
  * file on disk is served only once the page has a confirmed milestone, and never the page's main
@@ -264,7 +330,14 @@ export function confirmedLivePageFile(
   pageId: string,
   fileInPage: string
 ): boolean {
-  return pageHasConfirmedVersion(db, projectId, pageId) && !isMainEntryFile(db, assetsRootDir, projectId, pageId, fileInPage);
+  // The main document is refused by the disk's rule (the next draft lives there) and by the latest version's
+  // frozen rule (what that version served as its main document is served from the milestone).
+  const latest = latestPageMilestoneId(db, projectId, pageId);
+  return (
+    Boolean(latest) &&
+    !isMainEntryFile(db, assetsRootDir, projectId, pageId, fileInPage) &&
+    !isFrozenMainEntryFile(db, latest!, pageId, fileInPage)
+  );
 }
 
 /** Whether a project member's current role belongs to the delivery team (may see drafts). */

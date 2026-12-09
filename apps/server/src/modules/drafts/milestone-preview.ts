@@ -76,13 +76,21 @@ export function inspectMilestone(
   const basis = finalizationBasis(db, type, id, draft, assetsRoot, sharedFiles);
   const latest = db
     .prepare(
-      `SELECT id,version,content_hash,package_id,
+      `SELECT id,version,content_hash,package_id,confirmed_at,
     CASE WHEN json_valid(summary_json) THEN json_extract(summary_json,'$.packageHash') END AS package_hash,
     CASE WHEN json_valid(summary_json) THEN json_extract(summary_json,'$.entryFile') END AS frozen_entry
     FROM milestones WHERE entity_type=? AND entity_id=? ORDER BY version DESC LIMIT 1`
     )
     .get(type, id) as
-    | { id: string; version: number; content_hash: string; package_id: string | null; package_hash: string | null; frozen_entry: string | null }
+    | {
+        id: string;
+        version: number;
+        content_hash: string;
+        package_id: string | null;
+        confirmed_at: string | null;
+        package_hash: string | null;
+        frozen_entry: string | null;
+      }
     | undefined;
   if (latest && !latest.content_hash) {
     const frozen = db.prepare('SELECT content FROM milestones WHERE id=?').get(latest.id)!;

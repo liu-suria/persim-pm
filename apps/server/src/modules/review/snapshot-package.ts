@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { sha256 } from '../../utils/ids.js';
-import { isSealedV2Package, resolveFrozenPackage } from '../prototype-v2/frozen-identity.js';
+import { isSealedV2Package, recordedFrozenPackage, resolveFrozenPackage } from '../prototype-v2/frozen-identity.js';
 
 export interface SnapshotPageRef {
   id: string;
@@ -18,11 +18,13 @@ export interface SnapshotPackage {
 /**
  * The package a snapshot page renders from: only the package its confirmed version froze, never another.
  *
- * - The confirmed version recorded its package (milestones.package_id): that sealed v2 package is what the
- *   version froze, and sealed packages are immutable, so it is trusted as is. The snapshot's frozen files come
+ * - The confirmed version recorded its package when it was finalized (recordedFrozenPackage: milestones.package_id,
+ *   a package that already existed then): that sealed v2 package is what the version froze, and sealed packages
+ *   are immutable, so it is trusted as is. A package written onto the version only afterwards is not trusted;
+ *   the version is treated as one that recorded none. The snapshot's frozen files come
  *   from the version's legacy file list and need not hold the package's own assets, so they are not consulted.
- * - The confirmed version predates recorded packages (package_id NULL): the candidate is the one sealed v2
- *   package resolveFrozenPackage accepts for that version, and it stands in only when it is exactly what the
+ * - The confirmed version recorded no package: the candidate is the one sealed v2 package resolveFrozenPackage
+ *   accepts for that version (the oldest that can stand in, never chosen by the current head), and it stands in only when it is exactly what the
  *   snapshot froze: its index.html has the frozen main document's hash and every other file of it is frozen
  *   with the same hash.
  * - Otherwise (no confirmed version, or no candidate passes) none: the frozen files render.
@@ -42,11 +44,11 @@ export function resolveSnapshotPackage(
   const version = page.confirmedVersion
     ? (db
         .prepare(
-          `SELECT package_id, content_hash, content FROM milestones
+          `SELECT package_id, content_hash, content, confirmed_at FROM milestones
            WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND version = ? LIMIT 1`
         )
         .get(projectId, pageId, page.confirmedVersion) as
-        | { package_id: string | null; content_hash: string | null; content: string | null }
+        | { package_id: string | null; content_hash: string | null; content: string | null; confirmed_at: string | null }
         | undefined)
     : undefined;
   const settle = (packageId: string | null): SnapshotPackage => ({
@@ -55,15 +57,18 @@ export function resolveSnapshotPackage(
   });
   if (!version) return settle(null);
 
-  if (version.package_id) {
-    return settle(isSealedV2Package(db, version.package_id, pageId) ? version.package_id : null);
+  const ref = {
+    package_id: version.package_id,
+    content_hash: version.content_hash || sha256(String(version.content ?? '')),
+    confirmed_at: version.confirmed_at,
+  };
+  const recordedAtFinalize = recordedFrozenPackage(db, ref);
+  if (recordedAtFinalize) {
+    return settle(isSealedV2Package(db, recordedAtFinalize, pageId) ? recordedAtFinalize : null);
   }
 
-  const candidate = resolveFrozenPackage(
-    db,
-    { package_id: null, content_hash: version.content_hash || sha256(String(version.content ?? '')) },
-    pageId
-  );
+  // No package recorded at finalize (none, or one written onto the version afterwards): the stand-in.
+  const candidate = resolveFrozenPackage(db, { ...ref, package_id: null }, pageId);
   if (!candidate) return settle(null);
   const consistent = db
     .prepare(

@@ -12,6 +12,7 @@ import type { SharedPackageFiles } from './package-fingerprint.js';
 import { readMilestone, type MilestoneWithContent } from './milestone-history.js';
 import { inspectMilestone } from './milestone-preview.js';
 import { freezeMilestonePackage } from './milestone-packages.js';
+import { missingLocalReferences } from '../prototype-v2/frozen-identity.js';
 import { CommandError } from '../../utils/command.js';
 
 export interface ConfirmMilestoneInput extends DraftPrecondition {
@@ -93,6 +94,15 @@ export function confirmMilestoneInTx(
   if (latest && decision.action === 'reuse') {
     if (entityType==='page_html') freezeMilestonePackage(db,projectId,latest.id,input.assetsRootDir,basis);
     return {...readMilestone(db,latest.id),reused:true};
+  }
+
+  // A v2 head is frozen as a whole package, so every package-local file it references must be in it
+  // (P2_ASSET_CLOSURE, which the save stage does not check); otherwise the version would freeze a broken link.
+  if (entityType === 'page_html' && v2PackageId) {
+    const missing = missingLocalReferences(db, v2PackageId);
+    if (missing.length) {
+      throw new CommandError('页面引用的本地文件不在页面包中：' + missing.join('、') + '，请补齐后再定稿', 422);
+    }
   }
 
   const nextVersion = decision.resultVersion;

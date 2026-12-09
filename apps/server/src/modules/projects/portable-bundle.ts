@@ -11,7 +11,7 @@ import { runTransaction } from '../../db/connection.js';
 import { resolveAssetsRootDir } from '../../utils/assets-root.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { ensureDesktopAdminKitForEndpoint } from '../prototype-v2/desktop-admin-kit.js';
-import { countDroppedPageHistory, exportHeadlessPageContents, exportPageContents, importPageContents, importSharedAssets, type PortablePageContent, type PortableSharedAsset } from './portable-pages.js';
+import { countDroppedPageHistory, exportHeadlessPageContents, exportPageContents, exportSharedAssets, importPageContents, importSharedAssets, type PortablePageContent, type PortableSharedAsset } from './portable-pages.js';
 import { formatMiB, PORTABLE_BUNDLE_MAX_BYTES, PORTABLE_IMPORT_BODY_LIMIT } from './portable-limits.js';
 import { logAudit } from '../../utils/crypto.js';
 import { createId, nowIso, sha256 } from '../../utils/ids.js';
@@ -102,7 +102,7 @@ export async function registerPortableProjectRoutes(app: FastifyInstance, option
     // A page's content is its v2 head; a headless page's content is its legacy source read whole (current draft
     // or folder or latest milestone, plus every file it loads) as page content. Legacy page drafts never travel
     // as HTML-only working drafts: they would lose the page's files. History slots are not exported.
-    const { pageContents: headContents, sharedAssets, headPageIds } = exportPageContents(app.db, projectId, livePageIds);
+    const { pageContents: headContents, sharedPaths, headPageIds } = exportPageContents(app.db, projectId, livePageIds);
     const workingDrafts = (
       app.db
         .prepare('SELECT id, entity_type, entity_id, slot, content, content_hash FROM working_drafts WHERE project_id = ?')
@@ -111,19 +111,24 @@ export async function registerPortableProjectRoutes(app: FastifyInstance, option
     let legacyContents: PortablePageContent[] = [];
     if (!isTemplateMode) {
       try {
-        legacyContents = exportHeadlessPageContents(
+        const headless = exportHeadlessPageContents(
           app.db,
+          projectId,
           options.assetsRootDir,
           livePages
             .filter((p) => !headPageIds.has(String(p.id)))
             .map((p) => ({ id: String(p.id), code: String(p.code ?? ''), title: String(p.title ?? '') }))
         );
+        legacyContents = headless.contents;
+        sharedPaths.push(...headless.sharedPaths);
       } catch (error) {
         if (error instanceof CommandError) return reply.code(error.statusCode).send({ error: error.message, code: error.code });
         throw error;
       }
     }
     const pageContents = [...headContents, ...legacyContents];
+    // Shared dependencies of every exported page, heads and headless pages alike.
+    const sharedAssets = exportSharedAssets(app.db, projectId, sharedPaths);
 
     const versions = app.db
       .prepare('SELECT id, code, title, status, notes, sort_order FROM project_versions WHERE project_id = ?')

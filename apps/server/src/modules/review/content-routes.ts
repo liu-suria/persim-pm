@@ -8,7 +8,7 @@ import { snapshotDocument, snapshotFile, pinAssetUrls } from '../review-access/s
 import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
 import { resolveReviewSiteProject } from '../isolation/host-guard.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
-import { canViewUnconfirmedDrafts, confirmedLivePageFile, isMainEntryFile, resolveReviewActor } from '../review-access/review-actor.js';
+import { canViewUnconfirmedDrafts, confirmedLivePageFile, isFrozenMainEntryFile, isMainEntryFile, resolveReviewActor } from '../review-access/review-actor.js';
 import { legacyContentPath, verifiedLegacyContent } from '../../utils/legacy-content.js';
 import { previewBootstrap, sendPrototypeHtml } from './prototype-runtime.js';
 import { endpointRenderCss, endpointRuntimeJs, fillPageIdentity, frozenPageIdentity, withLibraryRuntime } from '../ui-library/render.js';
@@ -262,19 +262,23 @@ export function registerReviewContentRoutes(
         // package, or the index-only package a version finalized before packages were recorded matches).
         const latest = app.db
           .prepare(
-            `SELECT package_id, content_hash, content FROM milestones
+            `SELECT package_id, content_hash, content, confirmed_at FROM milestones
              WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ?
              ORDER BY version DESC LIMIT 1`
           )
           .get(project.id, String(page.id)) as
-          | { package_id: string | null; content_hash: string | null; content: string | null }
+          | { package_id: string | null; content_hash: string | null; content: string | null; confirmed_at: string | null }
           | undefined;
         if (!latest) {
           return reply.code(404).header('Cache-Control', 'no-store').send({ error: '页面尚未定稿' });
         }
         pkgId = resolveFrozenPackage(
           app.db,
-          { package_id: latest.package_id, content_hash: latest.content_hash || sha256(String(latest.content ?? '')) },
+          {
+            package_id: latest.package_id,
+            content_hash: latest.content_hash || sha256(String(latest.content ?? '')),
+            confirmed_at: latest.confirmed_at,
+          },
           String(page.id)
         );
       }
@@ -312,8 +316,13 @@ export function registerReviewContentRoutes(
         )
         .get(project.id, String(page.id)) as { id: string; content: string } | undefined;
       // Any spelling of the main document (./index.html, INDEX.HTML, its index.html mirror) is the
-      // main document: it comes from the milestone, never from disk.
-      const isMain = !requestedEntry || isMainEntryFile(app.db, assetsRootDir, project.id, String(page.id), effectiveEntry);
+      // main document: it comes from the milestone, never from disk. Which file that is was decided when the
+      // version was finalized (its frozen entry and manifest), not by the page's current entry or disk.
+      const isMain =
+        !requestedEntry ||
+        (confirmed
+          ? isFrozenMainEntryFile(app.db, confirmed.id, String(page.id), effectiveEntry)
+          : isMainEntryFile(app.db, assetsRootDir, project.id, String(page.id), effectiveEntry));
       if (!confirmed && !isMain) {
         return reply.code(404).header('Cache-Control', 'no-store').send({ error: '页面尚未定稿' });
       }

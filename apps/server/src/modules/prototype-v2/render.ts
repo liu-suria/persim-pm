@@ -26,6 +26,7 @@ import {
 } from './package-store.js';
 import { resolveSharedAsset } from './shared-assets.js';
 import { buildL4RuntimeScript, type RuntimeViewSpec } from './runtime-script.js';
+import { inlineSvgUseReferences } from './svg-use-inline.js';
 
 export interface RenderAtomicDocumentOptions {
   projectId: string;
@@ -305,6 +306,13 @@ export function renderAtomicDocument(
         return '';
       }
     );
+  }
+  if (opts.inlineSharedAssets) {
+    // A sprite `<use>` cannot load the data: URL the asset rewrite below would give it: inline its symbol.
+    rawHtml = inlineSvgUseReferences(rawHtml, file => {
+      const svg = /\.svg$/i.test(file) ? readPackageFile(db, opts.packageId, `assets/${file}`) : undefined;
+      return svg ? new TextDecoder().decode(svg.bytes) : undefined;
+    });
   }
   rawHtml = rewriteUrlsInHtml(db, rawHtml, opts.projectId, opts.pageId, opts.packageId, sharedVersions, {
     sharedBaseUrl: opts.sharedBaseUrl,

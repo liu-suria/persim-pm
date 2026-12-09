@@ -1,10 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { SHARED_ASSET_KINDS, type SharedAssetKind } from '@persim/shared';
+import { pageEndpointKind, SHARED_ASSET_KINDS, type SharedAssetKind } from '@persim/shared';
 import { CommandError } from '../../utils/command.js';
 import { readLegacyPageSource } from '../drafts/legacy-page-source.js';
 import { readHead } from '../prototype-v2/heads.js';
 import { commitNewPageContent } from '../prototype-v2/new-page-content.js';
-import type { ViewAttributes } from '../prototype-v2/prepare.js';
+import { prepareAtomicPage, type ViewAttributes } from '../prototype-v2/prepare.js';
 import { listPackageSharedRefs, listPackageViews, readPackageFile } from '../prototype-v2/package-store.js';
 import { createSharedAsset, publishSharedAsset, resolveSharedAsset, type SharedAssetDep } from '../prototype-v2/shared-assets.js';
 
@@ -57,7 +57,7 @@ export function exportPageContents(
   db: DatabaseSync,
   projectId: string,
   pageIds: ReadonlySet<string>
-): { pageContents: PortablePageContent[]; sharedAssets: PortableSharedAsset[]; headPageIds: Set<string> } {
+): { pageContents: PortablePageContent[]; sharedPaths: string[]; headPageIds: Set<string> } {
   const pageContents: PortablePageContent[] = [];
   const headPageIds = new Set<string>();
   const sharedPaths: string[] = [];
@@ -83,8 +83,15 @@ export function exportPageContents(
     pageContents.push({ pageId, files, views });
     for (const ref of listPackageSharedRefs(db, head.draft_package_id)) sharedPaths.push(ref.logical_path);
   }
+  return { pageContents, sharedPaths, headPageIds };
+}
 
-  // A referenced shared asset and every shared CSS it depends on, so the imported pages pass the gate.
+/**
+ * The published (latest) version of every shared asset the exported pages reference (heads and headless pages
+ * alike) and every shared CSS it depends on, so each imported page passes the gate.
+ */
+export function exportSharedAssets(db: DatabaseSync, projectId: string, referenced: readonly string[]): PortableSharedAsset[] {
+  const sharedPaths = [...referenced];
   const sharedAssets: PortableSharedAsset[] = [];
   const seen = new Set<string>();
   while (sharedPaths.length) {
@@ -108,21 +115,25 @@ export function exportPageContents(
       deps,
     });
   }
-  return { pageContents, sharedAssets, headPageIds };
+  return sharedAssets;
 }
 
 /**
  * Content of headless legacy pages: the current draft (else page folder, else latest milestone) as the main
  * document, read whole with the files the screen loads. A source that cannot be read completely (multi-screen,
  * a missing or unsupported file) fails the export with 409 naming the page instead of letting the imported
- * page lose part of its prototype.
+ * page lose part of its prototype. Also returns the shared assets those pages reference as import will see them
+ * (the gate's own preparation, which also turns a local copy of a published shared CSS into its reference), so
+ * shared CSS that only headless pages use travels with the bundle.
  */
 export function exportHeadlessPageContents(
   db: DatabaseSync,
+  projectId: string,
   assetsRoot: string,
   pages: ReadonlyArray<{ id: string; code: string; title: string }>
-): PortablePageContent[] {
+): { contents: PortablePageContent[]; sharedPaths: string[] } {
   const contents: PortablePageContent[] = [];
+  const sharedPaths: string[] = [];
   for (const page of pages) {
     let source: ReturnType<typeof readLegacyPageSource>;
     try {
@@ -142,8 +153,15 @@ export function exportHeadlessPageContents(
     const files = [{ path: 'index.html', base64: Buffer.from(source.html, 'utf8').toString('base64') }];
     for (const [path, bytes] of Object.entries(source.assets)) files.push({ path, base64: Buffer.from(bytes).toString('base64') });
     contents.push({ pageId: page.id, files, views: [] });
+    const kind = db
+      .prepare('SELECT e.kind FROM pages p LEFT JOIN endpoints e ON e.id = p.endpoint_id WHERE p.id = ?')
+      .get(page.id) as { kind: string | null } | undefined;
+    const prepared = prepareAtomicPage(db, {
+      projectId, pageId: page.id, html: source.html, assets: source.assets, endpointKind: pageEndpointKind(kind?.kind),
+    });
+    sharedPaths.push(...prepared.sharedRefs.map((ref) => ref.logicalPath));
   }
-  return contents;
+  return { contents, sharedPaths };
 }
 
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;

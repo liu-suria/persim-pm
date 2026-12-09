@@ -20,6 +20,8 @@ const MULTI_SCREEN = 'LEGACY_MULTI_SCREEN';
 const URL_ATTRS = ['src', 'poster', 'href'] as const;
 /** Elements whose href is navigation, not a file the screen loads; the gate judges those links. */
 const NAV_TAGS = new Set(['a', 'area', 'base', 'form']);
+/** Links that may point at a page file to open or download (`<a href="manual.pdf" download>`). */
+const LINK_TAGS = new Set(['a', 'area']);
 const CSS_URL_RE = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi;
 const CSS_IMPORT_RE = /@import\s+(['"])([^'"]+)\1/gi;
 
@@ -106,7 +108,8 @@ function legacyScreens(files: Map<string, Buffer>, entryFile: string, entryHtml:
  */
 function carryRef(
   ref: string,
-  ctx: { files: Map<string, Buffer>; selfPrefix: RegExp; assets: Record<string, Uint8Array>; claimed: Map<string, string> }
+  ctx: { files: Map<string, Buffer>; selfPrefix: RegExp; assets: Record<string, Uint8Array>; claimed: Map<string, string> },
+  link = false
 ): string | undefined {
   const raw = ref.trim();
   const self = ctx.selfPrefix.test(raw);
@@ -127,6 +130,9 @@ function carryRef(
   const gateRefuses = self || rel.startsWith('..') || raw.includes('../');
   const target = packageAssetPath(rel, ctx.files);
   const bytes = ctx.files.get(rel);
+  // A link is carried only when it opens a page file that exists: a screen link (`*.html`) is navigation the
+  // gate judges, and a link to no file loses nothing. A linked file a package cannot hold is refused below.
+  if (link && (!bytes || /\.html?$/i.test(rel))) return undefined;
   if (!bytes || !isAllowedAssetPath(target)) {
     if (gateRefuses) return undefined;
     throw new CommandError(
@@ -239,16 +245,17 @@ export function readLegacyPageSource(
   const assets: Record<string, Uint8Array> = Object.create(null);
   const selfPrefix = new RegExp('^(?:https?:)?(?://[^/]+)?/project-assets/' + page.slug + '/pages/' + pageId + '/', 'i');
   const claimed = new Map<string, string>();
-  const map = (ref: string) => carryRef(ref, { files, selfPrefix, assets, claimed });
+  const map = (ref: string, link = false) => carryRef(ref, { files, selfPrefix, assets, claimed }, link);
   const doc = parseHtmlDoc(html);
   let changed = false;
   walkHtml(doc, (node) => {
     if (!isElement(node)) return;
     const tag = node.tagName.toLowerCase();
     for (const name of URL_ATTRS) {
-      if (name === 'href' && NAV_TAGS.has(tag)) continue;
+      const link = name === 'href' && LINK_TAGS.has(tag);
+      if (name === 'href' && NAV_TAGS.has(tag) && !link) continue;
       const value = getAttr(node, name);
-      const next = value === undefined ? undefined : map(value);
+      const next = value === undefined ? undefined : map(value, link);
       if (next) {
         setAttr(node, name, next);
         changed = true;
