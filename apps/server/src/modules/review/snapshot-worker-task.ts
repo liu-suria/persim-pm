@@ -11,7 +11,7 @@ import { diffManifests, endpointStyleHashes, type SnapshotManifest, type Snapsho
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
 import { snapshotFile } from '../review-access/snapshot-store.js';
-import { resolveSnapshotPackage } from './snapshot-package.js';
+import { resolveSnapshotPackage, snapshotPageMissingFiles } from './snapshot-package.js';
 
 export type SnapshotWorkerInput =
   | { op: 'preflight'; dbPath: string; projectId: string; assetsRootDir: string }
@@ -243,7 +243,10 @@ export function executeSnapshotWorkerOp(
           if (!page.packageId) return false;
           const mainHtml = snapshotFile(db, existing.id, 'documents/pages/' + page.id)?.toString() ?? '';
           const resolved = resolveSnapshotPackage(db, { projectId: project.id, snapshotId: existing.id, page, mainHtml });
-          return resolved.recordedRejected && !resolved.packageId;
+          if (resolved.recordedRejected && !resolved.packageId) return true;
+          // What this snapshot renders from must hold every local file its document links (checked on the
+          // snapshot's own package or frozen files, not on today's precheck, which an acknowledgement skips).
+          return snapshotPageMissingFiles(db, { snapshotId: existing.id, page, mainHtml, resolved }).length > 0;
         })
         .map(page => page.code);
     }

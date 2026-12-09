@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { sha256 } from '../../utils/ids.js';
-import { isSealedV2Package, recordedFrozenPackage, resolveFrozenPackage } from '../prototype-v2/frozen-identity.js';
+import { localAssetReferences } from '../prototype-v2/gate.js';
+import { isSealedV2Package, missingLocalReferences, recordedFrozenPackage, resolveFrozenPackage } from '../prototype-v2/frozen-identity.js';
 
 export interface SnapshotPageRef {
   id: string;
@@ -88,4 +89,31 @@ export function resolveSnapshotPackage(
     )
     .get(candidate, projectId, pageId, sha256(mainHtml), snapshotId);
   return settle(consistent ? candidate : null);
+}
+
+/**
+ * The package-local files a snapshot page would render without, judged on what the snapshot itself froze (never
+ * the current head or precheck). Rendering from a package: the local files its index.html links that it lacks.
+ * Rendering a v2 page's frozen document instead (its item named a package that does not stand in): the local
+ * files that document links that the snapshot did not freeze under the page's folder. Activation refuses a page
+ * with any, so a release never goes live with a broken image or download.
+ */
+export function snapshotPageMissingFiles(
+  db: DatabaseSync,
+  input: { snapshotId: string; page: SnapshotPageRef; mainHtml: string; resolved: SnapshotPackage }
+): string[] {
+  const { snapshotId, page, mainHtml, resolved } = input;
+  if (resolved.packageId) return missingLocalReferences(db, resolved.packageId);
+  if (!page.packageId) return [];
+  const frozen = db.prepare('SELECT 1 FROM review_snapshot_files WHERE snapshot_id = ? AND path = ?');
+  const held = (path: string) => Boolean(frozen.get(snapshotId, 'assets/pages/' + page.id + '/' + path));
+  const decoded = (path: string) => {
+    try {
+      return decodeURIComponent(path);
+    } catch {
+      return path;
+    }
+  };
+  const refs = localAssetReferences(mainHtml).map(ref => ref.split(/[?#]/)[0]!);
+  return [...new Set(refs)].filter(path => !held(path) && !held(decoded(path)));
 }

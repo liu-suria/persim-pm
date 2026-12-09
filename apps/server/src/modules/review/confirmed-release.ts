@@ -52,15 +52,6 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
         if (v2Head) {
           // Same rule as finalizing: the version froze this very package (headMatchesFrozenVersion).
           if (!headMatchesFrozenVersion(db, ms, v2Head.draft_package_id)) reason = 'draft_changed';
-          else {
-            // The frozen package itself links a local file it lacks (frozen before finalizing checked it):
-            // publishing it would ship a broken link, so it waits like any package that cannot be published.
-            const missing = missingLocalReferences(db, v2Head.draft_package_id);
-            if (missing.length) {
-              reason = 'package_unavailable';
-              detail = '页面引用的本地文件不在页面包中：' + missing.slice(0, 5).join('、');
-            }
-          }
         } else if (current && (current.content_hash || sha256(String(current.content))) !== ms.content_hash) {
           reason = 'draft_changed';
         }
@@ -94,7 +85,16 @@ export function selectConfirmedRelease(db: DatabaseSync, projectId: string, asse
           // Only the frozen package. Without one the release carries the milestone's frozen legacy files;
           // the current head is a draft and must never stand in for it.
           // A package written onto the version after it was finalized is not what it froze (recordedFrozenPackage).
-          (item as { packageId?: string | null }).packageId = recordedFrozenPackage(db, ms);
+          const published = recordedFrozenPackage(db, ms);
+          (item as { packageId?: string | null }).packageId = published;
+          // The package this release publishes links a local file it lacks (frozen before finalizing checked
+          // it): it can never be published, whatever the head is now, so this outranks a changed draft. A
+          // stand-in references no local file (standsInForUnrecorded), so only a recorded package can.
+          const missing = published ? missingLocalReferences(db, published) : [];
+          if (missing.length) {
+            reason = 'package_unavailable';
+            detail = '已定稿页面包引用的本地文件不在包中：' + missing.slice(0, 5).join('、');
+          }
         }
       }
       if (reason) {

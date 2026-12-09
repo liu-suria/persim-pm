@@ -14,7 +14,7 @@ import { createSharedAsset, publishSharedAsset } from '../src/modules/prototype-
 import { readCurrentDraft } from '../src/modules/drafts/service.js';
 import { inspectMilestone } from '../src/modules/drafts/milestone-preview.js';
 import { createHash } from 'node:crypto';
-import { resolveSnapshotPackage } from '../src/modules/review/snapshot-package.js';
+import { resolveSnapshotPackage, snapshotPageMissingFiles } from '../src/modules/review/snapshot-package.js';
 import { buildGuestCookieValue, GUEST_COOKIE_NAME, type GuestLinkRow } from '../src/modules/review-access/guest-session.js';
 
 let app: FastifyInstance, root: string, cookie: string, project: string, base: string, req: string, page: string;
@@ -403,6 +403,13 @@ it('the release precheck holds back a frozen package that links a local file it 
     .filter(item => item.id === page);
   assert.deepEqual(items.map(i => i.reason), ['package_unavailable']);
   assert.match(String(items[0]!.detail), /assets\/manual\.pdf/);
+  // The head moved on: the release would still publish the broken frozen package, so it is still held back.
+  saveAtomicPage(app.db, page, doc('<main>LATER</main>'));
+  const later = ((await ok('GET', base + '/snapshots/preflight')).unconfirmed as Array<{ id: string; reason: string }>)
+    .filter(item => item.id === page);
+  assert.deepEqual(later.map(i => i.reason), ['package_unavailable']);
+  const published = await send('POST', base + '/snapshots', { activate: true, acknowledgeUnconfirmed: true });
+  assert.equal(published.statusCode, 409, published.body.slice(0, 300));
 });
 
 it('a snapshot item an earlier build wrote naming a back-filled package is not a rejection', async () => {
@@ -421,6 +428,26 @@ it('a snapshot item an earlier build wrote naming a back-filled package is not a
     projectId: project, snapshotId: snapshot.id, page: { id: page, packageId: later, confirmedVersion: version.version }, mainHtml: html,
   });
   assert.deepEqual(resolved, { packageId: null, recordedRejected: false });
+  assert.deepEqual(snapshotPageMissingFiles(app.db, { snapshotId: snapshot.id, page: { id: page, packageId: later }, mainHtml: html, resolved }), []);
+  // Had the frozen document linked a file only the back-filled package holds, rendering it would lose that file.
+  const linking = doc('<main><img src="./assets/price-chart.png" alt=""></main>');
+  assert.deepEqual(
+    snapshotPageMissingFiles(app.db, { snapshotId: snapshot.id, page: { id: page, packageId: later }, mainHtml: linking, resolved }),
+    ['assets/price-chart.png'],
+  );
+});
+
+it('a candidate snapshot whose own frozen package lacks a linked file is not activated, even acknowledged', async () => {
+  saveAtomicPage(app.db, page, doc('<main>V1</main>'));
+  await confirm('page_html', page);
+  const version = latestVersion()!;
+  const snap = (await ok('POST', base + '/snapshots', { activate: false })).snapshot;
+  // The version records a package that links a file it lacks (frozen by an earlier build).
+  const broken = saveAtomicPage(app.db, page, doc('<main>MANUAL<a href="./assets/manual.pdf">m</a></main>')).packageId;
+  app.db.prepare('UPDATE milestones SET package_id = ?, confirmed_at = ? WHERE id = ?').run(broken, new Date(Date.now() + 1000).toISOString(), version.id);
+  const refused = await send('POST', base + '/snapshots/' + snap.id + '/activate', { acknowledgeUnconfirmed: true });
+  assert.equal(refused.statusCode, 409, refused.body.slice(0, 300));
+  assert.equal((app.db.prepare('SELECT status FROM review_snapshots WHERE id=?').get(snap.id) as { status: string }).status, 'candidate');
 });
 
 it('a percent-encoded package asset is inlined in the review render', async () => {
@@ -454,6 +481,14 @@ it('a copied symbol\'s id selectors follow its renames, and a generated id never
 
 it('a headless page linking its own file by an absolute path a package cannot hold fails the export', async () => {
   headlessPage(doc(`<main>DL<a href="/project-assets/compat5/pages/${page}/manual.pdf" download>manual</a></main>`), { 'manual.pdf': '%PDF-1.4 manual' });
+  const res = await exportBundle();
+  assert.equal(res.statusCode, 409, res.body.slice(0, 300));
+  assert.match(res.json().error, /P-001 Page/);
+  assert.match(res.json().error, /manual\.pdf/);
+});
+
+it('a headless page linking its own file through a path that normalizes into its folder fails the export', async () => {
+  headlessPage(doc('<main>DL<a href="sub/../manual.pdf" download>manual</a></main>'), { 'manual.pdf': '%PDF-1.4 manual' });
   const res = await exportBundle();
   assert.equal(res.statusCode, 409, res.body.slice(0, 300));
   assert.match(res.json().error, /P-001 Page/);
