@@ -14,7 +14,7 @@ function findSpecRowAcrossTables(
   db: DatabaseSync,
   specId: string,
   projectId: string
-): { table: 'project_release_logs' | 'project_api_docs' | 'project_standard_overrides'; row: ProjectSpecRow } | null {
+): { table: 'project_release_logs' | 'project_standard_overrides'; row: ProjectSpecRow } | null {
   const std = db
     .prepare(
       `SELECT id, project_id, kind, key, label, value_json, updated_at
@@ -30,14 +30,6 @@ function findSpecRowAcrossTables(
     )
     .get(specId, projectId) as ProjectSpecRow | undefined;
   if (rel) return { table: 'project_release_logs', row: rel };
-
-  const doc = db
-    .prepare(
-      `SELECT id, project_id, 'api_doc' AS kind, doc_key AS key, label, value_json, updated_at
-       FROM project_api_docs WHERE id = ? AND project_id = ?`
-    )
-    .get(specId, projectId) as ProjectSpecRow | undefined;
-  if (doc) return { table: 'project_api_docs', row: doc };
 
   return null;
 }
@@ -56,7 +48,7 @@ const configWriteDenied = (request: { workbenchUser?: { role: string } }, kind: 
 const CONFIG_SPEC_MESSAGE = '仅管理员或产品经理可以修改项目配置';
 
 export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
-  // ── 3. Project Specs (backed by project_standard_overrides / project_release_logs / project_api_docs) ──
+  // ── 3. Project Specs (backed by project_standard_overrides / project_release_logs) ──
 
   app.get<{
     Params: { id: string };
@@ -154,15 +146,8 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
       });
       return reply.code(result.status).send(result.data);
     }
-    const conflict =
-      kind === 'api_doc'
-          ? (app.db
-              .prepare('SELECT id FROM project_api_docs WHERE project_id = ? AND doc_key = ?')
-              .get(project.id, key) as { id: string } | undefined)
-          : (app.db
-              .prepare('SELECT id FROM project_standard_overrides WHERE project_id = ? AND kind = ? AND key = ?')
-              .get(project.id, kind, key) as { id: string } | undefined);
-
+    const conflict = app.db.prepare('SELECT id FROM project_standard_overrides WHERE project_id = ? AND kind = ? AND key = ?')
+      .get(project.id, kind, key);
     if (conflict) {
       if (explicitKey) {
         return reply.code(409).send({ error: '该类规范中已有相同的标识' });
@@ -170,21 +155,12 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
       key = `${key}-${id.slice(-4)}`;
     }
 
-    if (kind === 'api_doc') {
-      app.db
-        .prepare(
-          `INSERT INTO project_api_docs (id, project_id, doc_key, label, value_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?)`
-        )
-        .run(id, project.id, key, label, valueJson, ts);
-    } else {
-      app.db
-        .prepare(
-          `INSERT INTO project_standard_overrides (id, project_id, dimension, kind, key, label, value_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(id, project.id, specKindToDimension(kind), kind, key, label, valueJson, ts);
-    }
+    app.db
+      .prepare(
+        `INSERT INTO project_standard_overrides (id, project_id, dimension, kind, key, label, value_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, project.id, specKindToDimension(kind), kind, key, label, valueJson, ts);
 
     logAudit(app.db, {
       projectId: project.id,
@@ -219,7 +195,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
     const { table, row: existing } = found;
     if (THEME_SPEC_KINDS.has(existing.kind)) return reply.code(400).send({ error: THEME_SPEC_MESSAGE });
     if (configWriteDenied(request, existing.kind)) return reply.code(403).send({ error: CONFIG_SPEC_MESSAGE });
-    const keyCol = table === 'project_release_logs' ? 'log_key' : table === 'project_api_docs' ? 'doc_key' : 'key';
+    const keyCol = table === 'project_release_logs' ? 'log_key' : 'key';
 
     const body = request.body ?? {};
     const updates: string[] = [];

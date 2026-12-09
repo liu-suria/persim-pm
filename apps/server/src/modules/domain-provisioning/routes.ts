@@ -1,3 +1,4 @@
+import { normalizeHostname } from '../../utils/request-origin.js';
 import { outbound } from '../../utils/outbound.js';
 import { execFile } from 'node:child_process';
 import type { DomainUnbindResponse } from '@persim/shared';
@@ -12,7 +13,7 @@ import type { FastifyInstance } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { normalizeHostname, pendingDomainChallenge, setPendingReviewDomain, isWorkbenchHost } from '../isolation/host-guard.js';
+import { pendingDomainChallenge, setPendingReviewDomain, isWorkbenchHost } from '../isolation/host-guard.js';
 import { requestHost } from '../../utils/request-origin.js';
 import { resolveSystemSettings } from '../system/site-settings.js';
 import { workbenchActor } from '../../utils/actor.js';
@@ -541,8 +542,8 @@ export async function registerDomainProvisioningRoutes(
       }
 
       runTransaction(app.db, () => {
-        if (!stillAvailable() || !app.db.prepare('UPDATE projects SET public_domain=?,updated_at=? WHERE id=? AND public_domain IS ?')
-          .run(publicUrl, nowIso(), job.projectId, previousDomain).changes) throw new Error('验证期间项目或域名绑定已更改');
+        if (!stillAvailable() || !app.db.prepare('UPDATE projects SET public_domain=?,normalized_hostname=?,updated_at=? WHERE id=? AND public_domain IS ?')
+          .run(publicUrl, job.domain, nowIso(), job.projectId, previousDomain).changes) throw new Error('验证期间项目或域名绑定已更改');
         logAudit(app.db, {
           projectId: job.projectId,
           actor: 'admin',

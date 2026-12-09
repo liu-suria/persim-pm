@@ -86,7 +86,7 @@ function relayRequirement({ db, auth }: ProductToolContext, requirementId: strin
   }>;
   const contextRefRows = db
     .prepare(
-      `SELECT r.id, r.page_id, r.role, r.note, p.code AS page_code, p.legacy_code AS page_legacy_code, p.title AS page_title
+      `SELECT r.id, r.page_id, r.role, r.note, p.code AS page_code, p.title AS page_title
        FROM requirement_page_refs r
        JOIN pages p ON p.id = r.page_id AND p.deleted_at IS NULL
        WHERE r.requirement_id = ?
@@ -138,7 +138,6 @@ function relayRequirement({ db, auth }: ProductToolContext, requirementId: strin
       id: String(r.id),
       pageId: String(r.page_id),
       pageCode: String(r.page_code ?? ''),
-      legacyCode: String(r.page_legacy_code ?? ''),
       title: String(r.page_title ?? ''),
       role: r.role === 'reference' ? 'reference' : 'context',
       note: String(r.note ?? '')

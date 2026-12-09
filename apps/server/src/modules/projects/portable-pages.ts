@@ -1,10 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { pageEndpointKind, SHARED_ASSET_KINDS, type SharedAssetKind } from '@persim/shared';
+import { SHARED_ASSET_KINDS, type SharedAssetKind } from '@persim/shared';
 import { CommandError } from '../../utils/command.js';
-import { readLegacyPageSource } from '../drafts/legacy-page-source.js';
 import { readHead } from '../prototype-v2/heads.js';
 import { commitNewPageContent } from '../prototype-v2/new-page-content.js';
-import { prepareAtomicPage, type ViewAttributes } from '../prototype-v2/prepare.js';
+import type { ViewAttributes } from '../prototype-v2/prepare.js';
 import { listPackageSharedRefs, listPackageViews, readPackageFile } from '../prototype-v2/package-store.js';
 import { createSharedAsset, publishSharedAsset, resolveSharedAsset, type SharedAssetDep } from '../prototype-v2/shared-assets.js';
 
@@ -14,13 +13,6 @@ import { createSharedAsset, publishSharedAsset, resolveSharedAsset, type SharedA
  * A page's content is its v2 head: the current package's files (index.html, every other file, assets) and the
  * old entry-file name each view key was mapped to. Import re-runs that content through the atomic gate as the
  * imported page's first head (origin 'import'); it never writes legacy page HTML.
- *
- * History is not carried: neither a head's previous package nor a legacy draft's `previous` slot is exported
- * or imported, so every imported page starts at revision 1 with no "restore previous". A page without a head
- * (an unmigrated legacy page) is read whole through the legacy source reader: its current draft, else its page
- * folder or latest milestone, as the main document, plus every file it loads; it is exported as page content
- * so import gives it a v2 head with those files. Legacy `working_drafts` page HTML is never exported; import
- * still converts it from older (v1) bundles that carried a headless page that way.
  *
  * Views carry every attribute the HTML may not spell out (a migrated package records titles and review-only
  * views in its view rows); import hands them to the gate with the HTML. Mount mode, order and scenario JSON
@@ -64,15 +56,16 @@ function sharedPathsIn(html: string): string[] {
 export function exportPageContents(
   db: DatabaseSync,
   projectId: string,
-  pageIds: ReadonlySet<string>
-): { pageContents: PortablePageContent[]; sharedPaths: string[]; headPageIds: Set<string> } {
+  pages: ReadonlyArray<Record<string, unknown>>
+): { pageContents: PortablePageContent[]; sharedPaths: string[] } {
   const pageContents: PortablePageContent[] = [];
-  const headPageIds = new Set<string>();
   const sharedPaths: string[] = [];
-  for (const pageId of pageIds) {
+  for (const page of pages) {
+    const pageId = String(page.id);
     const head = readHead(db, pageId);
-    if (!head || head.project_id !== projectId) continue;
-    headPageIds.add(pageId);
+    if (!head || head.project_id !== projectId) {
+      throw new CommandError(`页面「${page.code} ${page.title}」缺少 v2 head，无法导出页面原型`, 409, 'PORTABLE_PAGE_HEAD_REQUIRED');
+    }
     const paths = db
       .prepare('SELECT path FROM page_package_files WHERE package_id = ? ORDER BY path')
       .all(head.draft_package_id) as Array<{ path: string }>;
@@ -93,12 +86,11 @@ export function exportPageContents(
     const index = files.find((f) => f.path === 'index.html');
     if (index) sharedPaths.push(...sharedPathsIn(Buffer.from(index.base64, 'base64').toString('utf8')));
   }
-  return { pageContents, sharedPaths, headPageIds };
+  return { pageContents, sharedPaths };
 }
 
 /**
- * The published (latest) version of every shared asset the exported pages reference (heads and headless pages
- * alike) and every shared CSS it depends on, so each imported page passes the gate.
+ * The published (latest) version of every shared asset the exported page heads reference and every shared CSS it depends on, so each imported page passes the gate.
  */
 export function exportSharedAssets(db: DatabaseSync, projectId: string, referenced: readonly string[]): PortableSharedAsset[] {
   const sharedPaths = [...referenced];
@@ -126,62 +118,6 @@ export function exportSharedAssets(db: DatabaseSync, projectId: string, referenc
     });
   }
   return sharedAssets;
-}
-
-/**
- * Content of headless legacy pages: the current draft (else page folder, else latest milestone) as the main
- * document, read whole with the files the screen loads. A source that cannot be read completely (multi-screen,
- * a missing or unsupported file) fails the export with 409 naming the page instead of letting the imported
- * page lose part of its prototype. Also returns the shared assets those pages reference as import will see them
- * (the gate's own preparation, which also turns a local copy of a published shared CSS into its reference), so
- * shared CSS that only headless pages use travels with the bundle.
- */
-export function exportHeadlessPageContents(
-  db: DatabaseSync,
-  projectId: string,
-  assetsRoot: string,
-  pages: ReadonlyArray<{ id: string; code: string; title: string }>
-): { contents: PortablePageContent[]; sharedPaths: string[] } {
-  const contents: PortablePageContent[] = [];
-  const sharedPaths: string[] = [];
-  for (const page of pages) {
-    let source: ReturnType<typeof readLegacyPageSource>;
-    try {
-      source = readLegacyPageSource(db, assetsRoot, page.id);
-    } catch (error) {
-      if (!(error instanceof CommandError)) throw error;
-      // The reader words its reasons for a revised copy; keep the reason, drop its copy-specific advice.
-      const reason = error.message.replace(/^来源页面/, '').replace(/[，,](?:请|需先)[^，,]*$/, '');
-      throw new CommandError(
-        `页面「${page.code} ${page.title}」是旧版原型，且无法完整导出（${reason}）。` +
-          '为避免导入后该页面原型丢失，导出已取消；请先把该页面迁移为原子原型 v2 后再导出。',
-        409,
-        'PORTABLE_LEGACY_SOURCE_INCOMPLETE'
-      );
-    }
-    if (!source) continue;
-    const files = [{ path: 'index.html', base64: Buffer.from(source.html, 'utf8').toString('base64') }];
-    for (const [path, bytes] of Object.entries(source.assets)) files.push({ path, base64: Buffer.from(bytes).toString('base64') });
-    contents.push({ pageId: page.id, files, views: [] });
-    const kind = db
-      .prepare('SELECT e.kind FROM pages p LEFT JOIN endpoints e ON e.id = p.endpoint_id WHERE p.id = ?')
-      .get(page.id) as { kind: string | null } | undefined;
-    const prepared = prepareAtomicPage(db, {
-      projectId, pageId: page.id, html: source.html, assets: source.assets, endpointKind: pageEndpointKind(kind?.kind),
-    });
-    // A file the page uses that no v2 package can hold (over the size limits) would only fail the import.
-    const tooLarge = prepared.report.errors.find((issue) => issue.ruleId === 'P2_SIZE');
-    if (tooLarge) {
-      throw new CommandError(
-        `页面「${page.code} ${page.title}」是旧版原型，且无法完整导出（${tooLarge.location ? tooLarge.location + ' ' : ''}超出原子原型 v2 的大小限制）。` +
-          '为避免导入后该页面原型丢失，导出已取消；请先把该页面迁移为原子原型 v2 后再导出。',
-        409,
-        'PORTABLE_LEGACY_SOURCE_INCOMPLETE'
-      );
-    }
-    sharedPaths.push(...prepared.sharedRefs.map((ref) => ref.logicalPath), ...sharedPathsIn(prepared.sanitizedHtml));
-  }
-  return { contents, sharedPaths };
 }
 
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -242,19 +178,12 @@ export function importSharedAssets(db: DatabaseSync, projectId: string, raw: unk
   return published;
 }
 
-/**
- * Gives each imported page its content as a first v2 head: the bundle's page head when it has one, otherwise
- * (older bundles, unmigrated legacy pages) its legacy `current` draft converted through the gate. The `previous`
- * slot is history and is dropped. A gate refusal fails the whole import with 422.
- * Returns how many pages received content.
- */
 export function importPageContents(
   db: DatabaseSync,
   input: {
     projectId: string;
     pageMap: ReadonlyMap<string, string>;
     pageContents: unknown;
-    legacyPageDrafts: Array<Record<string, unknown>>;
     actor: string;
   }
 ): number {
@@ -283,16 +212,6 @@ export function importPageContents(
     commitNewPageContent(db, {
       projectId, pageId, html, assets, actor, origin: 'import', legacyViewFiles, viewAttributes,
       rejectedPrefix: '迁移包中的页面原型未通过原子原型 v2 门禁，导入已取消：',
-    });
-    done.add(pageId);
-  }
-  for (const d of input.legacyPageDrafts) {
-    const pageId = pageMap.get(String(d.entity_id ?? ''));
-    const content = String(d.content ?? '');
-    if (!pageId || done.has(pageId) || String(d.slot ?? 'current') !== 'current' || !content.trim()) continue;
-    commitNewPageContent(db, {
-      projectId, pageId, html: content, actor, origin: 'import',
-      rejectedPrefix: '迁移包中的旧版页面原型转换为原子原型 v2 时未通过门禁，导入已取消：',
     });
     done.add(pageId);
   }

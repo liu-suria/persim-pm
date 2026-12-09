@@ -50,9 +50,10 @@ export const ACCOUNTS_DDL = `
       brand_color TEXT NOT NULL DEFAULT '#4F46E5',
       logo_url TEXT,
       public_domain TEXT,
+      normalized_hostname TEXT,
       requirement_code_prefix TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
-      prototype_mode TEXT NOT NULL DEFAULT 'legacy' CHECK (prototype_mode IN ('legacy','shadow','atomic')),
+      prototype_mode TEXT NOT NULL DEFAULT 'atomic' CHECK (prototype_mode IN ('legacy','shadow','atomic')),
       prototype_epoch INTEGER NOT NULL DEFAULT 1,
       deleted_at TEXT,
       created_at TEXT NOT NULL,
@@ -114,6 +115,9 @@ export const ACCOUNTS_DDL = `
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       log_key TEXT NOT NULL,
+      visibility_scope TEXT NOT NULL DEFAULT 'project_all',
+      snapshot_id TEXT,
+      version_id TEXT,
       label TEXT NOT NULL,
       value_json TEXT NOT NULL,
       updated_at TEXT NOT NULL,
@@ -132,17 +136,7 @@ export const ACCOUNTS_DDL = `
       notified_count INTEGER
     );
 
-    -- 5c. project_api_docs (external API doc links per project)
-    CREATE TABLE IF NOT EXISTS project_api_docs (
-      id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-      doc_key TEXT NOT NULL,
-      label TEXT NOT NULL,
-      value_json TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      UNIQUE(project_id, doc_key)
-    );
-    CREATE INDEX IF NOT EXISTS idx_proj_api_docs_proj ON project_api_docs(project_id, updated_at DESC);
+
 
     -- 18. integrations
     CREATE TABLE IF NOT EXISTS integrations (

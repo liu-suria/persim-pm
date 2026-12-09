@@ -99,7 +99,7 @@ export function upgradeFlowNode(
     const sourcePage = db
       .prepare(
         `SELECT id, project_id, requirement_id, endpoint_id, code, base_code, version_num,
-                legacy_code, spec_md, title, entry_file, sort_order, is_reusable, menu_path, canonical_key
+                spec_md, title, entry_file, sort_order, is_reusable, menu_path, canonical_key
          FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL`
       )
       .get(node.page_id, project.id) as
@@ -111,7 +111,6 @@ export function upgradeFlowNode(
           code: string;
           base_code: string | null;
           version_num: number | null;
-          legacy_code: string | null;
           spec_md: string | null;
           title: string;
           entry_file: string;
@@ -145,10 +144,10 @@ export function upgradeFlowNode(
 
     db.prepare(
       `INSERT INTO pages (
-             id, project_id, requirement_id, endpoint_id, code, base_code, version_num, legacy_code,
+             id, project_id, requirement_id, endpoint_id, code, base_code, version_num,
              title, entry_file, spec_md, sort_order, is_reusable, menu_path, canonical_key,
              source_page_id, change_role, change_note, review_status, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'modified', ?, 'ready', ?, ?)`
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'modified', ?, 'ready', ?, ?)`
     ).run(
       newPageId,
       project.id,
@@ -157,7 +156,6 @@ export function upgradeFlowNode(
       nextCode,
       baseCode,
       nextVersionNum,
-      sourcePage.legacy_code ?? '',
       title,
       sourcePage.entry_file || 'index.html',
       sourcePage.spec_md ?? '',

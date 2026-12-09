@@ -57,14 +57,14 @@ test('parallel step ownership, handoff, identity, human assessment and project-s
   const a = latest(attempts.find((x) => x.statusCode === 200)!.json(), 'prototype');
   assert.deepEqual(a.criteria.slice(-1), ['支持退款']);
   assert.equal(a.version?.number, 1);
-  const bResult = mcp('token1', 'execute_work_order_step', {
+  const claim = {
     taskId: 'prd',
     action: 'claim',
     agent: 'B',
     model: 'reported',
-    actor: 'spoof',
-    source: 'manual',
-  });
+  };
+  assert.equal(mcp('token1', 'execute_work_order_step', { ...claim, actor: 'spoof', source: 'manual' }).isError, true);
+  const bResult = mcp('token1', 'execute_work_order_step', claim);
   assert.ok(!bResult.isError, bResult.content[0].text);
   const b = latest(JSON.parse(bResult.content[0].text), 'prd');
   assert.equal(b.actor, 'mcp:product:共享标签');

@@ -35,7 +35,7 @@ async function mcp(name: string, args: Record<string, unknown>) {
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name, arguments: { projectId: project, ...args } }
+      params: { name, arguments: args }
     }
   });
   return res.json();
@@ -68,9 +68,6 @@ const packageContent = (key: string) => ({
 });
 const dir = () => join(root, 'assets', 'bundle', 'pages', id);
 const slots = () => app.db.prepare('SELECT * FROM working_drafts WHERE entity_id=? ORDER BY slot').all(id);
-async function current() {
-  return (await app.inject({ url: '/api/drafts/page_html/' + id })).json();
-}
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'suria-page-bundle-'));
   dbPath = join(root, 'data.sqlite');
@@ -150,8 +147,6 @@ it('product tools refuse page HTML outside save_page_draft and leave no record o
     assert.equal(fail.result.isError, true, JSON.stringify(fail));
     assert.match(fail.result.content[0].text, /USE_SAVE_PAGE_DRAFT/);
   }
-  const legacy = await mcp('save_page_draft', { pageId: id, content: '<html>B</html>', expectedRevision: (await current()).revision });
-  assert.match(legacy.result.content[0].text, /LEGACY_PAGE_READ_ONLY/);
   const entries = await mcp('save_page_draft', { pageId: id, ...packageContent('B') });
   assert.match(entries.result.content[0].text, /ATOMIC_ENTRY_REQUIRED/);
   assert.deepEqual(pageIds(), before);

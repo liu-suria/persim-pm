@@ -80,5 +80,9 @@
   "202612_v1_3_0_atomic_prototype_v2": "9c101f548d136f87",
   "202612_v1_3_4_audit_indexes": "6bde919585df38f7",
   "202612_v1_3_5_snapshot_activation_exclusions": "af616a5906d7d2a8",
-  "202612_v1_3_6_snapshot_list_diff_frozen": "c894c630ca45a2c7"
+  "202612_v1_3_6_snapshot_list_diff_frozen": "c894c630ca45a2c7",
+  "2026_12_legacy_b_operational_columns": "13052dd19ea41db4",
+  "2026_12_legacy_b_endpoint_tokens_v2": "3e898f91f8c336cf",
+  "2026_12_legacy_b_api_contracts": "550bbe8efa135d05",
+  "2026_12_legacy_b_atomic_projects": "bcb5fbee27440300"
 }

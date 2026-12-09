@@ -1,3 +1,4 @@
+import { PRODUCT_TOOLS } from '../tools.js';
 import { safeParseJson } from '../../../utils/json.js';
 import { previewTaskRules, readProjectRules } from '../../knowledge/task-rules.js';
 import { isTaskRuleScene } from '@persim/shared';
@@ -12,14 +13,15 @@ import { projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/age
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import { getEndpointConsistencySummary } from '../../endpoints/consistency.js';
 import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
-import { parseJsonArray, parseJsonObject, resolveActiveProject, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
+import { parseJsonArray, resolveActiveProject, PROJECT_NOT_FOUND } from '../../../utils/primitives.js';
+
+const contextPageFields = PRODUCT_TOOLS.find(tool => tool.name === 'link_requirement_context_pages')!.inputSchema.properties.pages.items.properties;
 
 interface TargetPageRow {
   id: string;
   project_id: string;
   requirement_id: string;
   code: string;
-  legacy_code: string;
   title: string;
 }
 
@@ -51,7 +53,6 @@ export function handleLinkRequirementContextPages(
   if (auth.allowedRequirementIds && !auth.allowedRequirementIds.has(req.id)) return toolResult({ error: '需求超出当前令牌的授权范围' }, true);
   const resolvedItems: Array<{
     page: TargetPageRow;
-    role: 'context' | 'reference';
     note: string;
   }> = [];
 
@@ -61,15 +62,11 @@ export function handleLinkRequirementContextPages(
       return toolResult({ error: `pages[${i}] must be an object` }, true);
     }
     const item = rawItem as Record<string, unknown>;
+    const unknown = Object.keys(item).find(key => !Object.hasOwn(contextPageFields, key));
+    if (unknown !== undefined) return toolResult({ error: `未知参数：pages[${i}].${unknown}` }, true);
     const rawPageId = typeof item.pageId === 'string' ? item.pageId.trim() : '';
-    const rawPageCode =
-      typeof item.pageCode === 'string' && item.pageCode.trim()
-        ? item.pageCode.trim()
-        : typeof item.code === 'string'
-          ? item.code.trim()
-          : '';
+    const rawPageCode = typeof item.pageCode === 'string' ? item.pageCode.trim() : '';
     const note = typeof item.note === 'string' ? item.note.trim() : '';
-    const role: 'context' | 'reference' = item.role === 'reference' ? 'reference' : 'context';
 
     if (!rawPageId && !rawPageCode) {
       return toolResult({ error: `pages[${i}] requires pageId or pageCode` }, true);
@@ -79,64 +76,24 @@ export function handleLinkRequirementContextPages(
     if (rawPageId) {
       targetPage = db
         .prepare(
-          `SELECT id, project_id, requirement_id, code, legacy_code, title
+          `SELECT id, project_id, requirement_id, code, title
            FROM pages
            WHERE project_id = ? AND deleted_at IS NULL AND id = ?`
         )
         .get(req.project_id, rawPageId) as TargetPageRow | undefined;
-      if (!targetPage && rawPageCode) {
-        targetPage = db
-          .prepare(
-            `SELECT id, project_id, requirement_id, code, legacy_code, title
-             FROM pages
-             WHERE project_id = ? AND deleted_at IS NULL
-               AND (
-                 LOWER(code) = LOWER(?)
-                 OR (legacy_code != '' AND LOWER(legacy_code) = LOWER(?))
-                 OR (base_code != '' AND LOWER(base_code) = LOWER(?))
-               )
-             ORDER BY
-               CASE
-                 WHEN LOWER(code) = LOWER(?) THEN 0
-                 WHEN legacy_code != '' AND LOWER(legacy_code) = LOWER(?) THEN 1
-                 ELSE 2
-               END,
-               CASE WHEN requirement_id != ? THEN 0 ELSE 1 END,
-               version_num DESC,
-               confirmed_version DESC,
-               updated_at DESC
-             LIMIT 1`
-          )
-          .get(
-            req.project_id,
-            rawPageCode,
-            rawPageCode,
-            rawPageCode,
-            rawPageCode,
-            rawPageCode,
-            req.id
-          ) as TargetPageRow | undefined;
-      }
-      if (!targetPage) {
-        return toolResult({ error: `该项目中不存在目标页面：${rawPageId}` }, true);
-      }
-    } else {
+    }
+    if (!targetPage && rawPageCode) {
       targetPage = db
         .prepare(
-          `SELECT id, project_id, requirement_id, code, legacy_code, title
+          `SELECT id, project_id, requirement_id, code, title
            FROM pages
            WHERE project_id = ? AND deleted_at IS NULL
              AND (
                LOWER(code) = LOWER(?)
-               OR (legacy_code != '' AND LOWER(legacy_code) = LOWER(?))
                OR (base_code != '' AND LOWER(base_code) = LOWER(?))
              )
            ORDER BY
-             CASE
-               WHEN LOWER(code) = LOWER(?) THEN 0
-               WHEN legacy_code != '' AND LOWER(legacy_code) = LOWER(?) THEN 1
-               ELSE 2
-             END,
+             CASE WHEN LOWER(code) = LOWER(?) THEN 0 ELSE 1 END,
              CASE WHEN requirement_id != ? THEN 0 ELSE 1 END,
              version_num DESC,
              confirmed_version DESC,
@@ -148,17 +105,13 @@ export function handleLinkRequirementContextPages(
           rawPageCode,
           rawPageCode,
           rawPageCode,
-          rawPageCode,
-          rawPageCode,
           req.id
         ) as TargetPageRow | undefined;
-      if (!targetPage) {
-        return toolResult({ error: `该项目中不存在目标页面：${rawPageCode}` }, true);
-      }
     }
+    if (!targetPage) return toolResult({ error: `该项目中不存在目标页面：${rawPageId || rawPageCode}` }, true);
 
     if (auth.allowedRequirementIds && !auth.allowedRequirementIds.has(targetPage.requirement_id)) return toolResult({ error: '页面超出当前令牌的授权范围' }, true);
-    resolvedItems.push({ page: targetPage, role, note });
+    resolvedItems.push({ page: targetPage, note });
   }
 
   const replace = args.replace === true;
@@ -195,7 +148,7 @@ export function handleLinkRequirementContextPages(
       req.project_id,
       req.id,
       item.page.id,
-      item.role,
+      'context',
       item.note,
       replace ? index : baseSortOrder + index,
       ts
@@ -205,7 +158,7 @@ export function handleLinkRequirementContextPages(
   const rows = db
     .prepare(
       `SELECT r.id, r.project_id, r.requirement_id, r.page_id, r.role, r.note, r.sort_order, r.created_at,
-              p.code AS page_code, p.legacy_code AS page_legacy_code, p.title AS page_title,
+              p.code AS page_code, p.title AS page_title,
               p.endpoint_id AS page_endpoint_id, p.requirement_id AS page_requirement_id
        FROM requirement_page_refs r
        JOIN pages p ON p.id = r.page_id AND p.deleted_at IS NULL
@@ -220,7 +173,6 @@ export function handleLinkRequirementContextPages(
     requirementId: String(r.requirement_id),
     pageId: String(r.page_id),
     pageCode: String(r.page_code ?? ''),
-    legacyCode: String(r.page_legacy_code ?? ''),
     title: String(r.page_title ?? ''),
     endpointId: (r.page_endpoint_id as string | null) ?? null,
     sourceRequirementId: String(r.page_requirement_id ?? ''),
@@ -244,51 +196,6 @@ export function handleLinkRequirementContextPages(
     requirementId: req.id,
     linkedCount: refs.length,
     refs
-  });
-}
-
-export function handleGetPrototypeTemplate(
-  ctx: ProductToolContext,
-  args: Record<string, unknown>
-): ProductToolResult {
-  const { db } = ctx;
-  const tplId = typeof args.templateId === 'string' ? args.templateId.trim() : '';
-  if (tplId) {
-    const row = db
-      .prepare('SELECT * FROM prototype_templates WHERE id = ? OR slug = ?')
-      .get(tplId, tplId) as Record<string, unknown> | undefined;
-    if (!row) {
-      return toolResult({ error: `原型模板不存在：${tplId}` }, true);
-    }
-    return toolResult({
-      template: {
-        id: row.id,
-        slug: row.slug,
-        name: row.name,
-        industry: row.industry,
-        endpointKind: row.endpoint_kind,
-        description: row.description,
-        designTokens: parseJsonObject(row.design_tokens_json),
-        sopRules: row.sop_rules,
-        skeletonHtml: row.skeleton_html
-      }
-    });
-  }
-  const rows = db
-    .prepare(
-      'SELECT id, slug, name, industry, endpoint_kind, description, sop_rules FROM prototype_templates ORDER BY is_builtin DESC, updated_at DESC'
-    )
-    .all() as Array<Record<string, unknown>>;
-  return toolResult({
-    templates: rows.map(r => ({
-      id: r.id,
-      slug: r.slug,
-      name: r.name,
-      industry: r.industry,
-      endpointKind: r.endpoint_kind,
-      description: r.description,
-      sopRules: r.sop_rules
-    }))
   });
 }
 

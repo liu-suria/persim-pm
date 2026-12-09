@@ -32,7 +32,6 @@ test('partial receipt reviews keep untouched passes, invalidate changed evidence
   });
   const report = { content: '两班调查', evidence: '访谈', counterEvidence: '样本有限', decision: 'continue' };
   const submit = (entries: unknown[], v = version) => ({
-    action: 'submit_review',
     briefVersionId: v,
     criterionEvidence: entries,
     deliveryReport: report
@@ -76,7 +75,7 @@ test('partial receipt reviews keep untouched passes, invalidate changed evidence
   }
   await resume();
   await post(w + '/stage-action', { action: 'submit_review', deliveryReport: report }, 400);
-  await stage({ ...submit([item(1, 'v2')]), deliveryReport: { ...report, content: '补充夜班' } });
+  await stage({ action: 'submit_review', ...submit([item(1, 'v2')]), deliveryReport: { ...report, content: '补充夜班' } });
   await post(check, old, 409);
   assert.equal((await get(check + '?receiptId=' + old.receiptId)).review.items[1].reason, '缺少晚班位置');
   view = await get(check);
@@ -87,7 +86,7 @@ test('partial receipt reviews keep untouched passes, invalidate changed evidence
   assert.equal(view.review.items[0].evidence.artifactVersion, 'v1');
   await post(check, decide(view, [pass(0), gap(1)]));
   await resume();
-  await stage(submit([item(0, 'v3'), item(1, 'v3')]));
+  await stage({ action: 'submit_review', ...submit([item(0, 'v3'), item(1, 'v3')]) });
   view = await get(check);
   assert.deepEqual(
     view.review.items.map((i: { verdict: string }) => i.verdict),

@@ -16,6 +16,7 @@ export const WORK_ORDERS_DDL = `
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       requirement_id TEXT REFERENCES requirements(id) ON DELETE SET NULL,
       page_id TEXT REFERENCES pages(id) ON DELETE SET NULL,
+      task_stage TEXT,
       linked_requirement_ids_json TEXT NOT NULL DEFAULT '[]',
       linked_page_ids_json TEXT NOT NULL DEFAULT '[]',
       title TEXT NOT NULL,

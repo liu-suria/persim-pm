@@ -89,7 +89,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'push-channel', methods: ['GET', 'PUT'], pattern: proj('review-push-channel'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'push-channel-test', methods: ['POST'], pattern: proj('review-push-channel/test'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'workbench-contract-create', methods: ['POST'], pattern: proj('contracts'), review: false, auth: 'workbench', workbenchRoles: CONTRACT_EDITORS },
-  { id: 'workbench-contract-import-legacy', methods: ['POST'], pattern: proj('api-contracts/import-legacy-docs'), review: false, auth: 'workbench', workbenchRoles: CONTRACT_EDITORS },
   { id: 'workbench-contract-edit', methods: ['PATCH', 'DELETE'], pattern: /^\/api\/contracts\/[^/]+$/, review: false, auth: 'workbench', workbenchRoles: CONTRACT_EDITORS },
   { id: 'contract-ack', methods: ['POST'], pattern: proj('review-contracts/[^/]+/ack'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'page-graph', methods: ['GET'], pattern: proj('page-graph'), review: 'project', projectFrom: 'param', auth: 'member' },

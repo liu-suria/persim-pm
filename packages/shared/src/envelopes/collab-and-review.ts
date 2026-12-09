@@ -504,12 +504,6 @@ export interface ContractResponse {
   contract: ContractRecord;
 }
 
-/** POST /api/projects/:id/api-contracts/import-legacy-docs */
-export interface ImportLegacyApiDocsResponse {
-  ok: true;
-  importedCount: number;
-}
-
 export interface DevIssueRecord {
   id: string;
   projectId: string;

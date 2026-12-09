@@ -1,3 +1,4 @@
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
@@ -23,6 +24,7 @@ test('项目复制携带源项目自定义的风险标签与页面改动角色�
     "INSERT INTO pages(id,project_id,requirement_id,endpoint_id,code,title,canonical_key,change_role,created_at,updated_at) VALUES('pg','p','r','ep','P-1','导出页','ep::r','retired',?,?)"
   ).run(at, at);
 
+  saveAtomicPage(app.db, 'pg', '<main>导出页</main>');
   // Key order inside an item is not a change.
   const reordered = base.fieldTypes.map((it: Record<string, unknown>) => Object.fromEntries(Object.entries(it).reverse()));
   assert.equal((await app.inject({ method: 'PUT', url: '/api/projects/p/dictionaries', payload: { fieldTypes: reordered } })).statusCode, 200);

@@ -199,7 +199,7 @@ export async function registerRequirementRoutes(
       .prepare(
         `SELECT r.id, r.project_id, r.requirement_id, r.page_id, r.role, r.note, r.sort_order, r.created_at,
                 p.code AS page_code, p.base_code AS page_base_code, p.version_num AS page_version_num,
-                p.legacy_code AS page_legacy_code, p.title AS page_title, p.endpoint_id AS page_endpoint_id,
+                p.title AS page_title, p.endpoint_id AS page_endpoint_id,
                 p.requirement_id AS page_requirement_id, p.menu_path AS page_menu_path,
                 p.confirmed_version AS page_confirmed_version, p.review_status AS page_review_status,
                 e.name AS endpoint_name, e.kind AS endpoint_kind
@@ -226,7 +226,6 @@ export async function registerRequirementRoutes(
           code: String(r.page_code ?? ''),
           baseCode: String(r.page_base_code ?? ''),
           versionNum: Number(r.page_version_num ?? 1),
-          legacyCode: String(r.page_legacy_code ?? ''),
           title: String(r.page_title ?? ''),
           endpointId: (r.page_endpoint_id as string | null) ?? null,
           endpointName: (r.endpoint_name as string | null) ?? null,

@@ -149,35 +149,6 @@ describe('migration health, refreeze-changed, legacy api doc import, and version
       assert.ok(ep1.id);
     }));
 
-  it('imports legacy project_api_docs into api_contracts idempotently', () =>
-    withApp(async (app, _root, ok) => {
-      const project = await ok('POST', '/api/projects', { name: 'Legacy Docs', slug: 'legacy-docs' });
-
-      await ok('POST', `/api/projects/${project.id}/specs`, {
-        kind: 'api_doc',
-        key: 'admin-swagger',
-        label: '运营后台 Swagger',
-        value: { type: '运营后台 Swagger', url: 'https://api.example.com/docs', note: '后台接口文档' },
-      });
-      await ok('POST', `/api/projects/${project.id}/specs`, {
-        kind: 'api_doc',
-        key: 'miniapp-apifox',
-        label: '小程序 Apifox',
-        value: { type: '小程序 Apifox', url: 'https://apifox.example.com/miniapp' },
-      });
-
-      const first = await ok('POST', `/api/projects/${project.id}/api-contracts/import-legacy-docs`);
-      assert.equal(first.ok, true);
-      assert.equal(first.importedCount, 2);
-
-      const second = await ok('POST', `/api/projects/${project.id}/api-contracts/import-legacy-docs`);
-      assert.equal(second.ok, true);
-      assert.equal(second.importedCount, 0);
-
-      const list = await ok('GET', `/api/projects/${project.id}/contracts`);
-      assert.equal(list.contracts.length, 2);
-    }));
-
   it('warns on draft requirements when publishing a version and supports syncDraftRequirements', () =>
     withApp(async (app, _root, ok) => {
       const project = await ok('POST', '/api/projects', { name: 'Version Warn', slug: 'version-warn' });

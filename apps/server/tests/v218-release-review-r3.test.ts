@@ -1,7 +1,5 @@
-import { openDatabase } from '../src/db/connection.js';
-import { initSchema } from '../src/db/schema.js';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -30,13 +28,6 @@ describe('v2.18 release review round 3', () => {
   }
   before(async () => {
     root = mkdtempSync(join(tmpdir(), 'suria-v218-r3-'));
-    const legacyDb = openDatabase(join(root, 'db.sqlite'));
-    initSchema(legacyDb);
-    const now = '2026-01-01';
-    // Inserted in this order (rowid order), with ids that sort the other way.
-    legacyDb.prepare(`INSERT INTO projects(id, slug, name, public_domain, status, created_at, updated_at) VALUES ('zz-first', 'dup-first', '先', 'dup.review.example', 'active', ?, ?)`).run(now, now);
-    legacyDb.prepare(`INSERT INTO projects(id, slug, name, public_domain, status, created_at, updated_at) VALUES ('aa-second', 'dup-second', '后', 'dup.review.example', 'active', ?, ?)`).run(now, now);
-    legacyDb.close();
     app = await createApp({ dbPath: join(root, 'db.sqlite'), seedDemo: false, requireAuth: true, logger: false });
     admin = await login('/api/auth/setup', 'admin');
     projectId = (await ok('POST', '/api/projects', { name: 'R3', slug: 'r3', publicDomain: 'r3.review.example' })).id;
@@ -87,7 +78,4 @@ describe('v2.18 release review round 3', () => {
     }
   });
 
-  it('legacy duplicate review domains keep resolving to the project that owned them before the upgrade', () => {
-    assert.equal(resolveReviewSiteProject(app.db, 'dup.review.example')?.id, 'zz-first');
-  });
 });

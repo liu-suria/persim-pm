@@ -9,23 +9,10 @@ describe('v2.12 schema redesign migrations & single-source flow sync', () => {
   it('migrates legacy project_specs into 3 clean tables with 100% parity and drops legacy & empty obsolete tables', () => {
     const db = new DatabaseSync(':memory:');
     try {
-      // Simulate pre-v2.12 database with legacy project_specs & empty proposal_syntheses
+      initSchema(db);
       db.exec(`
-        CREATE TABLE projects (
-          id TEXT PRIMARY KEY,
-          slug TEXT NOT NULL UNIQUE,
-          name TEXT NOT NULL,
-          company TEXT NOT NULL DEFAULT '',
-          summary TEXT NOT NULL DEFAULT '',
-          brand_color TEXT NOT NULL DEFAULT '#4F46E5',
-          logo_url TEXT,
-          public_domain TEXT,
-          requirement_code_prefix TEXT NOT NULL DEFAULT '',
-          status TEXT NOT NULL DEFAULT 'active',
-          deleted_at TEXT,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        );
+        DELETE FROM schema_migrations WHERE version LIKE '%_14_replace_project_specs' OR version LIKE '%_15_drop_obsolete_empty_tables'
+          OR version='2026_12_legacy_b_api_contracts';
         INSERT INTO projects (id, slug, name, created_at, updated_at)
         VALUES ('prj_1', 'demo', 'Demo', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
 

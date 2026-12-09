@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
 import { createApp } from './app.js';
 import { isTestRuntime, resolveRuntimeConfig } from './config/env.js';
-import { verifyPersimDatabaseBeforeWrite } from './db/v1-extensions.js';
+import { verifyPersimDatabaseBeforeWrite } from './db/database-identity.js';
 import { collectStartupWarnings, ensurePersistentAppSecret } from './config/startup-checks.js';
 
 const cfg = resolveRuntimeConfig();

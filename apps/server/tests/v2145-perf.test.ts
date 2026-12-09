@@ -215,10 +215,10 @@ describe('v2.14.5 performance and merge regressions', () => {
     await changed(() => ok('POST', base() + '/pages/' + page + '/notifications', { title: 'Notice' }));
     await changed(() => ok('POST', base() + '/versions', { code: 'V1', title: 'Version', requirementIds: [req] }));
     await changed(() => db.prepare('DELETE FROM project_version_requirements WHERE requirement_id=?').run(req));
-    await changed(() => db.prepare("INSERT INTO project_api_docs VALUES ('doc',?,'api','label','{}','t')").run(project));
+    await changed(() => db.prepare("INSERT INTO api_contracts(id,project_id,title,spec_text,created_at,updated_at) VALUES ('doc',?,'API','{}','t','t')").run(project));
     await changed(() => ok('POST', releases(), { activate: true, acknowledgeUnconfirmed: true, publishChangelog: { notes: 'Release' } }));
     assert.equal(etag(other), otherTag);
-    await changed(() => db.prepare("UPDATE project_api_docs SET project_id=? WHERE id='doc'").run(other));
+    await changed(() => db.prepare("UPDATE api_contracts SET project_id=? WHERE id='doc'").run(other));
     assert.notEqual(etag(other), otherTag);
     const beforeGlobal = etag(other);
     await changed(() => db.prepare("UPDATE workbench_standards SET markdown='new' WHERE dimension='workflow_ai'").run());

@@ -10,7 +10,6 @@ import { saveAtomicPage } from './fixtures/atomic-page.js';
 import { commitAtomicPage } from '../src/modules/prototype-v2/commit.js';
 import { prepareAtomicPage } from '../src/modules/prototype-v2/prepare.js';
 import { headMatchesFrozenVersion, resolveFrozenPackage } from '../src/modules/prototype-v2/frozen-identity.js';
-import { createSharedAsset, publishSharedAsset } from '../src/modules/prototype-v2/shared-assets.js';
 import { readCurrentDraft } from '../src/modules/drafts/service.js';
 import { inspectMilestone } from '../src/modules/drafts/milestone-preview.js';
 import { createHash } from 'node:crypto';
@@ -238,51 +237,6 @@ it('an inlined symbol whose id the page already uses is renamed, and the page ke
   assert.equal(res.body.match(/id="approve"/g)?.length, 1);
 });
 
-// #5 — exporting a headless legacy page never silently drops a file it uses.
-const exportBundle = () => send('GET', base + '/export/portable');
-/** A headless legacy page (no v2 head) whose content is `html` with `files` in its folder. */
-function headlessPage(html: string, files: Record<string, string> = {}) {
-  app.db.prepare('DELETE FROM page_heads WHERE page_id=?').run(page);
-  app.db.prepare("UPDATE pages SET code='P-001' WHERE id=?").run(page);
-  writeLegacyBundle(app.db, assets(), { projectId: project, pageId: page }, { content: html, assets: files });
-}
-
-it('a headless page that links a download file a v2 package cannot hold fails the export naming the page and file', async () => {
-  headlessPage(doc('<main>DL<a href="manual.pdf" download>manual</a></main>'), { 'manual.pdf': '%PDF-1.4 manual' });
-  const res = await exportBundle();
-  assert.equal(res.statusCode, 409, res.body.slice(0, 300));
-  assert.match(res.json().error, /P-001 Page/);
-  assert.match(res.json().error, /manual\.pdf/);
-});
-
-it('a headless page that links a download file a v2 package can hold exports it with the page', async () => {
-  headlessPage(doc('<main>DL<a href="sheet.png" download>sheet</a><a href="#top">top</a></main>'), { 'sheet.png': 'PNG' });
-  const res = await exportBundle();
-  assert.equal(res.statusCode, 200, res.body.slice(0, 300));
-  const content = res.json().pageContents.find((c: { pageId: string }) => c.pageId === page);
-  assert.deepEqual(content.files.map((f: { path: string }) => f.path).sort(), ['assets/sheet.png', 'index.html']);
-  const index = Buffer.from(content.files.find((f: { path: string }) => f.path === 'index.html').base64, 'base64').toString('utf8');
-  assert.match(index, /href="\.\/assets\/sheet\.png"/);
-  assert.match(index, /href="#top"/);
-});
-
-it('shared CSS used only by headless pages travels with the bundle and the imported page passes the gate', async () => {
-  const tokens = createSharedAsset(app.db, {
-    projectId: project, logicalPath: 'base/tokens.css', kind: 'css', title: 'Tokens', content: ':root { --brand: #1677ff; }',
-  });
-  publishSharedAsset(app.db, tokens.id, 'tester');
-  headlessPage(doc('<main>SHARED-HEADLESS</main>').replace('</head>', '<link rel="stylesheet" href="persim:shared/base/tokens.css"></head>'));
-  const res = await exportBundle();
-  assert.equal(res.statusCode, 200, res.body.slice(0, 300));
-  const bundle = res.json();
-  assert.deepEqual(bundle.sharedAssets.map((a: { logicalPath: string }) => a.logicalPath), ['base/tokens.css']);
-  const imported = await send('POST', '/api/projects/import-portable', { bundle });
-  assert.equal(imported.statusCode, 201, imported.body.slice(0, 400));
-  const copy = imported.json().projectId as string;
-  const copied = app.db.prepare("SELECT p.id FROM pages p JOIN page_heads h ON h.page_id = p.id WHERE p.project_id = ? AND p.title = 'Page'").get(copy);
-  assert.ok(copied, 'the imported page has a v2 head');
-});
-
 // Review follow-ups.
 it('an unrecorded version\'s snapshot shows exactly the package the release precheck accepted', async () => {
   saveAtomicPage(app.db, page, VIEWS_HTML);
@@ -370,25 +324,6 @@ it('a sprite reference to an active element is not inlined, and a copied child n
   const renamed = /<rect id="([^"]+)"/.exec(res.body)?.[1];
   assert.ok(renamed && renamed !== 'total');
   assert.match(res.body, new RegExp('url\\(#' + renamed + '\\)'), 'the copy\'s own style follows the rename');
-});
-
-it('shared CSS a headless page only @imports travels with the bundle', async () => {
-  const tokens = createSharedAsset(app.db, {
-    projectId: project, logicalPath: 'base/tokens.css', kind: 'css', title: 'Tokens', content: ':root { --brand: #1677ff; }',
-  });
-  publishSharedAsset(app.db, tokens.id, 'tester');
-  headlessPage(doc('<main>IMPORTED</main>').replace('</head>', '<style>@import "persim:shared/base/tokens.css";</style></head>'));
-  const res = await exportBundle();
-  assert.equal(res.statusCode, 200, res.body.slice(0, 300));
-  assert.deepEqual(res.json().sharedAssets.map((a: { logicalPath: string }) => a.logicalPath), ['base/tokens.css']);
-});
-
-it('a headless page linking a file over the v2 size limit fails the export naming the page and file', async () => {
-  headlessPage(doc('<main>BIG<a href="big.png" download>big</a></main>'), { 'big.png': 'x'.repeat(3 * 1024 * 1024) });
-  const res = await exportBundle();
-  assert.equal(res.statusCode, 409, res.body.slice(0, 300));
-  assert.match(res.json().error, /P-001 Page/);
-  assert.match(res.json().error, /big\.png/);
 });
 
 // Review round 2 follow-ups.
@@ -501,27 +436,4 @@ it('a copied symbol\'s id selectors follow its renames, and a generated id never
   assert.match(res.body, new RegExp('#' + renamed + '\\{display:none\\}'));
   assert.doesNotMatch(res.body, /#total\{display:none\}/);
   for (const id of ['total', 'total' + suffix, renamed]) assert.equal(res.body.split('id="' + id + '"').length - 1, 1, id);
-});
-
-it('a headless page linking its own file by an absolute path a package cannot hold fails the export', async () => {
-  headlessPage(doc(`<main>DL<a href="/project-assets/compat5/pages/${page}/manual.pdf" download>manual</a></main>`), { 'manual.pdf': '%PDF-1.4 manual' });
-  const res = await exportBundle();
-  assert.equal(res.statusCode, 409, res.body.slice(0, 300));
-  assert.match(res.json().error, /P-001 Page/);
-  assert.match(res.json().error, /manual\.pdf/);
-});
-
-it('a headless page linking its own file through a path that normalizes into its folder fails the export', async () => {
-  headlessPage(doc('<main>DL<a href="sub/../manual.pdf" download>manual</a></main>'), { 'manual.pdf': '%PDF-1.4 manual' });
-  const res = await exportBundle();
-  assert.equal(res.statusCode, 409, res.body.slice(0, 300));
-  assert.match(res.json().error, /P-001 Page/);
-  assert.match(res.json().error, /manual\.pdf/);
-});
-
-it('a headless page linking its own file whose name starts with two dots fails the export', async () => {
-  headlessPage(doc('<main>DL<a href="./..manual.pdf" download>manual</a></main>'), { '..manual.pdf': '%PDF-1.4 manual' });
-  const res = await exportBundle();
-  assert.equal(res.statusCode, 409, res.body.slice(0, 300));
-  assert.match(res.json().error, /\.\.manual\.pdf/);
 });

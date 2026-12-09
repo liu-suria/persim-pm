@@ -54,7 +54,7 @@ test('cited decisions retain their signed version, follow live permissions and r
     allowedRequirementIds: new Set([req])
   };
   const tool = (name: string, args: Record<string, unknown>, overrides: Partial<ProductMcpActor> = {}) =>
-    executeProductTool(app.db, name, { projectId: project, ...args }, { ...actor, ...overrides }, '');
+    executeProductTool(app.db, name, ['search_project_knowledge', 'get_project_evidence'].includes(name) ? { projectId: project, ...args } : args, { ...actor, ...overrides }, '');
   const first = await createDraft(raw);
   const evidence = (overrides: Partial<ProductMcpActor> = {}) =>
     tool('get_project_evidence', { findingId: first.id }, overrides);

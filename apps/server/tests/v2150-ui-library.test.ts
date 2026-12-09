@@ -372,16 +372,6 @@ describe('v2.15 endpoint colour contract', () => {
     assert.equal(resolveUiTokens('desktop', { values: { controlHeight: '3rem' } }).tokens.controlHeightSm, '2.4rem');
   });
 
-  it('upgrades legacy kits without visual drift of hand-picked values', async () => {
-    const { upgradeLegacyTokens, resolveEndpointTokens } = await import('../src/modules/templates/design-system.js');
-    const legacy = { primary: '#2563eb', primaryHover: '#1d4ed8', primarySoft: '#eff6ff', navBg: '#ffffff', textSecondary: '#64748b' };
-    const up = upgradeLegacyTokens(legacy);
-    assert.deepEqual(up.manualKeys.sort(), ['navBg', 'primaryHover', 'primarySoft', 'textSecondary']);
-    const r = resolveEndpointTokens(up.values, 'desktop', null, up.manualKeys);
-    assert.equal(r.tokens.primaryHover, '#1d4ed8');
-    assert.equal(r.tokens.headerBg, '#ffffff', 'old navBg painted the top bar');
-  });
-
   it('flags raw colours and unknown --ui-* variables, and lifts :root defaults out of baseCss', async () => {
     const { scanCssForRawColors, scanHtmlForRawColors, extractRootTokenDefaults } = await import('@persim/shared');
     assert.deepEqual(scanCssForRawColors('.a { color: var(--ui-text); border: 1px solid var(--ui-border, #eee); white-space: nowrap; }'), []);

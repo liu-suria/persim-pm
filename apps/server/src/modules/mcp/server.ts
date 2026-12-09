@@ -25,11 +25,11 @@ import { resolveReviewActor } from '../review-access/review-actor.js';
 import { handleExtractPageCopyBundle } from './handlers/ai-governance-handlers.js';
 import {
   handleGetProjectSpecs,
-  handleGetPrototypeTemplate,
   handleLinkRequirementContextPages
 } from './handlers/context-refs-handler.js';
 import {
   handleCreateOrUpdatePage,
+  pageMetadataArgumentError,
   handleCreateOrUpdateRequirement,
   handleDeletePage,
   handleGetWorkingDraft,
@@ -177,6 +177,16 @@ export function executeProductTool(
     return toolResult({ error: violation }, true);
   }
 
+  const tool = [...PRODUCT_TOOLS, ACCEPT_WORK_ORDER_TOOL].find(tool => tool.name === name);
+  if (tool) {
+    const unknown = Object.keys(args).find(key => !Object.hasOwn(tool.inputSchema.properties, key));
+    if (name === 'create_or_update_page') {
+      const error = pageMetadataArgumentError(args);
+      if (error) return error;
+    }
+    if (unknown !== undefined) return toolResult({ error: `未知参数：${unknown} (${name})` }, true);
+  }
+
   const referenced = projectIdsReferencedByToolArgs(db, args);
   // The same lifecycle as the HTTP guard: a trashed project answers as missing (ADR-020).
   if (referenced.some(id => projectInTrash(db, id))) return toolResult({ error: PROJECT_NOT_FOUND }, true);
@@ -282,8 +292,6 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
       return handleSaveRequirementFlow(ctx, args);
     case 'extract_page_copy_bundle':
       return handleExtractPageCopyBundle(ctx, args);
-    case 'get_prototype_template':
-      return handleGetPrototypeTemplate(ctx, args);
     case 'get_project_specs':
       return handleGetProjectSpecs(ctx, args);
     case 'update_endpoint_theme':

@@ -33,7 +33,9 @@ it('delete_page needs the owner confirmation and refuses pages others depend on'
     call('delete_page', { pageId, reason: '重复页面', ownerConfirmation: '负责人：同意删除这个重复页', ...extra });
 
   const page = await newPage('Plain');
-  const noWords = await call('delete_page', { pageId: page, reason: '重复页面', confirm: true });
+  const oldFlag = await call('delete_page', { pageId: page, reason: '重复页面', confirm: true });
+  assert.match(oldFlag.body.error, /未知参数：confirm/);
+  const noWords = await call('delete_page', { pageId: page, reason: '重复页面' });
   assert.equal(noWords.body.code, 'OWNER_CONFIRMATION_REQUIRED');
   assert.ok(alive(page));
 

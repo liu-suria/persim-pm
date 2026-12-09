@@ -42,3 +42,18 @@ export function requestOrigin(request: FastifyRequest, fallbackHost = '127.0.0.1
 export function isSecureRequest(request: Pick<FastifyRequest, 'protocol'>): boolean {
   return request.protocol === 'https';
 }
+
+export function normalizeHostname(raw: string | string[] | undefined | null): string | null {
+  if (!raw) return null;
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  const trimmed = String(first ?? '').split(',')[0]?.trim().toLowerCase() ?? '';
+  if (!trimmed) return null;
+
+  try {
+    const parsed = /^https?:\/\//i.test(trimmed) ? new URL(trimmed) : new URL(`http://${trimmed}`);
+    return parsed.hostname.toLowerCase().replace(/\.$/, '') || null;
+  } catch {
+    const bare = trimmed.replace(/^https?:\/\//i, '').split('/')[0]?.split(':')[0]?.trim();
+    return bare?.replace(/\.$/, '') || null;
+  }
+}
