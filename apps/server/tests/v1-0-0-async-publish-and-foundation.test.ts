@@ -148,8 +148,8 @@ describe('Persim PM v1.0.0 — foundation, explicit scope & 4-path Worker async 
          VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'ready', ?, ?)`
       );
       const insertMs = app.db.prepare(
-        `INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, note, content, content_hash, confirmed_by, confirmed_at, summary_json)
-         VALUES (?, ?, ?, ?, 1, 'v1', '', ?, ?, 'pm', ?, ?)`
+        `INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, note, content, content_hash, confirmed_by, confirmed_at, summary_json, package_id)
+         VALUES (?, ?, ?, ?, 1, 'v1', '', ?, ?, 'pm', ?, ?, ?)`
       );
       app.db.exec('BEGIN IMMEDIATE');
       const reqIds: string[] = [];
@@ -159,7 +159,7 @@ describe('Persim PM v1.0.0 — foundation, explicit scope & 4-path Worker async 
         const prd = `# Requirement ${r}\n\nDetailed specification content for requirement ${r}.`;
         const h = createHash('sha256').update(prd).digest('hex');
         insertReq.run(rid, projectId, `REQ-${String(r).padStart(3, '0')}`, `需求 ${r}`, now, now, now);
-        insertMs.run(`ms_req_${r}`, projectId, 'requirement_prd', rid, prd, h, now, '{}');
+        insertMs.run(`ms_req_${r}`, projectId, 'requirement_prd', rid, prd, h, now, '{}', null);
       }
       for (let p = 1; p <= 297; p++) {
         const pid = `pg_s_${p}`;
@@ -167,9 +167,8 @@ describe('Persim PM v1.0.0 — foundation, explicit scope & 4-path Worker async 
         const html = `<!doctype html><html><head><title>Page ${p}</title></head><body><main><h1>Page ${p}</h1><p>${'content '.repeat(80)}</p></main></body></html>`;
         const h = createHash('sha256').update(html).digest('hex');
         insertPage.run(pid, projectId, rid, `P-${String(p).padStart(3, '0')}`, `页面 ${p}`, p, now, now, now);
-        insertMs.run(`ms_pg_${p}`, projectId, 'page_html', pid, html, h, now, '{}');
         const { packageId } = saveAtomicPage(app.db, pid, html);
-        app.db.prepare('UPDATE milestones SET package_id=? WHERE id=?').run(packageId, `ms_pg_${p}`);
+        insertMs.run(`ms_pg_${p}`, projectId, 'page_html', pid, html, h, now, '{}', packageId);
       }
       app.db.exec('COMMIT');
 
