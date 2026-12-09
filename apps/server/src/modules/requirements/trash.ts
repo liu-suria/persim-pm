@@ -85,6 +85,29 @@ function pageDeleteImpact(db: DatabaseSync, pageId: string): TrashDeleteImpact {
   return { pages: 1, milestones, openWorkOrders };
 }
 
+/**
+ * Review releases name the page packages they show; purging a page would delete those packages with it.
+ * Returns the labels of the releases that still contain any of these pages.
+ */
+function releasesShowingPages(db: DatabaseSync, projectId: string, pageIds: string[]): string[] {
+  if (!pageIds.length) return [];
+  const rows = db.prepare(
+    `SELECT DISTINCT s.version_label AS label FROM review_snapshots s, json_each(s.manifest_json, '$.pages') p
+     WHERE s.project_id = ? AND json_valid(s.manifest_json)
+       AND json_extract(p.value, '$.id') IN (SELECT value FROM json_each(?))
+     ORDER BY s.created_at`
+  ).all(projectId, JSON.stringify(pageIds)) as Array<{ label: string }>;
+  return rows.map(row => row.label);
+}
+
+function releaseBlock(labels: string[]) {
+  return {
+    code: 'page_in_release',
+    error: `评审版本「${labels.join('」「')}」仍包含该页面，删除这些版本后才能彻底删除`,
+    releases: labels,
+  };
+}
+
 function purgePageRows(db: DatabaseSync, pageId: string): void {
   db.prepare(`DELETE FROM working_drafts WHERE entity_type = 'page_html' AND entity_id = ?`).run(pageId);
   db.prepare(`DELETE FROM milestones WHERE entity_type = 'page_html' AND entity_id = ?`).run(pageId);
@@ -329,6 +352,9 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
     return runTransaction(app.db, () => {
       const blocked=assertBoardReferences(request,req.project_id,req.id,null,true);
       if(blocked) return reply.code(409).send(blocked);
+      const pageIds = (app.db.prepare('SELECT id FROM pages WHERE requirement_id = ?').all(req.id) as Array<{ id: string }>).map(p => p.id);
+      const releases = releasesShowingPages(app.db, req.project_id, pageIds);
+      if (releases.length) return reply.code(409).send(releaseBlock(releases));
       purgeRequirementRows(app.db, req.id);
       collectUnreferencedData(app.db);
       touchProject(req.project_id, ts);
@@ -352,6 +378,8 @@ export function registerRequirementTrashRoutes(app: FastifyInstance): void {
     return runTransaction(app.db, () => {
       const blocked=assertBoardReferences(request,page.project_id,page.requirement_id,page.id,true);
       if(blocked) return reply.code(409).send(blocked);
+      const releases = releasesShowingPages(app.db, page.project_id, [page.id]);
+      if (releases.length) return reply.code(409).send(releaseBlock(releases));
       purgePageRows(app.db, page.id);
       collectUnreferencedData(app.db);
       touchProject(page.project_id, ts);

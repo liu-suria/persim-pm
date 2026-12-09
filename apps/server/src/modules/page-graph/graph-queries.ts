@@ -237,18 +237,7 @@ function readVisibleGraph(
           .filter(l => !storedKeys.has(`${l.source_page_id}>${l.target_code.toLowerCase()}`));
       })
     : [];
-  // v2.15: links that only appear in a page's app.js (the former flow-map scan) join the graph,
-  // unless the same source → target is already known from the HTML or a manual link.
-  const knownTargets = new Set([...storedLinks, ...fallbackLinks, ...entryLinks].map(l => `${l.source_page_id}>${l.target_code.toLowerCase()}`));
-  const scriptLinks = readSources
-    ? pages.flatMap(page => {
-        const extracted = readSources.scriptLinks(page);
-        if (extracted.length === 0) return [];
-        return scanExtractedEdges(projectId, page, extracted, allPages, `js_${page.id}_`, page.updated_at)
-          .filter(l => !knownTargets.has(`${l.source_page_id}>${l.target_code.toLowerCase()}`));
-      })
-    : [];
-  const baseLinks = [...storedLinks, ...fallbackLinks, ...entryLinks, ...scriptLinks];
+  const baseLinks = [...storedLinks, ...fallbackLinks, ...entryLinks];
   const existingPagePairs = new Set(
     baseLinks.filter(l => l.target_page_id).map(l => `${l.source_page_id}>${l.target_page_id}`)
   );

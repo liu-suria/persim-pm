@@ -1,15 +1,13 @@
 /**
- * Page sources the graph scans for links beyond the saved `page_links`:
- *  - a page package's scripts (assets/*.js) (the head for draft readers, the finalized or frozen package otherwise);
- *  - the finalized document of a page, or the frozen page document for a published version.
+ * Page sources the graph scans for links beyond the saved `page_links`: the finalized document of a page, or
+ * the frozen page document for a published version. (A v2 package carries no scripts: only index.html and
+ * media assets.)
  *
- * Extracted links are cached by package id, milestone id or snapshot id (all immutable).
+ * Extracted links are cached by milestone id or snapshot id (both immutable).
  * Only extraction is cached — targets are still resolved against the current page list on every read.
  */
 import { BoundedCache } from '../../utils/bounded-cache.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { readHead } from '../prototype-v2/heads.js';
-import { readPackageFile } from '../prototype-v2/package-store.js';
 import { type Snapshot } from '../review/snapshot-content.js';
 import { snapshotFile } from '../review-access/snapshot-store.js';
 import { extractHtmlPageLinks } from './link-scan.js';
@@ -27,8 +25,6 @@ export interface PageSourceReader {
    * itself): no heads — only the latest milestone of each page.
    */
   readonly confirmedOnly?: boolean;
-  /** Links in the page's app.js (empty when there is none). */
-  scriptLinks(page: PageDbRow): ExtractedLink[];
   /** Links in the page's entry markup, for pages with no working draft; undefined when there is no such markup. */
   entryLinks(page: PageDbRow): PageEntryLinks | undefined;
 }
@@ -53,27 +49,10 @@ export function pageSourceReader(
   snapshot?: Snapshot,
   options: { confirmedOnly?: boolean } = {}
 ): PageSourceReader {
-  // A package never changes once sealed, so its id is the cache stamp.
-  const packageScripts = db.prepare("SELECT path FROM page_package_files WHERE package_id = ? AND path LIKE 'assets/%.js' ORDER BY path");
-  const packageScript = (packageId: string | null | undefined): ExtractedLink[] => {
-    if (!packageId) return [];
-    // Every script the package carries (its local assets/*.js), scanned as one text.
-    return cached('pkg:' + packageId + ':js', packageId, () => {
-      const paths = packageScripts.all(packageId) as Array<{ path: string }>;
-      const texts = paths.flatMap(({ path }) => {
-        const file = readPackageFile(db, packageId, path);
-        return file ? [Buffer.from(file.bytes).toString('utf8')] : [];
-      });
-      return texts.length ? texts.join('\n') : undefined;
-    });
-  };
-
   if (snapshot) {
     // Snapshots without a frozen catalog only kept content hashes; their documents are not scanned.
     const hasDocuments = Boolean(snapshot.manifest.catalog);
-    const packages = new Map(snapshot.manifest.pages.map(page => [page.id, page.packageId ?? null]));
     return {
-      scriptLinks: page => packageScript(packages.get(page.id)),
       entryLinks: page => {
         if (!hasDocuments) return undefined;
         const links = cached(`snap:${snapshot.id}:doc:${page.id}`, 'frozen', () =>
@@ -84,18 +63,16 @@ export function pageSourceReader(
   }
 
   const latestMilestone = db.prepare(
-    `SELECT id, confirmed_at, package_id FROM milestones
+    `SELECT id, confirmed_at FROM milestones
      WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? ORDER BY version DESC LIMIT 1`
   );
   const milestoneContent = db.prepare('SELECT content FROM milestones WHERE id = ?');
   const latest = (pageId: string) =>
-    latestMilestone.get(project.id, pageId) as { id: string; confirmed_at: string; package_id: string | null } | undefined;
+    latestMilestone.get(project.id, pageId) as { id: string; confirmed_at: string } | undefined;
 
   const confirmedOnly = Boolean(options.confirmedOnly);
   return {
     confirmedOnly,
-    // Draft readers see the head's script; confirmed-only readers the latest finalized package's.
-    scriptLinks: page => packageScript(confirmedOnly ? latest(page.id)?.package_id : readHead(db, page.id)?.draft_package_id),
     // Pages with a head are scanned from the head by the caller; this covers the finalized document.
     entryLinks: page => {
       const milestone = latest(page.id);

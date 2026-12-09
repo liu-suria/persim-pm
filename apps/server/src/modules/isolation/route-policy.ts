@@ -98,7 +98,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'requirement-flows-workbench-read', methods: ['GET'], pattern: proj('requirements/[^/]+/flows'), review: false, projectFrom: 'param', auth: 'workbench' },
   { id: 'requirement-flows-workbench-write', methods: ['POST', 'PUT', 'DELETE'], pattern: proj('requirements/[^/]+/flows(?:/(?:clone|bind|[^/]+(?:/nodes/[^/]+/upgrade)?))?'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'requirement-flow-canvas-write', methods: ['PUT'], pattern: proj('requirement-flows/[^/]+/canvas'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
-  { id: 'project-blobs-gc', methods: ['POST'], pattern: proj('blobs/gc'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'flow-rules-create', methods: ['POST'], pattern: proj('flow-rules'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'flow-rules-edit', methods: ['PATCH', 'DELETE'], pattern: proj('flow-rules/[^/]+'), review: 'project', projectFrom: 'param', auth: 'member' },
   { id: 'page-notifications-read', methods: ['GET'], pattern: proj('pages/[^/]+/notifications'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
