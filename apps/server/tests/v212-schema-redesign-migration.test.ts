@@ -12,7 +12,7 @@ describe('v2.12 schema redesign migrations & single-source flow sync', () => {
       initSchema(db);
       db.exec(`
         DELETE FROM schema_migrations WHERE version LIKE '%_14_replace_project_specs' OR version LIKE '%_15_drop_obsolete_empty_tables'
-          OR version='2026_12_legacy_b_api_contracts';
+          OR version='2026_12_legacy_b_api_contracts' OR version='2026_12_legacy_d_retired_tables';
         INSERT INTO projects (id, slug, name, created_at, updated_at)
         VALUES ('prj_1', 'demo', 'Demo', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
 
