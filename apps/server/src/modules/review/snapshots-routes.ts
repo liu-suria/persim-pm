@@ -692,6 +692,9 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance): void {
             .prepare("DELETE FROM review_snapshots WHERE id = ? AND project_id = ? AND status <> 'active'")
             .run(existing.id, project.id);
           if (!removed.changes) throw new CommandError('不能删除当前生效的快照', 409, 'SNAPSHOT_ACTIVE');
+          // A version manual keeps its text; it no longer names the snapshot it was written against.
+          app.db.prepare('UPDATE version_manuals SET snapshot_id = NULL WHERE project_id = ? AND snapshot_id = ?')
+            .run(project.id, existing.id);
           app.db.exec(
             'DELETE FROM review_content_blobs WHERE NOT EXISTS (SELECT 1 FROM review_snapshot_files f WHERE f.hash=review_content_blobs.hash)'
           );

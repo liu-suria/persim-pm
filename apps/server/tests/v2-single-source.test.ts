@@ -155,3 +155,17 @@ it('package assets are served from the package the reader sees, or a sealed pack
   assert.equal(pinned.rawPayload.toString(), svg.toString());
   assert.equal((await asset('?pkg=pkg_unknown')).statusCode, 404);
 });
+
+it('deleting an old snapshot keeps a version manual written against it, without the snapshot link', async () => {
+  saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } });
+  await confirm('page_html', page);
+  const first = (await ok('POST', base + '/snapshots', { activate: true })).snapshot;
+  await ok('POST', base + '/snapshots', { activate: true });
+  app.db.prepare("INSERT INTO project_versions (id, project_id, code, title, created_at, updated_at) VALUES ('ver', ?, 'V1', 'V1', 't', 't')").run(project);
+  app.db.prepare(`INSERT INTO version_manuals (id, project_id, version_id, snapshot_id, title, markdown_body, created_at, updated_at)
+    VALUES ('man', ?, 'ver', ?, 'Manual', 'body', 't', 't')`).run(project, first.id);
+  await ok('DELETE', base + '/snapshots/' + first.id);
+  assert.deepEqual({ ...app.db.prepare("SELECT title, markdown_body, snapshot_id FROM version_manuals WHERE id='man'").get() },
+    { title: 'Manual', markdown_body: 'body', snapshot_id: null });
+  assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM review_snapshot_files WHERE snapshot_id = ?').get(first.id)?.n, 0);
+});
