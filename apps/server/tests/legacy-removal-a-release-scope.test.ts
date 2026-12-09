@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { STEPS_2026_12_LEGACY_A } from '../src/db/migrations/steps-2026-12-legacy-a.js';
-import { releaseLogInScope, specInScope } from '../src/modules/auth/content-scope.js';
+import { releaseLogInScope, specInScope , withReleaseScope } from '../src/modules/auth/content-scope.js';
 
 test('release scope migration retains prose, all its references and existing explicit restrictions', t => {
   const db = new DatabaseSync(':memory:');
@@ -41,11 +41,13 @@ test('release scope migration retains prose, all its references and existing exp
   for (const raw of ['{', 'null', '{"requirementId":"r"}']) {
     assert.equal(specInScope(db, { canViewPrd: true }, { kind: 'release_log', value_json: raw }), false);
   }
-  // The storage boundary covers both INSERT and the UPDATE path of a producer's upsert.
+  // Writers store the scope through withReleaseScope; a raw row without one stays invisible (no inference).
+  assert.equal(withReleaseScope({ pageId: 'p' }).visibilityScope, 'referenced');
+  assert.equal(withReleaseScope({ content: 'new' }).visibilityScope, 'project_all');
+  assert.equal(withReleaseScope({ visibilityScope: 'version_scoped' }).visibilityScope, 'version_scoped');
   insert.run('new', '{"pageId":"p"}');
-  assert.equal(value('new').visibilityScope, 'referenced');
-  db.exec(`UPDATE project_release_logs SET value_json='{"content":"new"}' WHERE id='new'`);
-  assert.equal(value('new').visibilityScope, 'project_all');
+  assert.equal(value('new').visibilityScope, undefined);
+  assert.equal(canSee('new', true), false);
 });
 
 test('old notifications without a stable log ID are removed, leaving stable logs and snapshot publications', t => {

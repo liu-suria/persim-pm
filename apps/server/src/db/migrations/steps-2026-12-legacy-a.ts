@@ -22,7 +22,7 @@ function migrateRecipients(db: DatabaseSync) {
   `));
 }
 
-// All producers, including milestone publication, store the explicit scope at the write boundary.
+// Every writer stores an explicit scope (withReleaseScope); older rows are backfilled by the same rule.
 const missingScope = `CASE WHEN json_valid(value_json) THEN
   json_type(value_json)='object' AND json_type(value_json,'$.visibilityScope') IS NULL ELSE 0 END`;
 const scopedValue = `json_set(value_json,'$.visibilityScope', CASE
@@ -34,12 +34,8 @@ const scopedValue = `json_set(value_json,'$.visibilityScope', CASE
 function migrateReleaseScopes(db: DatabaseSync) {
   if (!getTableSql(db, 'project_release_logs')) return;
   runTransaction(db, () => {
+    // New logs get their scope from withReleaseScope at the write boundary; this backfills the old ones.
     db.exec(`UPDATE project_release_logs SET value_json=${scopedValue} WHERE ${missingScope}`);
-    for (const [name, event] of [['insert', 'INSERT'], ['update', 'UPDATE OF value_json']]) {
-      db.exec(`CREATE TRIGGER IF NOT EXISTS release_scope_${name} AFTER ${event} ON project_release_logs
-        WHEN ${missingScope.replaceAll('value_json', 'NEW.value_json')}
-        BEGIN UPDATE project_release_logs SET value_json=${scopedValue} WHERE id=NEW.id; END`);
-    }
   });
 }
 

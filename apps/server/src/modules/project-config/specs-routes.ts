@@ -1,4 +1,5 @@
-import { resolveActiveProject } from '../../utils/primitives.js';
+import { withReleaseScope } from '../auth/content-scope.js';
+import { isPlainObject, parseJsonOr, resolveActiveProject } from '../../utils/primitives.js';
 import { PUBLIC_SPEC_KINDS, PUBLIC_SPEC_KIND_SQL, listProjectSpecs, specKindToDimension } from '../../db/project-specs.js';
 import type { ProjectSpecResponse, ProjectSpecsListResponse } from '@persim/shared';
 import { runTransaction } from '../../db/connection.js';
@@ -113,10 +114,15 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
 
     const ts = nowIso();
     const rawBody = body as { value?: unknown; valueJson?: string };
-    const valueJson =
+    let valueJson =
       typeof rawBody.valueJson === 'string' && rawBody.valueJson.trim()
         ? rawBody.valueJson
         : JSON.stringify(rawBody.value ?? {});
+    if (kind === 'release_log') {
+      const value = parseJsonOr<unknown>(valueJson, null);
+      if (!isPlainObject(value)) return reply.code(400).send({ error: '发布日志的取值无效' });
+      valueJson = JSON.stringify(withReleaseScope(value));
+    }
 
     if (kind === 'release_log') {
       const members = body.noticeMemberIds;
@@ -264,7 +270,7 @@ export async function registerSpecRoutes(app: FastifyInstance): Promise<void> {
             if (patch[field]?.length === 0 && previous[field] !== undefined) merged[field] = previous[field];
           }
           if ('projectWide' in patch && typeof patch.projectWide !== 'boolean') throw new Error();
-          valueJson = JSON.stringify(merged);
+          valueJson = JSON.stringify(withReleaseScope(merged));
           // The text was written for the old audience. Narrowing it shows that text to members who could
           // not see the log before, so the editor must confirm the text was rewritten for the new scope.
           const dropped = (field: 'requirementIds' | 'pageIds') => {

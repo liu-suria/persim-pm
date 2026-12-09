@@ -75,6 +75,23 @@ export function workOrderInScope(db: DatabaseSync, scope: AgentContentScope, wo:
   return ids !== null && ids.every(id => allowed.has(id));
 }
 
+const RELEASE_SCOPES = new Set(['project_all', 'referenced', 'version_scoped']);
+
+/**
+ * The value a release log is stored with: every writer passes through here, so a stored log always carries an
+ * explicit `visibilityScope` (one it was given, else 'referenced' when it names requirements or pages, else
+ * 'project_all'). Readers never infer a scope.
+ */
+export function withReleaseScope<T extends Record<string, unknown>>(value: T): T & { visibilityScope: string } {
+  if (typeof value.visibilityScope === 'string' && RELEASE_SCOPES.has(value.visibilityScope)) {
+    return value as T & { visibilityScope: string };
+  }
+  const nonEmpty = (v: unknown) => Array.isArray(v) && v.length > 0;
+  const referenced = typeof value.requirementId === 'string' || typeof value.pageId === 'string' ||
+    nonEmpty(value.requirementIds) || nonEmpty(value.pageIds);
+  return { ...value, visibilityScope: referenced ? 'referenced' : 'project_all' };
+}
+
 /**
  * Release prose is indivisible.
  * Explicit `visibilityScope` takes precedence:

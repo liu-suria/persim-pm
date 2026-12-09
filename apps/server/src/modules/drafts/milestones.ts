@@ -1,3 +1,4 @@
+import { withReleaseScope } from '../auth/content-scope.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { gradePrdMarkdown, type DraftEntityType } from '@persim/shared';
 import { createId, nowIso } from '../../utils/ids.js';
@@ -39,7 +40,7 @@ export function upsertProjectReleaseLog(
   const ts = input.publishedAt || nowIso();
   const key = (input.key && input.key.trim()) || `rel_${Date.now()}_${createId('log').slice(-6)}`;
   const id = `${input.projectId}:release_log:${key}`;
-  const valueObj = {
+  const valueObj = withReleaseScope({
     id: key,
     title: input.title.trim(),
     content: input.content.trim(),
@@ -47,7 +48,7 @@ export function upsertProjectReleaseLog(
     ...(input.projectWide ? { projectWide: true } : {}),
     requirementIds: Array.from(new Set(input.requirementIds ?? [])),
     pageIds: Array.from(new Set(input.pageIds ?? []))
-  };
+  });
 
   db.prepare(
     `INSERT INTO project_release_logs (id, project_id, log_key, label, value_json, updated_at)
