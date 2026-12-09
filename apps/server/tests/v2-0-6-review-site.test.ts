@@ -96,7 +96,6 @@ describe('Suria PM v2.0.6 Formal Review Site Backend', () => {
       payload: {
         code: 'PG-206',
         title: '评审主页',
-        entryFile: 'index.html'
       }
     });
     assert.equal(pageRes.statusCode, 201);

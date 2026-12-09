@@ -1,7 +1,7 @@
-import { legacyPagePut } from './fixtures/legacy-bundle.js';
+import { atomicPagePut, saveAtomicPage } from './fixtures/atomic-page.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -19,14 +19,12 @@ describe('v2.14.5 performance and merge regressions', () => {
   const password = 'PerfFixture-2026';
   const base = () => '/api/projects/' + project;
   const releases = () => base() + '/snapshots';
-  const assets = () => join(dir, 'assets', 'perf');
   const count = (table: string) => Number(app.db.prepare('SELECT count(*) AS n FROM ' + table).get()!.n);
   const request = (method: HTTPMethods, url: string, payload?: Record<string, unknown>, cookie = admin, host = 'localhost') =>
     app.inject({ method, url, payload, headers: { cookie, host } });
   async function ok(method: HTTPMethods, url: string, payload?: Record<string, unknown>, cookie = admin) {
-    // This file is about old legacy pages: a legacy page draft "save" seeds old data (nothing writes it any more).
-    const legacy = legacyPagePut(app.db, join(dir, 'assets'), method, url, payload as Record<string, unknown> | undefined);
-    if (legacy) return legacy;
+    const atomic = atomicPagePut(app.db, method, url, payload as Record<string, unknown> | undefined);
+    if (atomic) return atomic;
     const response = await request(method, url, payload, cookie);
     assert.ok(response.statusCode < 300, url + ' ' + response.body);
     return response.json();
@@ -42,14 +40,12 @@ describe('v2.14.5 performance and merge regressions', () => {
     admin = await login('/api/auth/setup', 'admin');
     project = (await ok('POST', '/api/projects', { slug: 'perf', name: 'Project', publicDomain: 'perf.example.test' })).id;
     req = (await ok('POST', base() + '/requirements', { title: 'Requirement' })).id;
-    page = (await ok('POST', '/api/requirements/' + req + '/pages', { title: 'Page', entryFile: 'index.html' })).id;
+    page = (await ok('POST', '/api/requirements/' + req + '/pages', { title: 'Page' })).id;
   });
   afterEach(async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); });
 
-  it('P1 freezes by hash outside the writer lock and rejects concurrent database and file edits', async t => {
-    const folder = join(assets(), 'pages', page);
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, 'index.html'), 'v1');
+  it('P1 freezes by hash outside the writer lock and rejects concurrent metadata, page and asset edits', async t => {
+    saveAtomicPage(app.db, page, 'v1');
     const publish = () => ok('POST', releases(), { activate: true });
     confirmReleaseFixture(app, project);
     const first = (await publish()).snapshot.id;
@@ -77,13 +73,14 @@ describe('v2.14.5 performance and merge regressions', () => {
       return stmt;
     });
 
-    writeFileSync(join(folder, 'index.html'), 'v2');
+    saveAtomicPage(app.db, page, 'v2');
+    const icon = Buffer.from('<svg/>');
     for (const change of [
       () => secondDb.prepare('UPDATE pages SET title=? WHERE id=?').run('new title', page),
-      () => writeFileSync(join(folder, 'index.html'), 'v3'),
-      () => writeFileSync(join(folder, 'extra.css'), 'v3')
+      () => saveAtomicPage(secondDb, page, 'v3'),
+      () => saveAtomicPage(secondDb, page, 'v3', { assets: { 'assets/a.svg': icon, 'assets/b.svg': icon } }),
     ]) {
-      // Freeze the intended file generation before injecting a concurrent edit during publication.
+      // Confirm the intended package before injecting a concurrent edit during publication.
       confirmReleaseFixture(app, project);
       interrupt = change;
       const res = await request('POST', releases(), { activate: true });
@@ -91,25 +88,26 @@ describe('v2.14.5 performance and merge regressions', () => {
       assert.equal(interrupt, undefined);
       assert.equal(count('review_snapshots'), 1);
       assert.equal(activeReviewSnapshot(db, project)?.id, first);
-      assert.equal(snapshotFile(db, first, 'documents/pages/' + page)?.toString(), 'v1');
+      assert.equal(snapshotFile(db, first, 'documents/pages/' + page)?.toString(), '<html><head></head><body>v1</body></html>');
       assert.equal(db.prepare('SELECT 1 FROM review_content_blobs b WHERE NOT EXISTS (SELECT 1 FROM review_snapshot_files f WHERE f.hash=b.hash)').get(), undefined);
     }
     confirmReleaseFixture(app, project);
     const next = (await publish()).snapshot.id;
-    assert.equal(snapshotFile(db, next, 'documents/pages/' + page)?.toString(), 'v3');
-    const refs = db.prepare("SELECT hash FROM review_snapshot_files WHERE snapshot_id=? AND path IN (?,?,?)")
-      .all(next, 'documents/pages/' + page, 'assets/pages/' + page + '/index.html', 'assets/pages/' + page + '/extra.css');
-    assert.equal(refs.length, 3);
-    assert.equal(new Set(refs.map(r => r.hash)).size, 1);
+    assert.equal(snapshotFile(db, next, 'documents/pages/' + page)?.toString(), '<html><head></head><body>v3</body></html>');
+    const manifest = activeReviewSnapshot(db, project)!.manifest;
+    const packageId = manifest.pages.find(p => p.id === page)?.packageId;
+    assert.ok(packageId);
+    assert.equal(packageId, db.prepare('SELECT draft_package_id FROM page_heads WHERE page_id=?').get(page)?.draft_package_id);
+    const assets = db.prepare("SELECT path, blob_hash FROM page_package_files WHERE package_id=? AND path LIKE 'assets/%' ORDER BY path").all(packageId);
+    assert.deepEqual(assets.map(row => row.path), ['assets/a.svg', 'assets/b.svg']);
+    assert.equal(assets[0]!.blob_hash, assets[1]!.blob_hash, 'identical asset bytes share one stored blob');
   });
 
   it('P2 lists only authorized live pages and includes the screen selector metadata', async () => {
     const hidden = (await ok('POST', base() + '/requirements', { title: 'Hidden' })).id;
     const otherPage = (await ok('POST', '/api/requirements/' + hidden + '/pages', { title: 'Hidden page' })).id;
-    const dir = join(assets(), 'pages', page);
-    mkdirSync(dir, { recursive: true });
-    const entries = [{ code: 'S1', file: 'index.html', title: 'Main' }];
-    writeFileSync(join(dir, 'entries.json'), JSON.stringify(entries));
+    saveAtomicPage(app.db, page, '<div data-view-outlet></div><template data-view="main" data-view-title="Main" data-default>Main</template>');
+    const entries = [{ code: 'main', file: 'main', title: 'Main' }];
     const list = async (cookie = admin) => (await ok('GET', base() + '/pages', undefined, cookie)).pages;
     assert.deepEqual((await list()).map((p: { id: string }) => p.id).sort(), [page, otherPage].sort());
     await ok('POST', base() + '/members', { username: 'scoped', password, role: 'pm', scopeType: 'requirement', scopeIds: [req] });
@@ -168,7 +166,7 @@ describe('v2.14.5 performance and merge regressions', () => {
     assert.deepEqual(list.find((s: { id: string }) => s.id === older).diffSummary, { added: 2, changed: 0, removed: 0 });
   });
 
-  it('P4 loads a slug once per list and evicts the least recently used of 16 manifests', async t => {
+  it('P4 lists pages without a slug lookup and evicts the least recently used of 16 manifests', async t => {
     await ok('POST', '/api/requirements/' + req + '/pages', { title: 'Second page' });
     const db = app.db, prepare = db.prepare.bind(db);
     let slugs = 0, manifests = 0;
@@ -178,7 +176,7 @@ describe('v2.14.5 performance and merge regressions', () => {
       return prepare(sql);
     });
     assert.equal((await ok('GET', '/api/requirements/' + req + '/pages')).pages.length, 2);
-    assert.equal(slugs, 1);
+    assert.equal(slugs, 0);
     for (let i = 0; i < 17; i++) {
       const id = 'lru' + i;
       db.prepare("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES (?,?,?,'t','t')").run(id,id,id);
@@ -228,12 +226,10 @@ describe('v2.14.5 performance and merge regressions', () => {
   it('P5 rolls back page clone, issue conversion, stage progress and rescope on a late failure', async () => {
     const db = app.db;
     await ok('PUT', '/api/drafts/page_html/' + page, { content: 'source' });
-    const pagesDir = join(assets(), 'pages');
-    const dirs = readdirSync(pagesDir);
     const order = (await ok('POST', base() + '/work-orders', { title: 'Original', requirementId: req })).workOrder.id;
     db.prepare("INSERT INTO dev_issues(id,project_id,title,created_at,updated_at) VALUES ('issue',?,'Issue','t','t')").run(project);
     db.exec(`CREATE TRIGGER reject_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'audit failure'); END`);
-    const snapshot = () => ['pages','working_drafts','page_links','projects','work_orders','work_order_comments','dev_issues']
+    const snapshot = () => ['pages','page_heads','page_packages','page_package_files','working_drafts','page_links','projects','work_orders','work_order_comments','dev_issues']
       .map(table => db.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all());
     for (const [url, payload] of [
       ['/api/requirements/' + req + '/pages/clone', { sourcePageId: page }],
@@ -246,7 +242,6 @@ describe('v2.14.5 performance and merge regressions', () => {
       const res = await request('POST', url, payload);
       assert.equal(res.statusCode, 500, url + ' ' + res.body);
       assert.deepEqual(snapshot(), before);
-      assert.deepEqual(readdirSync(pagesDir), dirs);
     }
     db.exec(`CREATE TRIGGER reject_stage_comment BEFORE INSERT ON work_order_comments
       BEGIN SELECT RAISE(ABORT,'comment failure'); END`);

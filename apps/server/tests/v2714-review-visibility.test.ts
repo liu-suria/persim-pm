@@ -98,7 +98,7 @@ describe('v2.7.14 review site only shows confirmed content', () => {
     slug = project.slug;
     reqId = (await call('POST', `/api/projects/${projectId}/requirements`, { title: '未定稿需求', code: 'R1' })).id;
     pageId = (
-      await call('POST', `/api/requirements/${reqId}/pages`, { title: '首页', code: 'P1', entryFile: 'index.html' })
+      await call('POST', `/api/requirements/${reqId}/pages`, { title: '首页', code: 'P1' })
     ).id;
 
     for (const m of [

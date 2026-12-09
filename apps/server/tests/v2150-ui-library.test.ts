@@ -394,8 +394,8 @@ describe('v2.15 endpoint colour contract', () => {
     assert.match(noLogo, /var\(--ui-primary\)[^>]*>运</);
     assert.match(noLogo, /<b data-slot="endpoint.name">运营后台<\/b>/);
     assert.match(noLogo, /星河&lt;管家&gt;/);
-    const withLogo = fillEndpointSlots(html, { endpointName: 'A', projectName: 'P', logoUrl: '/project-assets/p/logo.png' });
-    assert.match(withLogo, /<img src="\/project-assets\/p\/logo.png"/);
+    const withLogo = fillEndpointSlots(html, { endpointName: 'A', projectName: 'P', logoUrl: '/branding/logo.png' });
+    assert.match(withLogo, /<img src="\/branding\/logo.png"/);
     assert.ok(!fillEndpointSlots(html, { endpointName: 'A', projectName: 'P', logoUrl: 'javascript:alert(1)' }).includes('javascript'));
   });
 });

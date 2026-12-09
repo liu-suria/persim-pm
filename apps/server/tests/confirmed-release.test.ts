@@ -1,11 +1,12 @@
+import { createSharedAsset, publishSharedAsset, saveSharedDraft } from '../src/modules/prototype-v2/shared-assets.js';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, it } from 'node:test';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
-import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 
 let app: FastifyInstance, root: string, cookie: string, project: string, base: string, req: string, page: string;
 const send = (method: HTTPMethods, url: string, payload?: Record<string, unknown>) =>
@@ -16,9 +17,7 @@ async function ok(method: HTTPMethods, url: string, payload?: Record<string, unk
   return res.headers['content-type']?.includes('application/json') ? res.json() : res.body;
 }
 const draft = async (type: string, id: string, content: string) => {
-  // These cases are about release behaviour of old legacy pages; nothing writes legacy page content any
-  // more, so a later "edit" of one is modelled as changed old data on disk and in its draft row.
-  if (type === 'page_html') return void writeLegacyBundle(app.db, join(root, 'assets'), {projectId: project, pageId: id}, {content});
+  if (type === 'page_html') return void saveAtomicPage(app.db, id, content);
   const url = '/api/drafts/' + type + '/' + id;
   await ok('PUT', url, {content, expectedRevision: (await ok('GET', url)).revision});
 };
@@ -31,9 +30,8 @@ beforeEach(async () => {
   project = (await ok('POST', '/api/projects', {name: 'Release', slug: 'release'})).id;
   base = '/api/projects/' + project;
   req = (await ok('POST', base + '/requirements', {title: 'Requirement'})).id;
-  // A page an older version left as legacy content (a draft row, no v2 head).
   page = (await ok('POST', '/api/requirements/' + req + '/pages', {title: 'Page'})).id;
-  writeLegacyBundle(app.db, join(root, 'assets'), {projectId: project, pageId: page}, {content: '<main>HTML-A</main>'});
+  saveAtomicPage(app.db, page, '<main>HTML-A</main>');
 });
 afterEach(async () => { await app.close(); rmSync(root, {recursive: true, force: true}); });
 
@@ -55,14 +53,13 @@ it('preflight and publish report the same unconfirmed changes and require explic
 });
 
 it('review, delivery and developer handoff stay on confirmed A across later drafts and milestones', async () => {
-  const folder = join(root, 'assets/release/pages', page);
-  mkdirSync(folder, { recursive: true });
-  const files = (v: string) => {
-    writeFileSync(join(folder, 'entries.json'), JSON.stringify([{code:'s',title:'Screen',file:'second.html'}]));
-    writeFileSync(join(folder, 'second.html'), '<img src="../../logo.png">SCREEN-' + v);
-    writeFileSync(join(folder, '../../logo.png'), 'IMAGE-' + v);
-  };
-  files('A');
+  const logo = createSharedAsset(app.db, { projectId: project, logicalPath: 'brand/logo.svg', kind: 'svg', content: '<svg><title>A</title></svg>' });
+  publishSharedAsset(app.db, logo.id, 'test');
+  const files = (v: string) => saveAtomicPage(app.db, page,
+    `<div data-view-outlet></div><template data-view="home" data-default><main>HTML-${v}</main></template>
+     <template data-view="second"><img src="./assets/logo.png">SCREEN-${v}</template>`,
+    { assets: { 'assets/logo.png': Buffer.from('IMAGE-' + v) } });
+  const packageA = files('A').packageId;
   const { flow } = await ok('POST', base + '/requirements/' + req + '/flows', { title: 'Customer journey', nodes: [{ pageId: page }] });
   await draft('requirement_prd', req, 'PRD-A');
   await confirm('requirement_prd', req);
@@ -70,15 +67,16 @@ it('review, delivery and developer handoff stay on confirmed A across later draf
   await draft('requirement_prd', req, 'PRD-B');
   await draft('page_html', page, '<main>HTML-B</main>');
   files('B');
+  saveSharedDraft(app.db, logo.id, '<svg><title>B</title></svg>');
+  publishSharedAsset(app.db, logo.id, 'test');
   const omitted = (await ok('POST', '/api/requirements/' + req + '/pages', {title:'NEVER-CONFIRMED', initialHtml:'<main>Unpublished</main>'})).id;
   const snap = (await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true})).snapshot;
   await confirm('requirement_prd', req);
   await confirm('page_html', page);
   assert.equal((await ok('GET', base + '/review-requirements/' + req + '/content')).previewMarkdown, 'PRD-A');
   assert.match(await ok('GET', base + '/review-pages/' + page + '/render'), /HTML-A/);
-  assert.match(await ok('GET', base + '/review-pages/' + page + '/render?entry=second.html'), /SCREEN-A/);
-  // Project-level files are taken from disk at publish time; the page's own screens stay confirmed.
-  assert.equal(await ok('GET', '/project-assets/release/__review/' + snap.id + '/logo.png'), 'IMAGE-B');
+  assert.match(await ok('GET', base + '/review-pages/' + page + '/render?entry=second'), /SCREEN-A/);
+  assert.equal(await ok('GET', base + '/review-pages/' + page + '/v2/assets/logo.png?pkg=' + packageA), 'IMAGE-A');
   const pack = await ok('GET', base + '/export/spec-pack');
   assert.match(pack, /PRD-A/);
   assert.doesNotMatch(pack, /PRD-B|NEVER-CONFIRMED/);
@@ -96,10 +94,14 @@ it('review, delivery and developer handoff stay on confirmed A across later draf
   assert.deepEqual(JSON.parse(mcp.json().result.content[0].text), response.json());
   const handoff = response.json().confirmedRequirements[0];
   const bundle = handoff.pages[0].files as Array<{path:string; base64:string}>;
-  assert.match(Buffer.from(bundle.find(f => f.path.endsWith('/second.html'))!.base64,'base64').toString(), /SCREEN-A/);
-  assert.ok(!bundle.some(f => f.path === 'logo.png'), 'shared files are not repeated per page');
-  const shared = response.json().sharedFiles as Array<{path:string; base64:string}>;
-  assert.equal(Buffer.from(shared.find(f => f.path === 'logo.png')!.base64,'base64').toString(),'IMAGE-B');
+  const content = (name: string) => Buffer.from(bundle.find(f => f.path.endsWith(name))!.base64, 'base64').toString();
+  assert.match(content('index.html'), /SCREEN-A/);
+  assert.equal(content('assets/logo.png'), 'IMAGE-A');
+  const shared = response.json().sharedFiles;
+  const pinned = shared.find((file: {path:string}) => file.path === 'brand/logo.svg');
+  assert.equal(pinned.version, 2);
+  assert.equal(Buffer.from(pinned.base64, 'base64').toString(), '<svg><title>B</title></svg>');
+  assert.ok(!bundle.some(file => file.path.endsWith('brand/logo.svg')));
   const specResponse = await app.inject({ method: 'POST', url: '/dev-mcp', headers, payload: {
     jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_requirement_spec', arguments: { requirementId: req } }
   } });
@@ -109,7 +111,7 @@ it('review, delivery and developer handoff stay on confirmed A across later draf
   assert.deepEqual(spec.requirementFlows.map((f: { id: string }) => f.id), [flow.id]);
   assert.deepEqual(spec.requirement, handoff);
   assert.equal(handoff.milestone?.prdMarkdown, 'PRD-A');
-  assert.equal((handoff.pages[0].milestone as {html:string}).html, '<main>HTML-A</main>');
+  assert.match((handoff.pages[0].milestone as {html:string}).html, /HTML-A/);
 });
 
 it('historical change verdicts remain readable and contribute nothing to todos', async () => {
@@ -124,13 +126,13 @@ it('historical change verdicts remain readable and contribute nothing to todos',
 it('dependency-only edits block candidate activation and the recorded exclusion survives activation', async () => {
   await draft('requirement_prd', req, 'PRD-A');
   await confirm('requirement_prd', req);
-  const directory = join(root, 'assets/release/pages', page);
-  mkdirSync(directory, {recursive:true});
-  writeFileSync(join(directory, 'app.js'), '/* confirmed */');
+  const saveMarker = (marker: string) => saveAtomicPage(app.db, page, '<main>Same HTML</main>',
+    { assets: { 'assets/marker.svg': Buffer.from(marker) } });
+  const packageA = saveMarker('confirmed').packageId;
   await confirm('page_html', page);
   const url = base + '/snapshots';
   const candidate = (await ok('POST', url, {})).snapshot;
-  writeFileSync(join(directory, 'app.js'), '/* draft */');
+  saveMarker('draft');
   const changes = (await ok('GET', url + '/preflight')).unconfirmed;
   assert.deepEqual(changes.map((c: {id: string; reason:string}) => [c.id,c.reason]), [[page,'draft_changed']]);
   const activate = url + '/' + candidate.id + '/activate';
@@ -138,59 +140,7 @@ it('dependency-only edits block candidate activation and the recorded exclusion 
   assert.equal(blocked.statusCode, 409);
   assert.deepEqual(blocked.json().unconfirmed, changes);
   assert.deepEqual((await ok('POST', activate, {acknowledgeUnconfirmed:true})).snapshot.excludedUnconfirmed, changes);
-  assert.equal(await ok('GET', base + '/review-pages/' + page + '/__review/' + candidate.id + '/app.js'), '/* confirmed */');
-});
-
-it('upgrade archives verifiable legacy dependencies once and preserves already published bytes', async () => {
-  const directory = join(root, 'assets/release/pages', page);
-  mkdirSync(directory, {recursive:true});
-  writeFileSync(join(directory, 'app.js'), '/* legacy A */');
-  await confirm('page_html', page);
-  const released = (await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true})).snapshot.id;
-  const original = app.db.prepare('SELECT manifest_json FROM review_snapshots WHERE id=?').get(released)!.manifest_json;
-  // Model the old storage layout, where only packageHash and packageFiles existed.
-  app.db.exec('DROP TABLE milestone_asset_files; DROP TABLE milestone_asset_blobs; DROP TABLE milestone_page_packages;');
-  for (let restart = 0; restart < 2; restart++) {
-    await app.close();
-    app = await createApp({dbPath:join(root, 'db.sqlite'), requireAuth:true, seedDemo:false});
-    assert.equal(app.db.prepare('SELECT count(*) AS n FROM milestone_page_packages').get()!.n, 1);
-  }
-  assert.equal(app.db.prepare('SELECT manifest_json FROM review_snapshots WHERE id=?').get(released)!.manifest_json, original);
-  writeFileSync(join(directory, 'app.js'), '/* legacy B */');
-  const next = (await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true})).snapshot.id;
-  assert.equal(await ok('GET', base + '/review-pages/' + page + '/__review/' + next + '/app.js'), '/* legacy A */');
-});
-
-it('does not substitute changed files for an unverifiable legacy milestone', async () => {
-  const directory = join(root, 'assets/release/pages', page);
-  mkdirSync(directory, {recursive:true});
-  writeFileSync(join(directory, 'app.js'), '/* legacy A */');
-  await confirm('page_html', page);
-  app.db.exec('DELETE FROM milestone_page_packages');
-  writeFileSync(join(directory, 'app.js'), '/* later B */');
-  await app.close();
-  app = await createApp({dbPath:join(root, 'db.sqlite'), requireAuth:true, seedDemo:false});
-  const response = await send('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true});
-  assert.equal(response.statusCode, 409);
-  assert.equal(response.json().unconfirmed.find((item:{id:string}) => item.id === page).reason, 'package_unavailable');
-  assert.deepEqual((await ok('GET', base + '/snapshots')).snapshots, []);
-  await confirm('page_html', page);
-  await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true});
-});
-
-it('recovers a legacy package from frozen files when its working directory has moved on', async () => {
-  const directory = join(root, 'assets/release/pages', page);
-  mkdirSync(directory, {recursive:true});
-  writeFileSync(join(directory, 'app.js'), '/* legacy A */');
-  await confirm('page_html', page);
-  const first = (await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true})).snapshot.id;
-  app.db.prepare("UPDATE review_snapshots SET manifest_json=json_remove(manifest_json,'$.confirmedOnly') WHERE id=?").run(first);
-  app.db.exec('DELETE FROM milestone_page_packages');
-  writeFileSync(join(directory, 'app.js'), '/* later B */');
-  await app.close();
-  app = await createApp({dbPath:join(root, 'db.sqlite'), requireAuth:true, seedDemo:false});
-  const next = (await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true})).snapshot.id;
-  assert.equal(await ok('GET', base + '/review-pages/' + page + '/__review/' + next + '/app.js'), '/* legacy A */');
+  assert.equal(await ok('GET', base + '/review-pages/' + page + '/v2/assets/marker.svg?pkg=' + packageA), 'confirmed');
 });
 
 it('freezes the pointed PRD version and keeps a confirmed page whose parent has no PRD', async () => {
@@ -214,104 +164,15 @@ it('freezes the pointed PRD version and keeps a confirmed page whose parent has 
   assert.doesNotMatch(handoff.body, /LATER-MILESTONE/);
 });
 
-// v2.19.0: production milestones were confirmed before packages were recorded (no packageHash at all).
-for (const fromRelease of [true, false]) {
-  it('upgrade recovers a page confirmed before packages were recorded ' + (fromRelease ? 'from its release' : 'from disk'), async () => {
-    const directory = join(root, 'assets/release/pages', page);
-    mkdirSync(directory, {recursive:true});
-    writeFileSync(join(directory, 'app.js'), '/* released A */');
-    await draft('requirement_prd', req, 'PRD-A');
-    await confirm('requirement_prd', req);
-    await confirm('page_html', page);
-    if (fromRelease) await ok('POST', base + '/snapshots', {activate:true});
-    // Model the oldest layout: no package tables, no package fields, releases not confirmed-only.
-    app.db.exec('DROP TABLE milestone_asset_files; DROP TABLE milestone_asset_blobs; DROP TABLE milestone_page_packages;');
-    app.db.prepare(`UPDATE milestones SET summary_json=json_remove(summary_json,'$.packageHash','$.packageFiles') WHERE entity_type='page_html'`).run();
-    app.db.exec(`UPDATE review_snapshots SET manifest_json=json_remove(manifest_json,'$.confirmedOnly')`);
-    if (fromRelease) writeFileSync(join(directory, 'app.js'), '/* later B */');
-    await app.close();
-    app = await createApp({dbPath:join(root, 'db.sqlite'), requireAuth:true, seedDemo:false});
-    const reasons = (await ok('GET', base + '/snapshots/preflight')).unconfirmed.map((u: {reason: string}) => u.reason);
-    assert.ok(!reasons.includes('package_unavailable') && !reasons.includes('milestone_missing'), JSON.stringify(reasons));
-    const next = (await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true})).snapshot.id;
-    assert.equal(await ok('GET', base + '/review-pages/' + page + '/__review/' + next + '/app.js'), '/* released A */');
-  });
-}
-
-const toOldestLayout = () => {
-  app.db.exec('DROP TABLE milestone_asset_files; DROP TABLE milestone_asset_blobs; DROP TABLE milestone_page_packages;');
-  app.db.prepare(`UPDATE milestones SET summary_json=json_remove(summary_json,'$.packageHash','$.packageFiles') WHERE entity_type='page_html'`).run();
-  app.db.exec(`UPDATE review_snapshots SET manifest_json=json_remove(manifest_json,'$.confirmedOnly')`);
-};
-const restart = async () => {
-  await app.close();
-  app = await createApp({dbPath:join(root, 'db.sqlite'), requireAuth:true, seedDemo:false});
-};
-
-it('an unrecorded page recovers from what customers saw, not from a newer candidate', async () => {
-  const directory = join(root, 'assets/release/pages', page);
-  mkdirSync(directory, {recursive:true});
-  writeFileSync(join(directory, 'app.js'), 'APPROVED');
-  await draft('requirement_prd', req, 'PRD-A');
-  await confirm('requirement_prd', req);
+it('a view retired in the active release stays unavailable', async () => {
+  saveAtomicPage(app.db, page, '<div data-view-outlet></div><template data-view="home" data-default>Home</template><template data-view="receipt">Receipt</template>');
   await confirm('page_html', page);
-  await ok('POST', base + '/snapshots', {activate:true});
-  const candidate = (await ok('POST', base + '/snapshots', {acknowledgeUnconfirmed:true})).snapshot.id;
-  toOldestLayout();
-  // Before confirmed-only releases a candidate captured whatever was on disk at the time.
-  app.db.prepare("INSERT OR IGNORE INTO review_content_blobs(hash,bytes) VALUES('candidate-bytes',?)").run(Buffer.from('CANDIDATE'));
-  app.db.prepare("UPDATE review_snapshot_files SET hash='candidate-bytes' WHERE snapshot_id=? AND path=?").run(candidate, 'assets/pages/' + page + '/app.js');
-  await restart();
-  const next = (await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true})).snapshot.id;
-  assert.equal(await ok('GET', base + '/review-pages/' + page + '/__review/' + next + '/app.js'), 'APPROVED');
-});
-
-it('a release that kept no files falls back to disk, and an unreadable folder does not stop startup', async () => {
-  const directory = join(root, 'assets/release/pages', page);
-  mkdirSync(join(directory, 'locked'), {recursive:true});
-  writeFileSync(join(directory, 'app.js'), 'DISK');
-  await draft('requirement_prd', req, 'PRD-A');
-  await confirm('requirement_prd', req);
+  const publish = () => ok('POST', base + '/snapshots', { activate: true, acknowledgeUnconfirmed: true });
+  await publish();
+  const url = base + '/review-pages/' + page + '/render?entry=receipt';
+  assert.match(await ok('GET', url), /Receipt/);
+  saveAtomicPage(app.db, page, '<main>Home</main>');
   await confirm('page_html', page);
-  const snap = (await ok('POST', base + '/snapshots', {activate:true})).snapshot.id;
-  toOldestLayout();
-  app.db.prepare("DELETE FROM review_snapshot_files WHERE snapshot_id=? AND path LIKE 'assets/pages/%'").run(snap);
-  // First start: one page folder cannot be read. The service still starts; the page stays unrecovered.
-  chmodSync(join(directory, 'locked'), 0o000);
-  try { await restart(); } finally { chmodSync(join(directory, 'locked'), 0o700); }
-  assert.equal(app.db.prepare('SELECT count(*) AS n FROM milestone_page_packages').get()!.n, 0);
-  await restart();
-  const next = (await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true})).snapshot.id;
-  assert.equal(await ok('GET', base + '/review-pages/' + page + '/__review/' + next + '/app.js'), 'DISK');
-});
-
-it('a database-only page in a project without an asset folder is recovered as an empty package', async () => {
-  await draft('requirement_prd', req, 'PRD-A');
-  await confirm('requirement_prd', req);
-  await confirm('page_html', page);
-  toOldestLayout();
-  mkdirSync(join(root, 'assets'), {recursive:true});
-  await restart();
-  const reasons = (await ok('GET', base + '/snapshots/preflight')).unconfirmed.map((u: {reason: string}) => u.reason);
-  assert.ok(!reasons.includes('package_unavailable'), JSON.stringify(reasons));
-  await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true});
-});
-
-it('a screen retired in the active release does not come back from an older one', async () => {
-  const directory = join(root, 'assets/release/pages', page);
-  mkdirSync(directory, {recursive:true});
-  writeFileSync(join(directory, 'retired.html'), 'OLD');
-  await draft('requirement_prd', req, 'PRD-A');
-  await confirm('requirement_prd', req);
-  await confirm('page_html', page);
-  const old = (await ok('POST', base + '/snapshots', {activate:true})).snapshot.id;
-  rmSync(join(directory, 'retired.html'));
-  await confirm('page_html', page);
-  const current = (await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true})).snapshot.id;
-  assert.notEqual(old, current);
-  toOldestLayout();
-  app.db.prepare("DELETE FROM review_snapshot_files WHERE snapshot_id=? AND path LIKE 'assets/pages/%'").run(current);
-  await restart();
-  const next = (await ok('POST', base + '/snapshots', {activate:true, acknowledgeUnconfirmed:true})).snapshot.id;
-  assert.equal((await send('GET', base + '/review-pages/' + page + '/__review/' + next + '/retired.html')).statusCode, 404);
+  await publish();
+  assert.equal((await send('GET', url)).statusCode, 404);
 });

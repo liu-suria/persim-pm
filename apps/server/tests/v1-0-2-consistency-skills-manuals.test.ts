@@ -1,3 +1,4 @@
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
@@ -29,18 +30,8 @@ test('v1.0.2: Endpoint consistency (AppShell + Golden Pages + Lint + MCP scope)'
       .prepare(`INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, created_at, updated_at) VALUES (?, ?, ?, ?, 'PG-002', '孤立空白页', ?, ?)`)
       .run(pageBadId, projectId, reqId, epId, now, now);
 
-    app.db
-      .prepare(
-        `INSERT INTO working_drafts (id, project_id, entity_type, entity_id, slot, content, content_hash, updated_at)
-         VALUES (?, ?, 'page_html', ?, 'current', '<html><body><aside>nav</aside><header>top</header><main>ok</main></body></html>', 'h1', ?)`
-      )
-      .run(createId('dr'), projectId, pageOkId, now);
-    app.db
-      .prepare(
-        `INSERT INTO working_drafts (id, project_id, entity_type, entity_id, slot, content, content_hash, updated_at)
-         VALUES (?, ?, 'page_html', ?, 'current', '<html><body><div>no shell</div></body></html>', 'h2', ?)`
-      )
-      .run(createId('dr'), projectId, pageBadId, now);
+    saveAtomicPage(app.db, pageOkId, '<aside>nav</aside><header>top</header><main>ok</main>');
+    saveAtomicPage(app.db, pageBadId, '<div>no shell</div>');
 
     // 1. Update AppShell contract
     const putRes = await app.inject({

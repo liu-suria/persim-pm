@@ -98,15 +98,11 @@ it('a page saved under an endpoint switched to desktop gets the kit before the g
   const refused = await call('save_page_draft', { pageId, content: list.html.replace('<template', '<a href="detail.html">x</a><template') });
   assert.equal(refused.isError, true);
   assert.equal(kitCount(), 0);
-  // A project migrated page by page can hold v2 heads while still marked legacy; its saves get the kit too.
-  app.db.prepare("UPDATE projects SET prototype_mode = 'legacy' WHERE id = ?").run(projectId);
   app.db.prepare("UPDATE endpoints SET kind = 'mobile' WHERE id = ?").run(endpoint.id ?? endpoint.endpoint?.id);
-  app.db.prepare("UPDATE projects SET prototype_mode = 'atomic' WHERE id = ?").run(projectId);
   const mobilePage = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>m</title></head><body>
 <div data-view-outlet></div><template data-view="main" data-view-title="Main" data-default><main><h1>m</h1></main></template></body></html>`;
   const first = await call('save_page_draft', { pageId, content: mobilePage });
   assert.equal(first.isError, false, JSON.stringify(first.body));
-  app.db.prepare("UPDATE projects SET prototype_mode = 'legacy' WHERE id = ?").run(projectId);
   app.db.prepare("UPDATE endpoints SET kind = 'desktop' WHERE id = ?").run(endpoint.id ?? endpoint.endpoint?.id);
   const saved = await call('save_page_draft', { pageId, content: list.html, expectedRevision: first.body.revision });
   assert.equal(saved.isError, false, JSON.stringify(saved.body));

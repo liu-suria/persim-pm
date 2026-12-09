@@ -300,14 +300,12 @@ describe('Suria PM v2.0.4 System Settings, Site Context, CRUD, Notifications & S
       payload: {
         title: '新页面标题',
         code: 'PG-NEW',
-        entryFile: 'new-page.html',
         sortOrder: 5
       }
     });
     assert.equal(patchPage.statusCode, 200);
     assert.equal(patchPage.json().title, '新页面标题');
     assert.equal(patchPage.json().code, 'PG-NEW');
-    assert.equal(patchPage.json().entryFile, 'new-page.html');
     assert.equal(patchPage.json().sortOrder, 5);
 
     // DELETE /api/pages/:id

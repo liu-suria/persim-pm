@@ -111,8 +111,8 @@ for (const source of ['rest-project', 'rest-flat', 'mcp'] as const) {
     const expectedPage = {
       id: pageId, project_id: projectId, requirement_id: reqId, endpoint_id: endpointId, title: '首页',
       code: isMcp ? 'PG-001' : 'C-001-v1', base_code: isMcp ? '' : 'C-001', version_num: 1,
-      entry_file: isMcp ? 'index.html' : 'c-001-v1.html', canonical_key: isMcp ? '' : endpointId + '::c-001',
-      legacy_code: '', is_reusable: source === 'rest-project' ? 0 : 1,
+      canonical_key: isMcp ? '' : endpointId + '::c-001',
+      is_reusable: source === 'rest-project' ? 0 : 1,
       spec_md: source === 'rest-project' ? '' : '描述', change_note: source === 'rest-project' ? '' : '改版',
       change_role: source === 'rest-project' ? 'new' : 'modified', menu_path: '/home', source_page_id: null,
       review_status: 'organizing', confirmed_version: 0, confirmed_at: null, sort_order: 0,

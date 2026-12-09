@@ -1,21 +1,12 @@
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
-import {
-  existsSync,
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
 
-test('创建项目的磁盘故障和提交失败可重试，保留已存在的资源', async (t) => {
+test('创建项目的提交失败可重试，保留已存在的资源', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'persim-create-'));
   const app = await createApp({ dbPath: join(dir, 'db.sqlite'), seedDemo: false, requireAuth: false });
   t.after(async () => {
@@ -25,40 +16,31 @@ test('创建项目的磁盘故障和提交失败可重试，保留已存在的�
   const create = (slug: string) =>
     app.inject({ method: 'POST', url: '/api/projects', payload: { name: '新项目', slug } });
   const assets = join(dir, 'assets');
-  if (existsSync(assets)) renameSync(assets, join(dir, 'saved'));
-  writeFileSync(assets, 'retain');
-  assert.equal((await create('retry')).statusCode, 500);
-  assert.equal(app.db.prepare("SELECT id FROM projects WHERE slug='retry'").get(), undefined);
-  assert.equal(readFileSync(assets, 'utf8'), 'retain');
-  rmSync(assets);
-  if (existsSync(join(dir, 'saved'))) renameSync(join(dir, 'saved'), assets);
   const success = await create('retry');
   assert.equal(success.statusCode, 201, success.body);
   assert.equal(success.json().slug, 'retry');
-  assert.deepEqual(readdirSync(join(assets, 'retry')).sort(), ['blobs', 'materials', 'pages', 'shared']);
+  assert.equal(existsSync(join(assets, 'retry')), false);
   app.db
     .exec(`CREATE TEMP TABLE broken_project_commit(id TEXT REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED);
     CREATE TEMP TRIGGER fail_commit AFTER INSERT ON main.projects BEGIN INSERT INTO broken_project_commit VALUES ('missing'); END;`);
   const failure = await create('db-retry');
   assert.equal(failure.statusCode, 500, failure.body);
+  assert.equal(app.db.prepare('SELECT id FROM projects WHERE slug = ?').get('db-retry'), undefined);
   assert.equal(existsSync(join(assets, 'db-retry')), false);
   app.db.exec('DROP TRIGGER fail_commit');
   assert.equal((await create('db-retry')).json().slug, 'db-retry');
-  for (const [root, slug] of [
-    [assets, 'owned-public'],
-    [join(dir, 'assets-private'), 'owned-private'],
-  ]) {
-    mkdirSync(join(root, slug), { recursive: true });
-    writeFileSync(join(root, slug, 'keep'), 'previous project');
-    const response = await create(slug);
-    assert.equal(response.statusCode, 201, response.body);
-    assert.notEqual(response.json().slug, slug);
-    assert.deepEqual(readdirSync(join(root, slug)), ['keep']);
-    assert.equal(readFileSync(join(root, slug, 'keep'), 'utf8'), 'previous project');
-  }
+  const slug = 'owned-private';
+  const privateDir = join(dir, 'assets-private', slug);
+  mkdirSync(privateDir, { recursive: true });
+  writeFileSync(join(privateDir, 'keep'), 'previous project');
+  const response = await create(slug);
+  assert.equal(response.statusCode, 201, response.body);
+  assert.notEqual(response.json().slug, slug);
+  assert.deepEqual(readdirSync(privateDir), ['keep']);
+  assert.equal(readFileSync(join(privateDir, 'keep'), 'utf8'), 'previous project');
 });
 
-test('独立服务进程同时创建同名项目时分别获得自己的目录', async (t) => {
+test('独立服务进程同时创建同名项目时分别获得唯一标识', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'persim-create-process-'));
   const file = join(dir, 'db.sqlite');
   const app = await createApp({ dbPath: file, seedDemo: false, requireAuth: false });
@@ -110,13 +92,7 @@ test('独立服务进程同时创建同名项目时分别获得自己的目录',
   const slugs = [local.json().slug, peer.slug];
   assert.notEqual(slugs[0], slugs[1]);
   assert.ok(slugs.includes('same-name'));
-  for (const slug of slugs)
-    assert.deepEqual(readdirSync(join(dir, 'assets', slug)).sort(), [
-      'blobs',
-      'materials',
-      'pages',
-      'shared',
-    ]);
+  assert.deepEqual(app.db.prepare('SELECT slug FROM projects ORDER BY slug').all().map(row => row.slug), slugs.sort());
 });
 
 test('项目创建回执跨重启可找回原项目，永久删除后不能重建', async t => {

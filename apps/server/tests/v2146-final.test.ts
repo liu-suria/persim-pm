@@ -115,7 +115,7 @@ describe('v2.14 final server review', () => {
   });
 
   it('F3 never reuses the slug of a purged project whose directory is still on disk', async () => {
-    const oldRoot = join(dir, 'assets/fixture');
+    const oldRoot = join(dir, 'assets-private/fixture');
     mkdirSync(oldRoot, { recursive: true });
     writeFileSync(join(oldRoot, 'abandoned.txt'), 'previous project');
     await ok('DELETE', base); await ok('DELETE', base + '/purge');

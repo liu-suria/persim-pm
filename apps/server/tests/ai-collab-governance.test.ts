@@ -3,8 +3,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { saveAtomicPage } from './fixtures/atomic-page.js';
-import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
-import { resolveAssetsRootDir } from '../src/utils/assets-root.js';
 import { lintPageHtmlDraft } from '../src/modules/drafts/lint.js';
 import { readHead } from '../src/modules/prototype-v2/heads.js';
 
@@ -68,15 +66,13 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
       });
       const legacyPageId = legacyPageRes.json().id as string;
 
-      // Old legacy content (page HTML is v2 only now; legacy rows stay as migration input). Lint guards run on
-      // page markup directly: the legacy draft save that used to return them is gone.
-      const legacyHtml = '<div><div class="fake-ios-statusbar">9:41</div><p>通过本页面，您可以方便地查看和管理您的所有历史报修记录</p><button>创建订单</button></div>';
-      writeLegacyBundle(app.db, resolveAssetsRootDir(app.db.location()), { projectId, pageId: legacyPageId }, { content: legacyHtml });
+      const legacyHtml = '<html><head></head><body><div><div class="custom-status-widget">9:41</div><p>通过本页面，您可以方便地查看和管理您的所有历史报修记录</p><button>创建订单</button></div></body></html>';
+      saveAtomicPage(app.db, legacyPageId, legacyHtml);
       const lint = (pageId: string, content: string) => lintPageHtmlDraft(content, { db: app.db, projectId, entityId: pageId });
-      const legacySave1 = { json: () => ({ lint: lint(legacyPageId, legacyHtml) }) };
+      const baselineLint = lint(legacyPageId, legacyHtml);
       // Verify built-in AI manual copy smell sniffer caught the verbose filler!
       assert.ok(
-        legacySave1.json().lint.issues.some((i: { code: string }) => i.code === 'COPY_AI_MANUAL_SMELL')
+        baselineLint.issues.some((i: { code: string }) => i.code === 'COPY_AI_MANUAL_SMELL')
       );
 
       // Create a verbose text rule, then link a new mechanical guard to it!
@@ -97,12 +93,12 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
         url: '/api/ai-governance/lint-guards',
         payload: {
           code: 'NO_FAKE_STATUSBAR',
-          title: '禁止在原型内硬写 fake-ios-statusbar 假状态栏',
+          title: '禁止在原型内硬写 custom-status-widget 假状态栏',
           targetType: 'page_html',
           matchMode: 'forbidden_regex',
-          pattern: 'fake-ios-statusbar',
+          pattern: 'custom-status-widget',
           severity: 'error',
-          fixHint: '直接删除 .fake-ios-statusbar 节点，预览壳会自动提供外框',
+          fixHint: '直接删除 .custom-status-widget 节点，预览壳会自动提供外框',
           linkedRuleId: ruleId,
           scanBaselineNow: true
         }
@@ -127,22 +123,22 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
         payload: { title: '新开发页面' }
       });
       const newPageId = newPageRes.json().id as string;
-      // The consistency check lints draft-row markup, so this page is seeded as old legacy data.
-      writeLegacyBundle(app.db, resolveAssetsRootDir(app.db.location()), { projectId, pageId: newPageId }, { content: '<div><div class="fake-ios-statusbar">9:41</div><h1>新页面</h1></div>' });
+      const newHtml = '<div><div class="custom-status-widget">9:41</div><h1>新页面</h1></div>';
+      saveAtomicPage(app.db, newPageId, newHtml);
 
-      const newPageSave = { json: () => ({ lint: lint(newPageId, '<div><div class="fake-ios-statusbar">9:41</div><h1>新页面</h1></div>') }) };
-      assert.equal(newPageSave.json().lint.passed, false);
+      const newPageLint = lint(newPageId, newHtml);
+      assert.equal(newPageLint.passed, false);
       assert.ok(
-        newPageSave.json().lint.issues.some((i: { code: string }) => i.code === 'NO_FAKE_STATUSBAR')
+        newPageLint.issues.some((i: { code: string }) => i.code === 'NO_FAKE_STATUSBAR')
       );
 
       // Legacy page still exempted as warning until fixed; once fixed, debt ratchets DOWN permanently!
-      const legacyCleanSave = { json: () => ({ lint: lint(legacyPageId, '<div><h1>已清理假状态栏</h1><button>新建报修</button></div>') }) };
-      assert.equal(legacyCleanSave.json().lint.passed, true);
+      const cleanLint = lint(legacyPageId, '<div><h1>已清理假状态栏</h1><button>新建报修</button></div>');
+      assert.equal(cleanLint.passed, true);
 
-      const legacyRegressSave = { json: () => ({ lint: lint(legacyPageId, '<div><div class="fake-ios-statusbar">回退违规</div></div>') }) };
+      const regressionLint = lint(legacyPageId, '<div><div class="custom-status-widget">回退违规</div></div>');
       // Ratchet locked! Cannot regress back to exempted debt!
-      assert.equal(legacyRegressSave.json().lint.passed, false);
+      assert.equal(regressionLint.passed, false);
 
       // Reject catastrophic ReDoS regex pattern with 400
       const redosRes = await app.inject({
@@ -172,7 +168,6 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
       assert.ok(newPageCheck);
       assert.equal(newPageCheck.lint.passed, false);
 
-      // Copy Humanizer bundle still reads old legacy content.
       const copyBundle = await app.inject({
         method: 'GET',
         url: `/api/ai-governance/pages/${legacyPageId}/copy-bundle`
@@ -189,15 +184,14 @@ describe('Suria PM Multi-Model Collaboration & AI Governance Engine', () => {
           replacements: [{ from: '创建订单', to: '服务预约' }]
         }
       });
-      // Applying converts the legacy page to v2; this old HTML fails the v2 gate, so nothing is written.
-      assert.equal(applyCopy.statusCode, 422, applyCopy.body);
+      assert.equal(applyCopy.statusCode, 200, applyCopy.body);
       const specAfter = app.db.prepare('SELECT spec_md FROM pages WHERE id=?').get(legacyPageId) as { spec_md: string };
-      assert.ok(!specAfter.spec_md.includes('未选服务项'), 'the spec in the refused request is not saved either');
+      assert.ok(specAfter.spec_md.includes('未选服务项'));
       const verifyDraftAfterCopy = await app.inject({
         method: 'GET',
         url: `/api/drafts/page_html/${legacyPageId}`
       });
-      assert.equal(verifyDraftAfterCopy.json().current.content, legacyHtml);
+      assert.equal(verifyDraftAfterCopy.json().current.content, legacyHtml.replace('创建订单', '服务预约'));
     } finally {
       await app.close();
     }

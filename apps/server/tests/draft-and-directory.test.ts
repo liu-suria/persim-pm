@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, it } from 'node:test';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
@@ -38,7 +38,6 @@ beforeEach(async () => {
   page = (
     await call('POST', '/api/requirements/' + req + '/pages', {
       code: 'PAGE-A',
-      entryFile: 'index.html',
       title: '页面 A'
     })
   ).id;
@@ -100,36 +99,6 @@ it('prevents simultaneous edits, stale milestone confirmation, and a stale resto
     ).statusCode,
     409
   );
-});
-
-it('reads a migrated legacy file as the draft, and refuses both human and MCP page HTML writes without touching it', async () => {
-  const dir = join(root, 'assets', 'draft-test', 'pages', page);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'index.html'), '迁移稿');
-  const url = '/api/drafts/page_html/' + page;
-  const base = await call('GET', url);
-  assert.equal(base.current.content, '迁移稿');
-  writeFileSync(join(dir, 'index.html'), '另一次迁移');
-  const remote = await product('get_working_draft', { entityType: 'page_html', entityId: page });
-  assert.equal(remote.current.content, '另一次迁移');
-  // Page content is atomic v2 only: a legacy save is refused, whatever revision it names.
-  const human = await app.inject({ method: 'PUT', url, payload: { content: '人工修改', expectedRevision: remote.revision } });
-  assert.equal(human.statusCode, 409, human.body);
-  assert.equal(human.json().code, 'LEGACY_WRITE_ON_V2_PAGE');
-  // Product tools no longer write page HTML outside the v2 gate; the refusal changes nothing.
-  const ai = await product('create_or_update_page', {
-    requirementId: req,
-    pageId: page,
-    title: '失效更新',
-    htmlContent: '过期 AI 稿',
-    assets: { 'page.css': 'obsolete' },
-    expectedRevision: remote.revision
-  });
-  assert.equal(ai.code, 'USE_SAVE_PAGE_DRAFT');
-  assert.equal(app.db.prepare('SELECT title FROM pages WHERE id=?').get(page)?.title, '页面 A');
-  assert.equal(readFileSync(join(dir, 'index.html'), 'utf8'), '另一次迁移');
-  assert.equal(existsSync(join(dir, 'page.css')), false);
-  assert.equal(app.db.prepare("SELECT 1 FROM working_drafts WHERE entity_type='page_html' AND entity_id=?").get(page), undefined);
 });
 
 it('filters the current logical page while historical requirement searches resolve to its newest instance', () => {
