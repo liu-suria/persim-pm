@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export const PERSIM_SCHEMA_VERSION = 111;
+export const PERSIM_SCHEMA_VERSION = 112;
 const FIRST_SUPPORTED_MIGRATION = '202601_v2_0_core_incremental';
 
 export function verifyDatabaseIdentity(db: DatabaseSync, allowEmpty = false): void {

@@ -119,8 +119,7 @@ it('initSchema creates the feature tables before any routes are registered', () 
     const required = [
       'used_setup_tokens', 'revoked_review_sessions', 'login_failures', 'ops_exchange_codes',
       'project_trash_history', 'project_trash_views', 'method_replay_samples', 'method_replay_runs',
-      'method_replay_origins', 'method_replay_assessments', 'snapshot_publish_requests',
-      'milestone_page_packages', 'milestone_asset_blobs', 'milestone_asset_files', 'workbench_standards'
+      'method_replay_origins', 'method_replay_assessments', 'snapshot_publish_requests', 'workbench_standards'
     ];
     assert.deepEqual(required.filter(table => !tables.has(table)), []);
   } finally { db.close(); }

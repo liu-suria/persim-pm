@@ -20,6 +20,7 @@ describe('v2.13 migration integrity', () => {
         CREATE TABLE project_specs(id TEXT PRIMARY KEY, project_id TEXT, kind TEXT, key TEXT, label TEXT, value_json TEXT, updated_at TEXT);
         INSERT INTO project_specs VALUES ('r','p','release_log','r','rel','{}','t'),
           ('a','p','api_doc','a','api','{}','t'), ('g','p','glossary','g','std','{}','t');
+        CREATE TABLE project_api_docs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, doc_key TEXT NOT NULL, label TEXT NOT NULL, value_json TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(project_id, doc_key));
         INSERT INTO project_api_docs VALUES ('other','p','a','api','{}','t');
         DELETE FROM schema_migrations WHERE version LIKE '%_14_replace_project_specs';`);
       assert.throws(() => runSchemaMigrations(db), /migration conflict/);

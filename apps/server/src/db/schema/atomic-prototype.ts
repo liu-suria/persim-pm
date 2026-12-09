@@ -1,6 +1,6 @@
 /**
  * Persim Atomic Prototype v2 storage schema (Final Approved Architecture §5.2).
- * 12 new tables + supporting indexes + 30 database-level invariant triggers.
+ * Package, view, nav-ref, shared-asset and head tables plus their database-level invariant triggers.
  * Precondition: PRAGMA foreign_keys = ON on every connection.
  */
 
@@ -16,22 +16,20 @@ CREATE TABLE IF NOT EXISTS content_blobs (
   created_at  TEXT NOT NULL
 );
 
--- ---------- 2. page_packages: immutable page packages ----------
--- format_version=1: verbatim legacy archive package (read-only, rollback/forensics)
--- format_version=2: atomic v2 package (index.html + whitelisted assets/*)
+-- ---------- 2. page_packages: immutable atomic v2 packages (index.html + whitelisted assets/*) ----------
 CREATE TABLE IF NOT EXISTS page_packages (
   id                 TEXT PRIMARY KEY,
   project_id         TEXT NOT NULL,
   page_id            TEXT NOT NULL,
-  format_version     INTEGER NOT NULL CHECK (format_version IN (1, 2)),
+  format_version     INTEGER NOT NULL CHECK (format_version = 2),
   package_hash       TEXT NOT NULL CHECK (length(package_hash) = 64),
-  index_hash         TEXT REFERENCES content_blobs(hash),
+  index_hash         TEXT NOT NULL REFERENCES content_blobs(hash),
   default_view       TEXT NOT NULL DEFAULT 'default',
   manifest_json      TEXT NOT NULL CHECK (json_valid(manifest_json)),
   compiler_version   TEXT NOT NULL,
   rules_version      TEXT NOT NULL,
   origin             TEXT NOT NULL CHECK (origin IN
-                       ('mcp','editor','template','import','migration','restore','clone','legacy_archive')),
+                       ('mcp','editor','template','import','migration','restore','clone')),
   origin_ref         TEXT NOT NULL DEFAULT '',
   parent_package_id  TEXT,
   created_by         TEXT NOT NULL,
@@ -40,9 +38,7 @@ CREATE TABLE IF NOT EXISTS page_packages (
   UNIQUE (page_id, id),
   UNIQUE (page_id, package_hash),
   FOREIGN KEY (project_id, page_id) REFERENCES pages(project_id, id) ON DELETE CASCADE,
-  FOREIGN KEY (page_id, parent_package_id) REFERENCES page_packages(page_id, id),
-  CHECK (format_version = 1 OR index_hash IS NOT NULL),
-  CHECK ((format_version = 1) = (origin = 'legacy_archive'))
+  FOREIGN KEY (page_id, parent_package_id) REFERENCES page_packages(page_id, id)
 );
 CREATE INDEX IF NOT EXISTS ix_page_packages_page ON page_packages(page_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS ix_page_packages_project ON page_packages(project_id);
@@ -71,7 +67,6 @@ CREATE TABLE IF NOT EXISTS page_views (
   scenario_json  TEXT CHECK (scenario_json IS NULL OR json_valid(scenario_json)),
   is_default     INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
   review_only    INTEGER NOT NULL DEFAULT 0 CHECK (review_only IN (0, 1)),
-  legacy_file    TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (package_id, view_key),
   UNIQUE (package_id, sort_order),
   CHECK ((mount_mode = 'scenario') = (scenario_json IS NOT NULL)),
@@ -147,67 +142,14 @@ CREATE TABLE IF NOT EXISTS page_heads (
   project_id           TEXT NOT NULL,
   draft_package_id     TEXT NOT NULL,
   previous_package_id  TEXT,
-  legacy_package_id    TEXT,
   revision             INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
   updated_by           TEXT NOT NULL,
   updated_at           TEXT NOT NULL,
   FOREIGN KEY (project_id, page_id) REFERENCES pages(project_id, id) ON DELETE CASCADE,
   FOREIGN KEY (page_id, draft_package_id)    REFERENCES page_packages(page_id, id),
-  FOREIGN KEY (page_id, previous_package_id) REFERENCES page_packages(page_id, id),
-  FOREIGN KEY (page_id, legacy_package_id)   REFERENCES page_packages(page_id, id)
+  FOREIGN KEY (page_id, previous_package_id) REFERENCES page_packages(page_id, id)
 );
 CREATE INDEX IF NOT EXISTS ix_page_heads_project ON page_heads(project_id);
-
--- ---------- 9. migration_runs & legacy_route_aliases ----------
-CREATE TABLE IF NOT EXISTS migration_runs (
-  id                 TEXT PRIMARY KEY,
-  project_id         TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  compiler_version   TEXT NOT NULL,
-  rules_version      TEXT NOT NULL,
-  input_fingerprint  TEXT NOT NULL,
-  mode               TEXT NOT NULL CHECK (mode IN ('dry_run','shadow','cutover','rollback')),
-  status             TEXT NOT NULL CHECK (status IN ('running','done','failed','superseded')),
-  summary_json       TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(summary_json)),
-  started_by         TEXT NOT NULL,
-  started_at         TEXT NOT NULL,
-  finished_at        TEXT
-);
-CREATE INDEX IF NOT EXISTS ix_migration_runs_project ON migration_runs(project_id, started_at DESC);
-
-CREATE TABLE IF NOT EXISTS legacy_route_aliases (
-  project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  context_key     TEXT NOT NULL CHECK (context_key GLOB 'page:*' OR context_key GLOB 'family:*' OR context_key = 'project'),
-  old_ref         TEXT NOT NULL CHECK (old_ref GLOB 'file:*' OR old_ref GLOB 'route:*' OR old_ref GLOB 'code:*' OR old_ref GLOB 'entry:*'),
-  status          TEXT NOT NULL CHECK (status IN ('resolved','archived','dangling')),
-  target_page_id  TEXT REFERENCES pages(id) ON DELETE SET NULL,
-  target_view     TEXT NOT NULL DEFAULT '',
-  confidence      TEXT NOT NULL CHECK (confidence IN ('exact','family','manual')),
-  evidence_json   TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(evidence_json)),
-  run_id          TEXT NOT NULL REFERENCES migration_runs(id),
-  PRIMARY KEY (project_id, context_key, old_ref),
-  CHECK (status <> 'resolved' OR target_page_id IS NOT NULL)
-);
-CREATE INDEX IF NOT EXISTS ix_lra_target ON legacy_route_aliases(target_page_id, target_view);
-
--- ---------- 10. migration_page_results: per-page migration ledger ----------
-CREATE TABLE IF NOT EXISTS migration_page_results (
-  run_id              TEXT NOT NULL REFERENCES migration_runs(id) ON DELETE CASCADE,
-  page_id             TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
-  source_fingerprint  TEXT NOT NULL,
-  archetype           TEXT NOT NULL CHECK (archetype IN ('single','slice','crud','tabs','scenario','modern','manual')),
-  legacy_package_id   TEXT REFERENCES page_packages(id),
-  result_package_id   TEXT REFERENCES page_packages(id),
-  status              TEXT NOT NULL CHECK (status IN ('ok','needs_review','approved','failed','skipped')),
-  files_json          TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(files_json)),
-  metrics_json        TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(metrics_json)),
-  issues_json         TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(issues_json)),
-  reviewed_by         TEXT,
-  reviewed_at         TEXT,
-  PRIMARY KEY (run_id, page_id),
-  CHECK (status NOT IN ('ok','approved') OR result_package_id IS NOT NULL),
-  CHECK (status <> 'approved' OR reviewed_by IS NOT NULL)
-);
-CREATE INDEX IF NOT EXISTS ix_mpr_status ON migration_page_results(run_id, status);
 `;
 
 export const ATOMIC_PROTOTYPE_TRIGGERS_DDL = `
@@ -233,7 +175,7 @@ BEGIN SELECT RAISE(ABORT, 'only sealed_at may change before sealing'); END;
 
 CREATE TRIGGER IF NOT EXISTS trg_page_packages_seal_check
 BEFORE UPDATE OF sealed_at ON page_packages
-WHEN OLD.sealed_at IS NULL AND NEW.sealed_at IS NOT NULL AND NEW.format_version = 2 AND (
+WHEN OLD.sealed_at IS NULL AND NEW.sealed_at IS NOT NULL AND (
   NOT EXISTS (SELECT 1 FROM page_package_files f
               WHERE f.package_id = NEW.id AND f.path = 'index.html' AND f.blob_hash = NEW.index_hash)
   OR NOT EXISTS (SELECT 1 FROM page_views v
@@ -243,8 +185,7 @@ BEGIN SELECT RAISE(ABORT, 'v2 package seal requires index.html and a default vie
 -- 3. page_package_files whitelist and seal freeze
 CREATE TRIGGER IF NOT EXISTS trg_ppf_v2_whitelist
 BEFORE INSERT ON page_package_files
-WHEN (SELECT format_version FROM page_packages WHERE id = NEW.package_id) = 2
- AND NOT (NEW.path = 'index.html'
+WHEN NOT (NEW.path = 'index.html'
           OR (NEW.path GLOB 'assets/*' AND lower(NEW.path) GLOB '*.[a-z]*' AND (
                 lower(NEW.path) GLOB '*.png'  OR lower(NEW.path) GLOB '*.jpg'  OR lower(NEW.path) GLOB '*.jpeg'
              OR lower(NEW.path) GLOB '*.webp' OR lower(NEW.path) GLOB '*.gif'  OR lower(NEW.path) GLOB '*.svg'
@@ -319,29 +260,20 @@ BEGIN SELECT RAISE(ABORT, 'shared ref must point to a published active asset in 
 
 -- 8. page_heads pointer format/seal and CAS checks
 CREATE TRIGGER IF NOT EXISTS trg_ph_ins_check BEFORE INSERT ON page_heads
-WHEN NOT EXISTS (SELECT 1 FROM page_packages WHERE id = NEW.draft_package_id AND format_version = 2 AND sealed_at IS NOT NULL)
+WHEN NOT EXISTS (SELECT 1 FROM page_packages WHERE id = NEW.draft_package_id AND sealed_at IS NOT NULL)
   OR (NEW.previous_package_id IS NOT NULL AND NOT EXISTS (
-      SELECT 1 FROM page_packages WHERE id = NEW.previous_package_id AND format_version = 2 AND sealed_at IS NOT NULL))
-  OR (NEW.legacy_package_id IS NOT NULL AND NOT EXISTS (
-      SELECT 1 FROM page_packages WHERE id = NEW.legacy_package_id AND format_version = 1 AND sealed_at IS NOT NULL))
-BEGIN SELECT RAISE(ABORT, 'page_heads pointers must reference sealed packages of the right format'); END;
+      SELECT 1 FROM page_packages WHERE id = NEW.previous_package_id AND sealed_at IS NOT NULL))
+BEGIN SELECT RAISE(ABORT, 'page_heads pointers must reference sealed packages'); END;
 
 CREATE TRIGGER IF NOT EXISTS trg_ph_upd_check BEFORE UPDATE ON page_heads
 WHEN NEW.revision <> OLD.revision + 1
   OR NEW.page_id IS NOT OLD.page_id OR NEW.project_id IS NOT OLD.project_id
-  OR NOT EXISTS (SELECT 1 FROM page_packages WHERE id = NEW.draft_package_id AND format_version = 2 AND sealed_at IS NOT NULL)
+  OR NOT EXISTS (SELECT 1 FROM page_packages WHERE id = NEW.draft_package_id AND sealed_at IS NOT NULL)
   OR (NEW.previous_package_id IS NOT NULL AND NOT EXISTS (
-      SELECT 1 FROM page_packages WHERE id = NEW.previous_package_id AND format_version = 2 AND sealed_at IS NOT NULL))
-  OR (NEW.legacy_package_id IS NOT OLD.legacy_package_id AND NEW.legacy_package_id IS NOT NULL)
+      SELECT 1 FROM page_packages WHERE id = NEW.previous_package_id AND sealed_at IS NOT NULL))
 BEGIN SELECT RAISE(ABORT, 'page_heads update violates CAS/pointer rules'); END;
 
--- 9. legacy_route_aliases same-project check
-CREATE TRIGGER IF NOT EXISTS trg_lra_same_project BEFORE INSERT ON legacy_route_aliases
-WHEN NEW.target_page_id IS NOT NULL
- AND NEW.project_id IS NOT (SELECT project_id FROM pages WHERE id = NEW.target_page_id)
-BEGIN SELECT RAISE(ABORT, 'alias target must be in the same project'); END;
-
--- 10. Endpoint capsule iron law: only miniprogram allows capsule=true
+-- 9. Endpoint capsule iron law: only miniprogram allows capsule=true
 CREATE TRIGGER IF NOT EXISTS trg_endpoints_capsule_ins BEFORE INSERT ON endpoints
 WHEN NEW.kind <> 'miniprogram' AND json_extract(NEW.shell_profile_json, '$.capsule') = 1
 BEGIN SELECT RAISE(ABORT, 'capsule is only allowed on miniprogram endpoints'); END;
@@ -349,14 +281,14 @@ CREATE TRIGGER IF NOT EXISTS trg_endpoints_capsule_upd BEFORE UPDATE OF kind, sh
 WHEN NEW.kind <> 'miniprogram' AND json_extract(NEW.shell_profile_json, '$.capsule') = 1
 BEGIN SELECT RAISE(ABORT, 'capsule is only allowed on miniprogram endpoints'); END;
 
--- 11. Milestone package lock check: must reference a sealed v2 package
+-- 10. Milestone package lock check: must reference a sealed v2 package
 CREATE TRIGGER IF NOT EXISTS trg_milestones_pkg BEFORE UPDATE OF package_id ON milestones
 WHEN NEW.package_id IS NOT NULL AND NOT EXISTS (
-  SELECT 1 FROM page_packages WHERE id = NEW.package_id AND sealed_at IS NOT NULL AND format_version = 2)
+  SELECT 1 FROM page_packages WHERE id = NEW.package_id AND sealed_at IS NOT NULL)
 BEGIN SELECT RAISE(ABORT, 'milestone must lock a sealed v2 package'); END;
 CREATE TRIGGER IF NOT EXISTS trg_milestones_pkg_ins BEFORE INSERT ON milestones
 WHEN NEW.package_id IS NOT NULL AND NOT EXISTS (
-  SELECT 1 FROM page_packages WHERE id = NEW.package_id AND sealed_at IS NOT NULL AND format_version = 2)
+  SELECT 1 FROM page_packages WHERE id = NEW.package_id AND sealed_at IS NOT NULL)
 BEGIN SELECT RAISE(ABORT, 'milestone must lock a sealed v2 package'); END;
 
 -- A page's spec belongs to its v2 draft: whoever changes it (review site, workbench, MCP) moves the
@@ -395,7 +327,6 @@ export const ATOMIC_PROTOTYPE_TRIGGER_NAMES = [
   'trg_psr_exists',
   'trg_ph_ins_check',
   'trg_ph_upd_check',
-  'trg_lra_same_project',
   'trg_endpoints_capsule_ins',
   'trg_endpoints_capsule_upd',
   'trg_milestones_pkg',

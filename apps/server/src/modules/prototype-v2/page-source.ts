@@ -37,7 +37,7 @@ export function latestPageMilestone(db: DatabaseSync, projectId: string, pageId:
 /** A sealed atomic package that belongs to this page of this project. */
 export function isPagePackage(db: DatabaseSync, packageId: string, projectId: string, pageId: string): boolean {
   const pkg = readPackage(db, packageId);
-  return Boolean(pkg && pkg.format_version === 2 && pkg.sealed_at && pkg.page_id === pageId && pkg.project_id === projectId);
+  return Boolean(pkg && pkg.sealed_at && pkg.page_id === pageId && pkg.project_id === projectId);
 }
 
 /**

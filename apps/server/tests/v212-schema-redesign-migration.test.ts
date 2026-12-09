@@ -12,7 +12,7 @@ describe('v2.12 schema redesign migrations & single-source flow sync', () => {
       initSchema(db);
       db.exec(`
         DELETE FROM schema_migrations WHERE version LIKE '%_14_replace_project_specs' OR version LIKE '%_15_drop_obsolete_empty_tables'
-          OR version='2026_12_legacy_b_api_contracts';
+          OR version='2026_12_legacy_b_api_contracts' OR version='2026_12_legacy_d_v2_only_storage';
         INSERT INTO projects (id, slug, name, created_at, updated_at)
         VALUES ('prj_1', 'demo', 'Demo', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
 
@@ -57,7 +57,9 @@ describe('v2.12 schema redesign migrations & single-source flow sync', () => {
       assert.equal(hasObsolete, undefined, 'empty proposal_syntheses should be dropped');
 
       const relCount = Number((db.prepare('SELECT COUNT(*) AS n FROM project_release_logs').get() as { n: number }).n);
-      const apiCount = Number((db.prepare('SELECT COUNT(*) AS n FROM project_api_docs').get() as { n: number }).n);
+      // API docs moved on to api_contracts (2026-12 legacy b) and their old table was dropped (legacy d).
+      const apiCount = Number((db.prepare("SELECT COUNT(*) AS n FROM api_contracts WHERE spec_text LIKE '%x-legacy-doc-key%'").get() as { n: number }).n);
+      assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE name='project_api_docs'").get(), undefined);
       const stdCount = Number((db.prepare('SELECT COUNT(*) AS n FROM project_standard_overrides').get() as { n: number }).n);
       assert.equal(relCount, 2);
       assert.equal(apiCount, 1);

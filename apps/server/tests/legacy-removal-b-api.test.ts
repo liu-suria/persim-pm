@@ -91,12 +91,11 @@ test('portable full export requires a head even with a legacy draft, templates o
 
 test('retired document routes cannot write the archive or return it through project specs', async t => {
   const { app } = await fixture(t);
-  app.db.exec("INSERT INTO project_api_docs VALUES('doc','p','a','A','{}','t')");
   const specs = '/api/projects/p/specs';
   assert.deepEqual((await app.inject({ url: specs + '?kind=api_doc' })).json().specs, []);
   assert.equal((await app.inject({ method: 'POST', url: specs, payload: { kind: 'api_doc', label: 'A' } })).statusCode, 400);
   assert.equal((await app.inject({ method: 'PATCH', url: specs + '/doc', payload: { label: 'B' } })).statusCode, 404);
   assert.equal((await app.inject({ method: 'DELETE', url: specs + '/doc' })).statusCode, 404);
   assert.equal((await app.inject({ method: 'POST', url: '/api/projects/p/api-contracts/import-legacy-docs' })).statusCode, 404);
-  assert.equal(app.db.prepare("SELECT label FROM project_api_docs WHERE id='doc'").get()?.label, 'A');
+  assert.equal(app.db.prepare("SELECT 1 FROM sqlite_master WHERE name='project_api_docs'").get(), undefined);
 });

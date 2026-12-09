@@ -822,7 +822,7 @@ test('initSchema alone installs the domain triggers', async () => {
   initSchema(db);
   initSchema(db);
   const names = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type='trigger'").all() as Array<{ name: string }>).map(r => r.name));
-  for (const name of ['cleanup_milestone_asset', 'remember_project_restore', 'rotate_member_session', 'retain_snapshot_publish_job',
+  for (const name of ['remember_project_restore', 'rotate_member_session', 'retain_snapshot_publish_job',
     'trg_rev_workbench_standards_INSERT', 'trg_rev_workbench_standards_UPDATE', 'trg_rev_workbench_standards_DELETE']) {
     assert.ok(names.has(name), name);
   }

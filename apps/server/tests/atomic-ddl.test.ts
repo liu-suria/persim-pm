@@ -12,7 +12,7 @@ const NOW = '2026-12-07T00:00:00Z';
 const NEW_TABLES = [
   'content_blobs', 'page_packages', 'page_package_files', 'page_views',
   'page_nav_refs', 'shared_assets', 'shared_asset_versions', 'page_shared_refs',
-  'page_heads', 'migration_runs', 'legacy_route_aliases', 'migration_page_results',
+  'page_heads',
 ] as const;
 
 const NEW_COLUMNS: ReadonlyArray<[string, string]> = [
@@ -113,7 +113,7 @@ function assertSchemaComplete(db: DatabaseSync) {
 }
 
 describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', () => {
-  it('installs all 12 tables, 8 columns, index, and 30 triggers idempotently on fresh DB', () => {
+  it('installs all 9 tables, 8 columns, index, and every trigger idempotently on fresh DB', () => {
     const db = openFreshDb();
     try {
       initSchema(db);
@@ -332,7 +332,7 @@ describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', ()
           `INSERT INTO page_heads (page_id, project_id, draft_package_id, revision, updated_by, updated_at)
            VALUES ('pg_1', 'prj_1', 'pkg_v2_a', 1, 'tester', ?)`
         ).run(NOW);
-      }, /page_heads pointers must reference sealed packages of the right format/);
+      }, /page_heads pointers must reference sealed packages/);
 
       // Seal pkg_v2_a
       db.prepare('UPDATE page_packages SET sealed_at = ? WHERE id = ?').run(NOW, 'pkg_v2_a');
@@ -345,22 +345,15 @@ describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', ()
         ).run(NOW);
       }, /FOREIGN KEY constraint failed/);
 
-      // Create & seal a legacy archive package (format_version=1)
-      db.prepare(
-        `INSERT INTO page_packages (
-          id, project_id, page_id, format_version, package_hash, index_hash, default_view,
-          manifest_json, compiler_version, rules_version, origin, created_by, created_at
-        ) VALUES ('pkg_legacy_1', 'prj_1', 'pg_1', 1, ?, NULL, 'default', '{}', '1.0.0', '1.0.0', 'legacy_archive', 'tester', ?)`
-      ).run(sha256('legacy-1'), NOW);
-      db.prepare('UPDATE page_packages SET sealed_at = ? WHERE id = ?').run(NOW, 'pkg_legacy_1');
-
-      // 17. page_heads setting legacy archive package as draft_package_id
+      // 17. Only format 2 packages exist: a format 1 package is rejected
       assert.throws(() => {
         db.prepare(
-          `INSERT INTO page_heads (page_id, project_id, draft_package_id, revision, updated_by, updated_at)
-           VALUES ('pg_1', 'prj_1', 'pkg_legacy_1', 1, 'tester', ?)`
-        ).run(NOW);
-      }, /page_heads pointers must reference sealed packages of the right format/);
+          `INSERT INTO page_packages (
+            id, project_id, page_id, format_version, package_hash, index_hash, default_view,
+            manifest_json, compiler_version, rules_version, origin, created_by, created_at
+          ) VALUES ('pkg_legacy_1', 'prj_1', 'pg_1', 1, ?, ?, 'default', '{}', '1.0.0', '1.0.0', 'editor', 'tester', ?)`
+        ).run(sha256('legacy-1'), htmlHash, NOW);
+      }, /CHECK constraint failed/);
 
       // 18. Modifying a sealed page_package
       assert.throws(() => {
@@ -379,8 +372,8 @@ describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', ()
 
       // Insert valid page_heads at revision=1
       db.prepare(
-        `INSERT INTO page_heads (page_id, project_id, draft_package_id, legacy_package_id, revision, updated_by, updated_at)
-         VALUES ('pg_1', 'prj_1', 'pkg_v2_a', 'pkg_legacy_1', 1, 'tester', ?)`
+        `INSERT INTO page_heads (page_id, project_id, draft_package_id, revision, updated_by, updated_at)
+         VALUES ('pg_1', 'prj_1', 'pkg_v2_a', 1, 'tester', ?)`
       ).run(NOW);
 
       // 21. page_heads revision jump 1 -> 5
@@ -398,24 +391,12 @@ describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', ()
         ).run(htmlHash, NOW);
       }, /milestone must lock a sealed v2 package/);
 
-      // 23. legacy_route_aliases pointing to another project's page
-      db.prepare(
-        `INSERT INTO migration_runs (id, project_id, compiler_version, rules_version, input_fingerprint, mode, status, started_by, started_at)
-         VALUES ('run_1', 'prj_1', '1.0.0', '1.0.0', 'fp1', 'shadow', 'running', 'tester', ?)`
-      ).run(NOW);
-      assert.throws(() => {
-        db.prepare(
-          `INSERT INTO legacy_route_aliases (project_id, context_key, old_ref, status, target_page_id, confidence, run_id)
-           VALUES ('prj_1', 'page:pg_1', 'file:a.html', 'resolved', 'pg_other', 'exact', 'run_1')`
-        ).run();
-      }, /alias target must be in the same project/);
-
       // 24. Modifying a published shared_asset_versions row
       assert.throws(() => {
         db.prepare(`UPDATE shared_asset_versions SET note = 'tamper' WHERE asset_id = 'sa_1' AND version = 1`).run();
       }, /shared_asset_versions is immutable/);
 
-      // 25. origin='legacy_archive' with format_version=2
+      // 25. the retired origin 'legacy_archive' is rejected
       assert.throws(() => {
         db.prepare(
           `INSERT INTO page_packages (
@@ -431,7 +412,7 @@ describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', ()
     }
   });
 
-  it('supports legacy archive, scenario v2 package, CAS update, milestone lock, and full project cascade delete', () => {
+  it('supports scenario v2 package, CAS update, milestone lock, and full project cascade delete', () => {
     const db = openFreshDb();
     try {
       seedBaseEntities(db);
@@ -439,8 +420,6 @@ describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', ()
       // Miniprogram endpoint allows capsule=true
       db.prepare(`UPDATE endpoints SET shell_profile_json = '{"capsule":true,"safeTop":54}' WHERE id = 'ep_mp'`).run();
 
-      const legacyHtml = putBlob(db, '<html>legacy repair</html>');
-      const legacyCss = putBlob(db, 'body { margin: 0; }');
       const v2Html = putBlob(db, '<!doctype html><html><body><div id="app"></div></body></html>');
       const logoPng = putBlob(db, 'png-logo');
       const sharedCss = putBlob(db, '.gm-card { padding: 12px; }');
@@ -456,26 +435,15 @@ describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', ()
       ).run(sharedCss, NOW);
       db.prepare(`UPDATE shared_assets SET latest_version = 1 WHERE id = 'sa_gm'`).run();
 
-      // 1. Legacy archive package (format_version=1) with arbitrary nested paths & theme.css
-      db.prepare(
-        `INSERT INTO page_packages (
-          id, project_id, page_id, format_version, package_hash, index_hash, default_view,
-          manifest_json, compiler_version, rules_version, origin, created_by, created_at
-        ) VALUES ('pkg_arc', 'prj_1', 'pg_1', 1, ?, NULL, 'default', '{}', '1.0.0', '1.0.0', 'legacy_archive', 'tester', ?)`
-      ).run(sha256('arc'), NOW);
-      db.prepare('INSERT INTO page_package_files VALUES (?, ?, ?, ?)').run('pkg_arc', 'repair/m-r01.html', legacyHtml, 'text/html');
-      db.prepare('INSERT INTO page_package_files VALUES (?, ?, ?, ?)').run('pkg_arc', 'theme.css', legacyCss, 'text/css');
-      db.prepare('UPDATE page_packages SET sealed_at = ? WHERE id = ?').run(NOW, 'pkg_arc');
-
       // 2. Scenario v2 package (format_version=2) with scenario views, whitelisted asset, shared ref & nav ref
       createV2Package(db, { id: 'pkg_sc_v1', pageId: 'pg_1', indexHash: v2Html, defaultView: 'default' });
       db.prepare('INSERT INTO page_package_files VALUES (?, ?, ?, ?)').run('pkg_sc_v1', 'index.html', v2Html, 'text/html');
       db.prepare('INSERT INTO page_package_files VALUES (?, ?, ?, ?)').run('pkg_sc_v1', 'assets/logo.png', logoPng, 'image/png');
       db.prepare(
-        `INSERT INTO page_views (package_id, view_key, title, sort_order, mount_mode, scenario_json, is_default, legacy_file)
+        `INSERT INTO page_views (package_id, view_key, title, sort_order, mount_mode, scenario_json, is_default)
          VALUES
-           ('pkg_sc_v1', 'default', 'Default', 0, 'scenario', '{"mode":"default"}', 1, 'screen-1.html'),
-           ('pkg_sc_v1', 'pwd-err', 'Password Error', 1, 'scenario', '{"mode":"pwd-err"}', 0, 'state-pwd-err.html')`
+           ('pkg_sc_v1', 'default', 'Default', 0, 'scenario', '{"mode":"default"}', 1),
+           ('pkg_sc_v1', 'pwd-err', 'Password Error', 1, 'scenario', '{"mode":"pwd-err"}', 0)`
       ).run();
       db.prepare(`INSERT INTO page_shared_refs VALUES ('pkg_sc_v1', 'miniprogram/gm-base.css', 'css', 0)`).run();
       db.prepare(
@@ -484,10 +452,10 @@ describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', ()
       ).run();
       db.prepare('UPDATE page_packages SET sealed_at = ? WHERE id = ?').run(NOW, 'pkg_sc_v1');
 
-      // Set page_heads with draft=pkg_sc_v1 and legacy=pkg_arc
+      // Set page_heads with draft=pkg_sc_v1
       db.prepare(
-        `INSERT INTO page_heads (page_id, project_id, draft_package_id, legacy_package_id, revision, updated_by, updated_at)
-         VALUES ('pg_1', 'prj_1', 'pkg_sc_v1', 'pkg_arc', 1, 'tester', ?)`
+        `INSERT INTO page_heads (page_id, project_id, draft_package_id, revision, updated_by, updated_at)
+         VALUES ('pg_1', 'prj_1', 'pkg_sc_v1', 1, 'tester', ?)`
       ).run(NOW);
 
       // Lock milestone to sealed v2 package
@@ -511,27 +479,12 @@ describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', ()
          WHERE page_id = 'pg_1' AND revision = 1`
       ).run(NOW);
 
-      // Record migration run, alias, and per-page result
-      db.prepare(
-        `INSERT INTO migration_runs (id, project_id, compiler_version, rules_version, input_fingerprint, mode, status, started_by, started_at)
-         VALUES ('run_ok', 'prj_1', '1.0.0', '1.0.0', 'fp-ok', 'cutover', 'done', 'tester', ?)`
-      ).run(NOW);
-      db.prepare(
-        `INSERT INTO legacy_route_aliases (project_id, context_key, old_ref, status, target_page_id, target_view, confidence, run_id)
-         VALUES ('prj_1', 'page:pg_1', 'file:state-pwd-err.html', 'resolved', 'pg_1', 'pwd-err', 'exact', 'run_ok')`
-      ).run();
-      db.prepare(
-        `INSERT INTO migration_page_results (run_id, page_id, source_fingerprint, archetype, legacy_package_id, result_package_id, status)
-         VALUES ('run_ok', 'pg_1', 'sfp1', 'scenario', 'pkg_arc', 'pkg_sc_v1', 'ok')`
-      ).run();
-
       // Cascade delete project prj_1 (must clean sealed packages, views, shared asset versions, etc.)
       db.prepare("DELETE FROM projects WHERE id = 'prj_1'").run();
 
       for (const tbl of [
         'page_packages', 'page_package_files', 'page_views', 'page_nav_refs',
         'page_shared_refs', 'page_heads', 'shared_assets', 'shared_asset_versions',
-        'legacy_route_aliases', 'migration_runs', 'migration_page_results',
       ]) {
         const count = Number((db.prepare(`SELECT COUNT(*) AS n FROM ${tbl}`).get() as { n: number }).n);
         assert.equal(count, 0, `${tbl} should have 0 rows after project cascade delete`);

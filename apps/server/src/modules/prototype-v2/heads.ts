@@ -8,7 +8,6 @@ export interface PageHeadRow {
   project_id: string;
   draft_package_id: string;
   previous_package_id: string | null;
-  legacy_package_id: string | null;
   revision: number;
   updated_by: string;
   updated_at: string;
@@ -49,7 +48,7 @@ export function readHead(db: DatabaseSync, pageId: string): PageHeadRow | null {
   const row = db
     .prepare(
       `SELECT page_id, project_id, draft_package_id, previous_package_id,
-              legacy_package_id, revision, updated_by, updated_at
+              revision, updated_by, updated_at
        FROM page_heads
        WHERE page_id = ?`
     )

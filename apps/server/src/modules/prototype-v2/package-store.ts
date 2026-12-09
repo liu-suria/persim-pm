@@ -7,9 +7,9 @@ export interface PagePackageRow {
   id: string;
   project_id: string;
   page_id: string;
-  format_version: 1 | 2;
+  format_version: 2;
   package_hash: string;
-  index_hash: string | null;
+  index_hash: string;
   default_view: string;
   manifest_json: string;
   compiler_version: string;
@@ -91,7 +91,7 @@ export interface NewPackageInput {
   id?: string;
   projectId: string;
   pageId: string;
-  formatVersion: 1 | 2;
+  formatVersion: 2;
   defaultView: string;
   manifestJson: string;
   compilerVersion: string;
@@ -155,7 +155,7 @@ export function readBlob(db: DatabaseSync, hash: string): Uint8Array | null {
 
 /** Deterministic SHA-256 over package metadata and sorted file hashes (§8.2 S12). */
 export function computePackageHash(input: {
-  formatVersion: 1 | 2;
+  formatVersion: 2;
   defaultView: string;
   files: ReadonlyArray<{ path: string; blobHash: string }>;
   manifestJson?: string;
