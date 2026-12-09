@@ -152,9 +152,6 @@ export const STEPS_2026_12_LEGACY_B: SchemaMigrationStep[] = [
       addColumnIfMissing('ui_libraries', 'shell_contract_json', 'TEXT');
       addColumnIfMissing('ui_library_versions', 'shell_contract_json', 'TEXT');
       addColumnIfMissing('outbound_webhook_deliveries', 'lease_token', 'TEXT');
-      addColumnIfMissing('project_release_logs', 'visibility_scope', "TEXT NOT NULL DEFAULT 'project_all'");
-      addColumnIfMissing('project_release_logs', 'snapshot_id', 'TEXT');
-      addColumnIfMissing('project_release_logs', 'version_id', 'TEXT');
       // Older writers changed public_domain without updating its derived index key.
       // Clear stale keys first so a legitimate transfer between two rows is order-independent.
       const changed = db.prepare('SELECT id,public_domain,normalized_hostname FROM projects').all()

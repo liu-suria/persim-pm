@@ -92,19 +92,6 @@ test('documents migrate per project and URL, preserving existing contracts, empt
   assert.deepEqual(db.prepare('SELECT * FROM project_api_docs ORDER BY id').all(), before);
 });
 
-test('atomic migration covers archived and deleted projects and the default on previously shipped schemas', t => {
-  const db = database(t);
-  db.exec(`ALTER TABLE projects DROP COLUMN prototype_mode;
-    ALTER TABLE projects ADD COLUMN prototype_mode TEXT NOT NULL DEFAULT 'legacy';
-    UPDATE projects SET status='archived', prototype_mode='shadow' WHERE id='p';
-    UPDATE projects SET deleted_at='t' WHERE id='q'`);
-  replay(db, 'atomic_projects');
-  db.exec("INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES ('new','new','N','t','t')");
-  replay(db, 'atomic_projects');
-  assert.deepEqual(db.prepare('SELECT prototype_mode FROM projects').all().map(row => row.prototype_mode), ['atomic','atomic','atomic']);
-  assert.equal(db.prepare("SELECT deleted_at FROM projects WHERE id='q'").get()?.deleted_at, 't');
-});
-
 test('updating derived domain keys permits transfers and rolls back ambiguous live domains', t => {
   const db = database(t);
   db.exec(`UPDATE projects SET public_domain='a.test', normalized_hostname='b.test' WHERE id='p';

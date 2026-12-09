@@ -136,7 +136,7 @@ export function searchWorkbench(
       conds.push(
         `(name LIKE ? ESCAPE '!' OR company LIKE ? ESCAPE '!' OR summary LIKE ? ESCAPE '!' OR slug LIKE ? ESCAPE '!')`,
       );
-      params.push(like, like, like);
+      params.push(like, like, like, like);
     }
     params.push(projectLimit);
     projects = db

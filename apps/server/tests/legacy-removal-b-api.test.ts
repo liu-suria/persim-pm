@@ -8,8 +8,8 @@ async function fixture(t: TestContext) {
   t.after(() => app.close());
   app.db.exec(`INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES ('p','p','P','t','t');
     INSERT INTO requirements(id,project_id,code,title,created_at,updated_at) VALUES ('r','p','R','R','t','t'), ('r2','p','R2','R2','t','t');
-    INSERT INTO pages(id,project_id,requirement_id,code,base_code,legacy_code,title,created_at,updated_at)
-      VALUES ('pg','p','r','P-1-v1','P-1','obsolete','Page','t','t')`);
+    INSERT INTO pages(id,project_id,requirement_id,code,base_code,title,created_at,updated_at)
+      VALUES ('pg','p','r','P-1-v1','P-1','Page','t','t')`);
   const tool = (name: string, args: Record<string, unknown>) => {
     const result = executeProductTool(app.db, name, args, { actor: 'owner', source: 'session', workbenchRole: 'admin' }, '');
     return { error: Boolean(result.isError), body: JSON.parse(result.content[0].text) };
@@ -31,7 +31,6 @@ test('context references, flow targets and search use current page codes and bas
   assert.deepEqual(search.json().pages, []);
   const page = await app.inject({ url: '/api/requirements/r/pages' });
   assert.equal(Object.hasOwn(page.json().pages[0], 'legacyCode'), false);
-  assert.equal(app.db.prepare("SELECT legacy_code FROM pages WHERE id='pg'").get()?.legacy_code, 'obsolete');
 });
 
 test('MCP rejects retired names, including aliases supplied beside a valid parameter, before changing rules', async t => {

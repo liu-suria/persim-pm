@@ -10,10 +10,25 @@ const RETIRED_COLUMNS: Array<[table: string, column: string]> = [
   ['projects', 'prototype_mode'],
   ['pages', 'entry_file'],
   ['pages', 'legacy_code'],
+  ['project_release_logs', 'visibility_scope'],
+  ['project_release_logs', 'snapshot_id'],
+  ['project_release_logs', 'version_id'],
 ];
+
+/**
+ * Release logs are read only from value_json (scope, references, text). Older writers also filled three columns
+ * no reader uses; the version link is kept in value_json, the snapshot link (old-format releases) is dropped.
+ */
+function foldReleaseLogColumns(db: DatabaseSync) {
+  if (!hasColumn(db, 'project_release_logs', 'version_id')) return;
+  db.exec(`UPDATE project_release_logs SET value_json = json_set(value_json, '$.versionId', version_id)
+    WHERE version_id IS NOT NULL AND trim(version_id) != '' AND json_valid(value_json)
+      AND json_type(value_json) = 'object' AND json_type(value_json, '$.versionId') IS NULL`);
+}
 
 function dropRetiredColumns(db: DatabaseSync) {
   runTransaction(db, () => {
+    foldReleaseLogColumns(db);
     for (const [table, column] of RETIRED_COLUMNS) {
       if (hasColumn(db, table, column)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
     }
