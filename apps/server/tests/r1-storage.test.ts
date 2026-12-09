@@ -1,3 +1,4 @@
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 import assert from 'node:assert/strict';
 import { it, type TestContext } from 'node:test';
 import { copyFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -228,13 +229,12 @@ it('verifies recovery files, signing key and foreign keys on an independent copy
       VALUES('admin','admin','A','admin',?,'t')`).run(hashPassword('fixture-login-password'));
     app.db.exec(`INSERT INTO projects(id,slug,name,created_at,updated_at) VALUES('p','fixture','P','t','t');
       INSERT INTO requirements(id,project_id,code,title,created_at,updated_at) VALUES('r','p','R','R','t','t');
-      INSERT INTO pages(id,project_id,requirement_id,code,title,entry_file,created_at,updated_at) VALUES('pg','p','r','P','P','main.html','t','t');
+      INSERT INTO pages(id,project_id,requirement_id,code,title,created_at,updated_at) VALUES('pg','p','r','P','P','t','t');
       INSERT INTO work_order_attachments(id,project_id,file_name,size_bytes,storage_path,uploaded_by,created_at)
         VALUES('att','p','spec.txt',4,'fixture/work-order-attachments/spec.txt','admin','t')`);
-    const page=join(dir,'assets','fixture','pages','pg'), uploads=join(dir,'assets-private','fixture','work-order-attachments');
-    mkdirSync(page,{recursive:true}); mkdirSync(uploads,{recursive:true});
-    writeFileSync(join(page,'main.html'),'main'); writeFileSync(join(page,'screen.html'),'screen');
-    writeFileSync(join(page,'entries.json'),JSON.stringify([{file:'screen.html'}]));
+    const pkg = saveAtomicPage(app.db, 'pg', '<main>Backed up</main>').packageId;
+    const uploads = join(dir,'assets-private','fixture','work-order-attachments');
+    mkdirSync(uploads,{recursive:true});
     writeFileSync(join(uploads,'spec.txt'),'spec');
     const files=join(dir,'assets','fixture','data'); mkdirSync(files,{recursive:true});
     writeFileSync(join(files,'rules.json'),'{}');
@@ -249,6 +249,7 @@ it('verifies recovery files, signing key and foreign keys on an independent copy
     copyFileSync(backup,restoredPath);
     const restored=await createApp({dbPath:restoredPath,seedDemo:false,requireAuth:true});
     try {
+      assert.equal(restored.db.prepare('SELECT draft_package_id FROM page_heads WHERE page_id=?').get('pg')?.draft_package_id, pkg);
       const login=await restored.inject({method:'POST',url:'/api/auth/login',payload:{username:'admin',password:'fixture-login-password'}});
       assert.equal(login.statusCode,200,login.body);
     } finally { await restored.close(); }

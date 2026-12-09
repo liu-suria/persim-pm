@@ -16,7 +16,6 @@ const NEW_TABLES = [
 ] as const;
 
 const NEW_COLUMNS: ReadonlyArray<[string, string]> = [
-  ['projects', 'prototype_mode'],
   ['projects', 'prototype_epoch'],
   ['endpoints', 'shell_profile_json'],
   ['milestones', 'package_id'],
@@ -114,7 +113,7 @@ function assertSchemaComplete(db: DatabaseSync) {
 }
 
 describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', () => {
-  it('installs all 12 tables, 9 columns, index, and 30 triggers idempotently on fresh DB', () => {
+  it('installs all 12 tables, 8 columns, index, and 30 triggers idempotently on fresh DB', () => {
     const db = openFreshDb();
     try {
       initSchema(db);
@@ -189,11 +188,7 @@ describe('Atomic Prototype v2 DDL, migration, and database invariants (§5)', ()
       runSchemaMigrations(db);
 
       assertSchemaComplete(db);
-      const proj = db.prepare("SELECT prototype_mode, prototype_epoch FROM projects WHERE id='p_old'").get() as {
-        prototype_mode: string;
-        prototype_epoch: number;
-      };
-      assert.deepEqual({ ...proj }, { prototype_mode: 'legacy', prototype_epoch: 1 });
+      assert.equal(db.prepare("SELECT prototype_epoch FROM projects WHERE id='p_old'").get()?.prototype_epoch, 1);
       const ann = db.prepare("SELECT view_key, anchor_v2, remap_status FROM annotations WHERE id='a_old'").get() as {
         view_key: string;
         anchor_v2: string;

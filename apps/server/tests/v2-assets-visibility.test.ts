@@ -27,8 +27,8 @@ it('v2 package assets respect review scope and only serve confirmed packages to 
   t.after(() => app.close());
   const db = app.db;
   db.exec(`
-    INSERT INTO projects (id, slug, name, prototype_mode, prototype_epoch, created_at, updated_at)
-    VALUES ('prj_a', 'assets-a', 'Assets', 'atomic', 1, '${NOW}', '${NOW}');
+    INSERT INTO projects (id, slug, name, prototype_epoch, created_at, updated_at)
+    VALUES ('prj_a', 'assets-a', 'Assets', 1, '${NOW}', '${NOW}');
     INSERT INTO endpoints (id, project_id, code, name, kind, created_at) VALUES ('ep_m', 'prj_a', 'APP', 'App', 'mobile', '${NOW}');
     INSERT INTO requirements (id, project_id, endpoint_id, code, title, created_at, updated_at) VALUES
       ('req_1', 'prj_a', 'ep_m', 'R-001', 'One', '${NOW}', '${NOW}'),
@@ -70,8 +70,9 @@ it('v2 package assets respect review scope and only serve confirmed packages to 
   assert.equal((await asGuest(assetUrl('pg_2'))).statusCode, 403);
 
   // Once confirmed as a milestone the guest gets the confirmed package's asset.
-  db.prepare(`INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, content, content_hash, package_id, confirmed_at)
-    VALUES ('ms_1', 'prj_a', 'page_html', 'pg_1', 1, 'v1', '', 'h', ?, ?)`).run(packages.pg_1!, new Date().toISOString()); // finalized after its package exists
+  const finalize = (pageId: string) => app.inject({ method: 'POST', url: '/api/milestones', payload: { entityType: 'page_html', entityId: pageId } });
+  const sealed = await finalize('pg_1');
+  assert.equal(sealed.statusCode, 201, sealed.body);
   const confirmed = await asGuest(assetUrl('pg_1'));
   assert.equal(confirmed.statusCode, 200);
   assert.match(confirmed.body, /<svg/);
@@ -84,21 +85,16 @@ it('v2 package assets respect review scope and only serve confirmed packages to 
 
   // A formal review serves only the pages its active snapshot publishes: a page added to the guest's
   // requirement after the release stays hidden, even once it has a confirmed package.
-  // (The snapshot route cannot yet release v2 pages, so the release is written as data.)
-  const item = (id: string, requirementId: string, code: string) =>
-    ({ id, requirementId, endpointId: 'ep_m', code, title: code, confirmedVersion: 1, reviewStatus: 'ready', updatedAt: NOW });
-  db.prepare(`INSERT INTO review_snapshots (id, project_id, version_label, status, manifest_json, created_at, activated_at)
-    VALUES ('snap_1', 'prj_a', 'R1', 'active', ?, ?, ?)`).run(JSON.stringify({
-    requirements: [item('req_1', 'req_1', 'R-001'), item('req_2', 'req_2', 'R-002')],
-    pages: [item('pg_1', 'req_1', 'C-001'), item('pg_2', 'req_2', 'C-002')],
-  }), NOW, NOW);
+  const published = await app.inject({ method: 'POST', url: '/api/projects/prj_a/snapshots',
+    payload: { versionLabel: 'R1', activate: true, acknowledgeUnconfirmed: true } });
+  assert.equal(published.statusCode, 201, published.body);
   db.prepare(`INSERT INTO pages (id, project_id, requirement_id, endpoint_id, code, title, created_at, updated_at)
     VALUES ('pg_3', 'prj_a', 'req_1', 'ep_m', 'C-003', 'Three', ?, ?)`).run(NOW, NOW);
   const later = prepareAtomicPage(db, { projectId: 'prj_a', pageId: 'pg_3', html: pageHtml('pg_3'), endpointKind: 'mobile',
     assets: { 'assets/logo.svg': new TextEncoder().encode(SVG) } });
-  const laterPkg = commitAtomicPage(db, later, { projectId: 'prj_a', pageId: 'pg_3', actor: 't', origin: 'editor' }).packageId;
-  db.prepare(`INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, content, content_hash, package_id, confirmed_at)
-    VALUES ('ms_3', 'prj_a', 'page_html', 'pg_3', 1, 'v1', '', 'h', ?, ?)`).run(laterPkg, NOW);
+  commitAtomicPage(db, later, { projectId: 'prj_a', pageId: 'pg_3', actor: 't', origin: 'editor' });
+  const sealedLater = await finalize('pg_3');
+  assert.equal(sealedLater.statusCode, 201, sealedLater.body);
   assert.equal((await asGuest(assetUrl('pg_3'))).statusCode, 404);
   assert.equal((await asGuest(assetUrl('pg_1'))).statusCode, 200);
 

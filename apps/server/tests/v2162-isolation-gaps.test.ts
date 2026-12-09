@@ -1,9 +1,8 @@
-import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
-import { atomicPagePut } from './fixtures/atomic-page.js';
+import { saveAtomicPage, atomicPagePut } from './fixtures/atomic-page.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
@@ -149,23 +148,18 @@ describe('v2.16.2 isolation gaps', () => {
     const projectId = (await call('POST', '/api/projects', { name: 'Gap Assets', slug, publicDomain: `https://${hostA}` })).id as string;
     const reqId = (await call('POST', `/api/projects/${projectId}/requirements`, { title: '资产需求' })).id as string;
     const mkPage = async (code: string) =>
-      (await call('POST', `/api/requirements/${reqId}/pages`, { title: code, code, entryFile: 'index.html' })).id as string;
+      (await call('POST', `/api/requirements/${reqId}/pages`, { title: code, code })).id as string;
     const draftPage = await mkPage('U1');
     const confirmedPage = await mkPage('C1');
 
-    const draft = await call('GET', `/api/drafts/page_html/${confirmedPage}`);
-    await call('PUT', `/api/drafts/page_html/${confirmedPage}`, { content: '<main>CONFIRMED</main>', expectedRevision: draft.revision });
+    const save = (pid: string, marker: string) => saveAtomicPage(app.db, pid,
+      `<div data-view-outlet></div><template data-view="main" data-default data-view-title="${marker}-ENTRY-TITLE"><main>${marker}</main></template>`,
+      { assets: { 'assets/marker.svg': Buffer.from(`<svg><title>${marker}</title></svg>`) } });
+    save(draftPage, 'UNCONFIRMED-FILE');
+    save(confirmedPage, 'CONFIRMED-FILE');
     await call('POST', `/api/drafts/page_html/${confirmedPage}/confirm`, {});
-
-    for (const [pid, marker] of [[draftPage, 'UNCONFIRMED-FILE'], [confirmedPage, 'CONFIRMED-FILE']] as const) {
-      const dir = join(root, 'assets', slug, 'pages', pid);
-      mkdirSync(dir, { recursive: true });
-      // For the confirmed page the disk entry already holds the next, unconfirmed version.
-      writeFileSync(join(dir, 'index.html'), `<main>${marker}-NEXT-ENTRY</main>`);
-      writeFileSync(join(dir, 'app.js'), `window.marker='${marker}';`);
-      writeFileSync(join(dir, 'sub.html'), `<main>${marker}-SUB</main>`);
-      writeFileSync(join(dir, 'entries.json'), JSON.stringify([{ code: 'S1', title: `${marker}-ENTRY-TITLE`, file: 'sub.html' }]));
-    }
+    const next = save(confirmedPage, 'NEXT-ENTRY');
+    const asset = (pid: string) => `/api/projects/${projectId}/review-pages/${pid}/v2/assets/marker.svg`;
 
     const member = async (username: string, role: string) => {
       const created = await call('POST', `/api/projects/${projectId}/members`, { scopeType: 'project', username, displayName: username, role, password: PWD });
@@ -189,28 +183,19 @@ describe('v2.16.2 isolation gaps', () => {
       app.inject({ method: 'GET', url, headers: { ...(cookie ? { cookie } : {}), ...(host ? { host } : {}) } });
 
     for (const [cookie, host] of [[admin, 'localhost'], [pm.cookie, hostA]]) {
-      for (const file of ['app.js', 'index.html']) {
-        assert.equal((await get(`/project-assets/${slug}/pages/${draftPage}/${file}`, cookie, host)).statusCode, 200, 'internal readers keep live files');
-      }
+      assert.match((await get(asset(draftPage), cookie, host)).body, /UNCONFIRMED-FILE/);
     }
     for (const [who, cookie, host] of [
       ['customer@review-host', customer, hostA],
       ['guest', guest, hostA]
     ] as const) {
-      for (const path of [
-        `pages/${draftPage}/app.js`,
-        `pages/${draftPage}/index.html`,
-        `./pages/${draftPage}/app.js`,
-        `pages//${draftPage}/app.js`,
-        `pages/${draftPage}/./app.js`,
-        `pages/${confirmedPage}/index.html`,
-        `pages/${confirmedPage}/./index.html`
-      ]) {
-        const blocked = await get(`/project-assets/${slug}/${path}`, cookie, host);
-        assert.ok([400, 404].includes(blocked.statusCode), `${who} reads ${path}: ${blocked.statusCode} ${blocked.body.slice(0, 80)}`);
-        assert.ok(!blocked.body.includes('UNCONFIRMED-FILE') && !blocked.body.includes('NEXT-ENTRY'));
+      for (const path of [asset(draftPage), asset(confirmedPage) + '?pkg=' + next.packageId,
+        asset(draftPage).replace('/assets/marker.svg', '/assets//marker.svg'), asset(draftPage).replace('/assets/marker.svg', '/assets/./marker.svg')]) {
+        const blocked = await get(path, cookie, host);
+        assert.ok([400, 404].includes(blocked.statusCode), `${who} reads ${path}: ${blocked.statusCode}`);
+        assert.doesNotMatch(blocked.body, /UNCONFIRMED-FILE|NEXT-ENTRY/);
       }
-      const ok = await get(`/project-assets/${slug}/pages/${confirmedPage}/app.js`, cookie, host);
+      const ok = await get(asset(confirmedPage), cookie, host);
       assert.equal(ok.statusCode, 200, `${who} reads confirmed page asset`);
       assert.ok(ok.body.includes('CONFIRMED-FILE'));
       const entry = await get(`/api/projects/${projectId}/review-pages/${confirmedPage}/index.html`, cookie, host);
@@ -221,7 +206,7 @@ describe('v2.16.2 isolation gaps', () => {
       assert.ok(!data.body.includes('UNCONFIRMED-FILE-ENTRY-TITLE'), `${who} review-data lists unconfirmed entries`);
       assert.ok(data.body.includes('CONFIRMED-FILE-ENTRY-TITLE'));
 
-      const local = await get(`/api/projects/${projectId}/review-pages/${draftPage}/app.js`, cookie, host);
+      const local = await get(`/api/projects/${projectId}/review-pages/${draftPage}/v2/assets/marker.svg`, cookie, host);
       assert.equal(local.statusCode, 404, `${who} page-local route`);
     }
 
@@ -233,30 +218,30 @@ describe('v2.16.2 isolation gaps', () => {
     };
     for (const [who, cookie, host] of [['customer', customer, hostA], ['guest', guest, hostA]] as const) {
       const draftRoot = await grantRoot(draftPage, cookie, host);
-      for (const p of ['page/app.js', 'page/index.html', `shared/pages/${draftPage}/app.js`]) {
+      for (const p of ['page/assets/marker.svg', 'page/index.html', `shared/pages/${draftPage}/marker.svg`]) {
         const res = await get(draftRoot + p, undefined, host);
         assert.equal(res.statusCode, 404, `${who} grant ${p}: ${res.statusCode}`);
         assert.ok(!res.body.includes('UNCONFIRMED-FILE'));
       }
       const confirmedRoot = await grantRoot(confirmedPage, cookie, host);
-      const ok = await get(confirmedRoot + 'page/app.js', undefined, host);
+      const ok = await get(confirmedRoot + 'page/assets/marker.svg', undefined, host);
       assert.equal(ok.statusCode, 200, `${who} grant confirmed asset`);
       assert.ok(ok.body.includes('CONFIRMED-FILE'));
-      for (const p of ['page/index.html', `shared/pages/${confirmedPage}/index.html`]) {
-        const res = await get(confirmedRoot + p, undefined, host);
-        assert.equal(res.statusCode, 404, `${who} grant serves the unconfirmed main entry ${p}`);
-      }
+      const doc = await get(confirmedRoot + 'page/index.html', undefined, host);
+      assert.match(doc.body, /CONFIRMED-FILE/);
+      assert.doesNotMatch(doc.body, /NEXT-ENTRY/);
+      assert.equal((await get(confirmedRoot + `shared/pages/${confirmedPage}/index.html`, undefined, host)).statusCode, 404);
     }
     const adminData = await get(`/api/projects/${projectId}/review-data?lite=1`, admin);
     assert.ok(adminData.body.includes('UNCONFIRMED-FILE-ENTRY-TITLE'), 'workbench still lists live entries');
     const adminRoot = await grantRoot(draftPage, admin);
-    assert.equal((await get(adminRoot + 'page/app.js')).statusCode, 200, 'workbench grant keeps live files');
+    assert.equal((await get(adminRoot + 'page/assets/marker.svg')).statusCode, 200, 'workbench grant keeps live files');
 
     // A grant follows the member's current role: demoted to customer, the old grant stops.
     const pmRoot = await grantRoot(draftPage, pm.cookie, hostA);
-    assert.equal((await get(pmRoot + 'page/app.js', undefined, hostA)).statusCode, 200, 'internal member grant keeps live files');
+    assert.equal((await get(pmRoot + 'page/assets/marker.svg', undefined, hostA)).statusCode, 200, 'internal member grant keeps live files');
     await call('PATCH', `/api/projects/${projectId}/members/${pm.id}`, { role: 'customer' });
-    assert.equal((await get(pmRoot + 'page/app.js', undefined, hostA)).statusCode, 404, 'demoted member keeps reading drafts');
+    assert.equal((await get(pmRoot + 'page/assets/marker.svg', undefined, hostA)).statusCode, 404, 'demoted member keeps reading drafts');
 
     // With an active snapshot, a customer reads the published files on the review host.
     confirmReleaseFixture(app, projectId);
@@ -267,13 +252,13 @@ describe('v2.16.2 isolation gaps', () => {
       payload: { versionLabel: 'S1', activate: true }
     });
     assert.equal(snap.statusCode, 201, snap.body);
-    writeFileSync(join(root, 'assets', slug, 'pages', confirmedPage, 'app.js'), "window.marker='AFTER-SNAPSHOT';");
+    save(confirmedPage, 'AFTER-SNAPSHOT');
     for (const [who, cookie, host] of [['customer', customer, hostA], ['guest', guest, hostA]] as const) {
-      const res = await get(`/project-assets/${slug}/pages/${confirmedPage}/app.js`, cookie, host);
+      const res = await get(asset(confirmedPage), cookie, host);
       assert.equal(res.statusCode, 200, `${who} ${res.body.slice(0, 80)}`);
-      assert.ok(res.body.includes('CONFIRMED-FILE') && !res.body.includes('AFTER-SNAPSHOT'), `${who} reads live files past the snapshot`);
+      assert.ok(res.body.includes('NEXT-ENTRY') && !res.body.includes('AFTER-SNAPSHOT'), `${who} reads live files past the snapshot`);
     }
-    const live = await get(`/project-assets/${slug}/pages/${confirmedPage}/app.js`, admin);
+    const live = await get(asset(confirmedPage), admin);
     assert.ok(live.body.includes('AFTER-SNAPSHOT'), 'workbench session keeps the live file');
   });
 
@@ -282,30 +267,12 @@ describe('v2.16.2 isolation gaps', () => {
     const entryHost = 'review.gap-entry.example.com';
     const projectId = (await call('POST', '/api/projects', { name: 'Gap Entry', slug, publicDomain: `https://${entryHost}` })).id as string;
     const reqId = (await call('POST', `/api/projects/${projectId}/requirements`, { title: '入口需求' })).id as string;
-    const mkConfirmed = async (code: string, entryFile: string, screens?: Array<{ file: string; html?: string }>) => {
-      const id = (await call('POST', `/api/requirements/${reqId}/pages`, { title: code, code, entryFile })).id as string;
-      // Entry-file variants are old legacy pages (an older version's draft row and folder).
-      writeLegacyBundle(app.db, join(root, 'assets'), { projectId, pageId: id }, { content: `<main>${code}-CONFIRMED-V1</main>`, entries: screens });
-      await call('POST', `/api/drafts/page_html/${id}/confirm`, {});
-      return id;
-    };
-    const plain = await mkConfirmed('E1', 'index.html');
-    const custom = await mkConfirmed('E2', 'main.html');
-    // Finalized-only viewers see a second screen only as the version froze it (never from disk).
-    const digit = await mkConfirmed('E4', '1.html', [{ file: '1.html' }, { file: '①.html', html: '<main>CIRCLED-SUB-SCREEN</main>' }]);
-    const draftOnly = (await call('POST', `/api/requirements/${reqId}/pages`, { title: 'E3', code: 'E3', entryFile: 'index.html' })).id as string;
-    const pageDir = (pid: string) => join(root, 'assets', slug, 'pages', pid);
-    // Disk already holds the next, unconfirmed V2 of each main document (custom entry + its index.html mirror).
-    for (const [pid, files] of [
-      [plain, ['index.html']],
-      [custom, ['main.html', 'index.html']],
-      [draftOnly, ['index.html']],
-      [digit, ['1.html']]
-    ] as const) {
-      mkdirSync(pageDir(pid), { recursive: true });
-      for (const f of files) writeFileSync(join(pageDir(pid), f), '<main>NEXT-V2-UNCONFIRMED</main>');
-      writeFileSync(join(pageDir(pid), 'app.js'), "window.v='APP';");
-    }
+    const make = async (code: string) => (await call('POST', `/api/requirements/${reqId}/pages`, {title: code, code})).id as string;
+    const custom = await make('E2'), draftOnly = await make('E3');
+    const assets = { 'assets/marker.svg': Buffer.from('<svg><title>APP</title></svg>') };
+    saveAtomicPage(app.db, custom, '<div data-view-outlet></div><template data-view="main" data-default>CONFIRMED-V1</template><template data-view="detail">CONFIRMED-SUB-SCREEN</template>', {assets});
+    await call('POST', `/api/drafts/page_html/${custom}/confirm`, {});
+    for (const pid of [custom, draftOnly]) saveAtomicPage(app.db, pid, '<main>NEXT-V2-UNCONFIRMED</main>', {assets});
 
     await call('POST', `/api/projects/${projectId}/members`, { scopeType: 'project', username: 'entry-cust', displayName: 'c', role: 'customer', password: PWD });
     const login = await app.inject({ method: 'POST', url: `/api/projects/${projectId}/review-login`, headers: { host: entryHost }, payload: { username: 'entry-cust', password: PWD } });
@@ -313,45 +280,24 @@ describe('v2.16.2 isolation gaps', () => {
     const customer = cookieOf(login.headers['set-cookie'], 'suria_v2_member');
     const get = (url: string, cookie: string, host = entryHost) => app.inject({ method: 'GET', url, headers: { cookie, host } });
 
-    for (const entry of ['./index.html', 'INDEX.HTML', 'index.html/', 'Index.html']) {
-      const res = await get(`/api/projects/${projectId}/review-pages/${plain}/render?entry=${encodeURIComponent(entry)}`, customer);
-      assert.equal(res.statusCode, 200, `render ?entry=${entry}: ${res.body.slice(0, 120)}`);
-      assert.ok(res.body.includes('E1-CONFIRMED-V1') && !res.body.includes('NEXT-V2-UNCONFIRMED'), `render ?entry=${entry} serves the unconfirmed main document`);
+    const base = `/api/projects/${projectId}/review-pages/${custom}`;
+    for (const entry of ['index.html', './main.html', 'MAIN.HTML', 'unknown']) {
+      const res = await get(base + '/render?entry=' + encodeURIComponent(entry), customer);
+      assert.equal(res.statusCode, 404);
+      assert.doesNotMatch(res.body, /NEXT-V2-UNCONFIRMED/);
     }
-    for (const entry of ['index.html', './main.html', 'MAIN.HTML']) {
-      const res = await get(`/api/projects/${projectId}/review-pages/${custom}/render?entry=${encodeURIComponent(entry)}`, customer);
-      assert.equal(res.statusCode, 200, `custom entry render ?entry=${entry}: ${res.body.slice(0, 120)}`);
-      assert.ok(res.body.includes('E2-CONFIRMED-V1') && !res.body.includes('NEXT-V2-UNCONFIRMED'), `custom entry render ?entry=${entry}`);
+    for (const [view, text] of [['main', 'CONFIRMED-V1'], ['detail', 'CONFIRMED-SUB-SCREEN']]) {
+      const res = await get(base + '/render?entry=' + view, customer);
+      assert.equal(res.statusCode, 200);
+      assert.ok(res.body.includes(text));
+      assert.doesNotMatch(res.body, /NEXT-V2-UNCONFIRMED/);
     }
-    // A distinct screen whose name is only compatibility-equivalent to the entry stays its own file.
-    const circled = await get(`/api/projects/${projectId}/review-pages/${digit}/render?entry=${encodeURIComponent('①.html')}`, customer);
-    assert.equal(circled.statusCode, 200, circled.body.slice(0, 120));
-    assert.ok(circled.body.includes('CIRCLED-SUB-SCREEN'), '①.html is mistaken for the 1.html entry');
-
-    for (const path of [
-      `pages/${plain}/INDEX.HTML`,
-      `pages/${plain}/index.html/`,
-      `pages/${custom}/main.html`,
-      `pages/${custom}/index.html`,
-      `Pages/${draftOnly}/app.js`,
-      `PAGES/${draftOnly}/index.html`
-    ]) {
-      const res = await get(`/project-assets/${slug}/${path}`, customer);
-      assert.ok([400, 404].includes(res.statusCode), `${path}: ${res.statusCode}`);
-      assert.ok(!res.body.includes('NEXT-V2-UNCONFIRMED') && !res.body.includes('APP'), path);
+    const root1 = new URL((await get(base + '/render?bootstrap=1', customer)).json().assetRoot).pathname;
+    assert.match((await get(root1 + 'page/index.html', customer)).body, /CONFIRMED-V1/);
+    for (const p of ['page/main.html', 'page/MAIN.HTML', `shared/pages/${custom}/index.html`, `shared/Pages/${draftOnly}/marker.svg`]) {
+      assert.equal((await get(root1 + p, customer)).statusCode, 404);
     }
-    for (const file of ['index.html', 'main.html', 'MAIN.HTML']) {
-      const res = await get(`/api/projects/${projectId}/review-pages/${custom}/${file}`, customer);
-      assert.equal(res.statusCode, 404, `page-local ${file}`);
-    }
-    assert.equal((await get(`/project-assets/${slug}/pages/${custom}/app.js`, customer)).statusCode, 200, 'confirmed sub-files stay readable');
-
-    const root1 = new URL((await get(`/api/projects/${projectId}/review-pages/${custom}/render?bootstrap=1`, customer)).json().assetRoot).pathname;
-    for (const p of ['page/index.html', 'page/main.html', 'page/MAIN.HTML', `shared/pages/${custom}/index.html`, `shared/Pages/${draftOnly}/app.js`]) {
-      const res = await get(root1 + p, customer);
-      assert.ok([403, 404].includes(res.statusCode), `grant ${p}: ${res.statusCode}`);
-    }
-    assert.equal((await get(root1 + 'page/app.js', customer)).statusCode, 200);
+    assert.equal((await get(root1 + 'page/assets/marker.svg', customer)).statusCode, 200);
 
     // Send both browser cookies to each host.
     await call('POST', '/api/workbench-users', { username: 'entry-admin2', role: 'admin', password: PWD });
@@ -367,13 +313,13 @@ describe('v2.16.2 isolation gaps', () => {
       return new URL(res.json().assetRoot).pathname;
     };
     const read = (root: string, host?: string) =>
-      app.inject({ method: 'GET', url: root + 'page/app.js', headers: { cookie: both, ...(host ? { host } : {}) } });
+      app.inject({ method: 'GET', url: root + 'page/assets/marker.svg', headers: { cookie: both, ...(host ? { host } : {}) } });
 
     // On the review host the member identity counts (as in site-context): no draft files.
     const onReviewHost = await dualGrant(entryHost);
     assert.equal((await read(onReviewHost, entryHost)).statusCode, 404, 'review-host dual session reads draft files');
-    const directScript = await get(`/api/projects/${projectId}/review-pages/${draftOnly}/app.js`, both);
-    assert.equal(directScript.statusCode, 404, 'review-host dual session reads the draft script directly');
+    const directScript = await get(`/api/projects/${projectId}/review-pages/${draftOnly}/v2/assets/marker.svg`, both);
+    assert.equal(directScript.statusCode, 404, 'review-host dual session reads the draft asset directly');
     const directRender = await get(`/api/projects/${projectId}/review-pages/${draftOnly}/render`, both);
     assert.ok(!directRender.body.includes('NEXT-V2-UNCONFIRMED'), 'review-host dual session renders the draft');
     // Workbench + guest cookie (no member) on the review host: the guest identity decides.
@@ -384,12 +330,12 @@ describe('v2.16.2 isolation gaps', () => {
     const guestRender = await get(`/api/projects/${projectId}/review-pages/${draftOnly}/render?bootstrap=1`, wbGuest);
     assert.equal(guestRender.statusCode, 200, guestRender.body);
     const guestRoot = new URL(guestRender.json().assetRoot).pathname;
-    assert.equal((await get(guestRoot + 'page/app.js', wbGuest)).statusCode, 404, 'workbench + guest grant reads draft files');
-    assert.equal((await get(`/api/projects/${projectId}/review-pages/${draftOnly}/app.js`, wbGuest)).statusCode, 404);
+    assert.equal((await get(guestRoot + 'page/assets/marker.svg', wbGuest)).statusCode, 404, 'workbench + guest grant reads draft files');
+    assert.equal((await get(`/api/projects/${projectId}/review-pages/${draftOnly}/v2/assets/marker.svg`, wbGuest)).statusCode, 404);
 
     // On the workbench host the workbench session allows the live preview to load its script.
     const g1 = await dualGrant();
-    assert.equal((await read(g1)).statusCode, 200, 'workbench preview reads its page script');
+    assert.equal((await read(g1)).statusCode, 200, 'workbench preview reads its page asset');
     // Grants follow their issuer when the customer's scope changes.
     const other = (await call('POST', `/api/projects/${projectId}/requirements`, { title: '其它需求' })).id as string;
     const custId = (app.db.prepare("SELECT id FROM project_members WHERE project_id = ? AND username = 'entry-cust'").get(projectId) as { id: string }).id;
@@ -409,7 +355,7 @@ describe('v2.16.2 isolation gaps', () => {
     const g3 = await dualGrant();
     assert.equal((await read(g3)).statusCode, 200);
     await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie: both }, payload: {} });
-    const after = await get(g3 + 'page/app.js', customer, 'localhost');
+    const after = await get(g3 + 'page/assets/marker.svg', customer, 'localhost');
     assert.ok([403, 404].includes(after.statusCode), `grant outlives the workbench logout: ${after.statusCode}`);
   });
 });

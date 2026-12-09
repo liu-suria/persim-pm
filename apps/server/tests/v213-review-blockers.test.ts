@@ -15,9 +15,7 @@ describe('v2.13 migration integrity', () => {
     try {
       initSchema(db);
       // Replay the replacement from its original schema. Explicit release scopes are added later.
-      db.exec(`DROP TRIGGER release_scope_insert;
-        DROP TRIGGER release_scope_update;
-        DELETE FROM schema_migrations WHERE version='2026_12_legacy_a_release_log_scope';
+      db.exec(`DELETE FROM schema_migrations WHERE version='2026_12_legacy_a_release_log_scope';
         INSERT INTO projects(id, slug, name, created_at, updated_at) VALUES ('p','p','p','t','t');
         CREATE TABLE project_specs(id TEXT PRIMARY KEY, project_id TEXT, kind TEXT, key TEXT, label TEXT, value_json TEXT, updated_at TEXT);
         INSERT INTO project_specs VALUES ('r','p','release_log','r','rel','{}','t'),

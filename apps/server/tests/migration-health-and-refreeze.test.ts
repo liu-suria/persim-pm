@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -9,7 +9,7 @@ import { resolveAssetsRootDir } from '../src/utils/assets-root.js';
 import { runTransaction } from '../src/db/connection.js';
 import { confirmMilestoneInTx } from '../src/modules/drafts/milestones.js';
 import { saveWorkingDraft } from '../src/modules/drafts/service.js';
-import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 
 describe('migration health, refreeze-changed, legacy api doc import, and version draft warning', () => {
   async function withApp(
@@ -42,36 +42,22 @@ describe('migration health, refreeze-changed, legacy api doc import, and version
     content: string
   ) => {
     const assetsRootDir = resolveAssetsRootDir(app.db.location());
-    if (entityType === 'page_html') writeLegacyBundle(app.db, assetsRootDir, { projectId, pageId: entityId }, { content });
+    if (entityType === 'page_html') saveAtomicPage(app.db, entityId, content);
     else saveWorkingDraft(app.db, { projectId, entityType, entityId, content });
     runTransaction(app.db, () =>
       confirmMilestoneInTx(app.db, { projectId, entityType, entityId, assetsRootDir }, { skipAutoReleaseLog: true })
     );
   };
 
-  it('exposes detail on disk-changed pages and refreezes draft_changed items via refreeze-changed', () =>
+  it('exposes detail on package-changed pages and refreezes draft_changed items via refreeze-changed', () =>
     withApp(async (app, _root, ok) => {
       const project = await ok('POST', '/api/projects', { name: 'Refreeze Demo', slug: 'refreeze-demo' });
       const req = await ok('POST', `/api/projects/${project.id}/requirements`, { title: '核心需求' });
       const page = await ok('POST', `/api/requirements/${req.id}/pages`, { title: '首页' });
 
-      const assetsRoot = resolveAssetsRootDir(app.db.location());
-      const pageDir = join(assetsRoot, 'refreeze-demo', 'pages', page.id);
-      mkdirSync(pageDir, { recursive: true });
-      writeFileSync(join(pageDir, 'helper.js'), 'window.v = 1;');
-
-      confirm(app, project.id, 'requirement_prd', req.id, '# PRD v1\n\n正文');
-      confirm(
-        app,
-        project.id,
-        'page_html',
-        page.id,
-        `<main>v1</main><script src="/project-assets/refreeze-demo/pages/${page.id}/helper.js"></script>`
-      );
-
-      // Simulate disk-only asset update (no working_drafts row exists)
-      app.db.prepare("DELETE FROM working_drafts WHERE entity_type='page_html' AND entity_id=?").run(page.id);
-      writeFileSync(join(pageDir, 'helper.js'), 'window.v = 2;');
+      confirm(app, project.id, 'requirement_prd', req.id, '# PRD v1');
+      confirm(app, project.id, 'page_html', page.id, '<main>v1</main>');
+      saveAtomicPage(app.db, page.id, '<main>v1</main>', { assets: { 'assets/data.json': Buffer.from('{"v":2}') } });
 
       // Also update PRD draft so we verify both page and requirement refreeze
       saveWorkingDraft(app.db, {
@@ -83,22 +69,8 @@ describe('migration health, refreeze-changed, legacy api doc import, and version
 
       const preflightBefore = await ok('GET', `/api/projects/${project.id}/snapshots/preflight`);
       const pageItem = preflightBefore.unconfirmed.find((i: any) => i.type === 'page' && i.id === page.id);
-      assert.ok(pageItem, 'disk-modified page should be in preflight unconfirmed');
+      assert.ok(pageItem, 'package-modified page should be in preflight unconfirmed');
       assert.equal(pageItem.reason, 'draft_changed');
-      assert.equal(pageItem.detail, '磁盘页面资源与已定稿快照不一致');
-
-      // A legacy page is frozen only as a v2 head. Its HTML references a page file by absolute path, which
-      // the atomic gate refuses: nothing is refrozen and nothing is left behind (no head, no new milestone).
-      const milestoneCount = () => Number(app.db.prepare('SELECT COUNT(*) AS n FROM milestones').get()!.n);
-      const before = milestoneCount();
-      const refused = await app.inject({ method: 'POST', url: `/api/projects/${project.id}/review-snapshots/refreeze-changed` });
-      assert.equal(refused.statusCode, 422, refused.body);
-      assert.equal(refused.json().code, 'ATOMIC_GATE_REJECTED');
-      assert.equal(app.db.prepare('SELECT 1 FROM page_heads WHERE page_id=?').get(page.id), undefined);
-      assert.equal(milestoneCount(), before);
-
-      // Once the legacy HTML passes the gate, refreeze converts it and freezes the head's package.
-      writeLegacyBundle(app.db, resolveAssetsRootDir(app.db.location()), { projectId: project.id, pageId: page.id }, { content: '<main>v2</main>' });
       const refreeze = await ok('POST', `/api/projects/${project.id}/review-snapshots/refreeze-changed`);
       assert.equal(refreeze.ok, true);
       assert.equal(refreeze.refrozenCount, 2);

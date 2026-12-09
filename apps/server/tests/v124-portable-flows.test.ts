@@ -94,7 +94,7 @@ test('普通便携包恢复蓝图、绑定画板和跨需求页面分支，模�
     // Confirmations belong to milestones, which a copy does not carry; the PRD score is re-graded.
     requirements: [...copyIsNew, ...liveOnly, 'confirmed_version', 'confirmed_at', 'prd_score'],
     // UI libraries are not part of the bundle, so their bindings cannot travel either.
-    pages: [...copyIsNew, ...liveOnly, 'legacy_code', 'confirmed_version', 'confirmed_at', 'ui_library_version', 'ui_components_json', 'ui_library_usage_json'],
+    pages: [...copyIsNew, ...liveOnly, 'confirmed_version', 'confirmed_at', 'ui_library_version', 'ui_components_json', 'ui_library_usage_json'],
   });
   for (const [table, key] of [['project_flows', 'projectFlows'], ['requirement_flows', 'requirementFlows'], ['requirement_flow_nodes', 'flowNodes'], ['requirement_flow_edges', 'flowEdges'], ['requirements', 'requirements'], ['pages', 'pages']] as const) {
     const columns = (app.db.prepare('SELECT name FROM pragma_table_info(?)').all(table) as Array<{ name: string }>).map(c => c.name);

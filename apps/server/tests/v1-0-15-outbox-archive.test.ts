@@ -21,9 +21,9 @@ test('v1.0.15: Full recovery .tar.gz archive roundtrip & SHA-256 tamper rejectio
   try {
     const assetsDir = join(dir, 'assets');
     const privDir = join(dir, 'assets-private');
-    mkdirSync(join(assetsDir, 'demo', 'pages'), { recursive: true });
+    mkdirSync(join(assetsDir, 'demo', 'materials'), { recursive: true });
     mkdirSync(join(privDir, 'demo', 'att'), { recursive: true });
-    writeFileSync(join(assetsDir, 'demo', 'pages', 'index.html'), '<h1>Demo</h1>', 'utf8');
+    writeFileSync(join(assetsDir, 'demo', 'materials', 'readme.txt'), 'Demo material', 'utf8');
     writeFileSync(join(privDir, 'demo', 'att', 'note.txt'), 'secret-attachment', 'utf8');
 
     const fakeSqlite = Buffer.concat([Buffer.from('SQLite format 3\0', 'utf8'), Buffer.alloc(128, 7)]);
@@ -38,7 +38,7 @@ test('v1.0.15: Full recovery .tar.gz archive roundtrip & SHA-256 tamper rejectio
     const stage = join(dir, 'extracted');
     const verified = extractAndVerifyRecoveryArchive(archiveBuffer, stage);
     assert.equal(verified.fileCount, 3);
-    assert.equal(readFileSync(join(stage, 'assets/demo/pages/index.html'), 'utf8'), '<h1>Demo</h1>');
+    assert.equal(readFileSync(join(stage, 'assets/demo/materials/readme.txt'), 'utf8'), 'Demo material');
     assert.equal(readFileSync(join(stage, 'assets-private/demo/att/note.txt'), 'utf8'), 'secret-attachment');
   } finally {
     rmSync(dir, { recursive: true, force: true });

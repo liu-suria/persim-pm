@@ -35,7 +35,6 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
   let pageWithDraftId: string;
   let pageWithoutDraftId: string;
   let mockServer: Server;
-  let mockBaseUrl: string;
   const receivedRequests: Array<{ method: string; url: string; headers: IncomingMessage['headers']; body: string }> = [];
 
   before(async () => {
@@ -93,13 +92,6 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
       res.end('not found');
     });
 
-    await new Promise<void>(resolve => {
-      mockServer.listen(0, '127.0.0.1', () => resolve());
-    });
-    const addr = mockServer.address();
-    assert.ok(addr && typeof addr === 'object');
-    mockBaseUrl = `http://127.0.0.1:${addr.port}`;
-
     // Create project, requirement, and two pages (one with draft, one without)
     const projRes = await app.inject({
       method: 'POST',
@@ -143,7 +135,6 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
   });
 
   after(async () => {
-    await new Promise<void>(resolve => mockServer.close(() => resolve()));
     await authApp.close();
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });
@@ -401,6 +392,15 @@ describe('Suria PM v2.0.5 — 5 Closed-Loop Backend Workflows', () => {
   });
 
   it('Test 5: Integration connectivity test (POST /api/integrations/:id/test)', async t => {
+    await new Promise<void>((resolve, reject) => {
+      mockServer.once('error', reject);
+      mockServer.listen(0, '127.0.0.1', () => resolve());
+    });
+    t.after(() => new Promise<void>(resolve => mockServer.close(() => resolve())));
+    const addr = mockServer.address();
+    assert.ok(addr && typeof addr === 'object');
+    const mockBaseUrl = `http://127.0.0.1:${addr.port}`;
+
     t.mock.method(outbound, 'fetch', (url: string, init: RequestInit) => {
       assert.equal(new URL(url).origin, mockBaseUrl);
       return fetch(url, { ...init, redirect: 'error' });

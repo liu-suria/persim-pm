@@ -111,14 +111,6 @@ test('copy replacement on a v2 page is a new head revision that keeps the packag
 test('pages without a v2 head refuse legacy draft saves, restores and copy edits too, and write nothing', async (t) => {
   const f = await fixture(t);
   const headless = await f.newPage('C-002-v1');
-  // An old legacy draft row (migration input) stays readable and is never mutated by a refused write.
-  f.app.db
-    .prepare(
-      `INSERT INTO working_drafts (id, project_id, entity_type, entity_id, slot, content, content_hash, note, updated_by, updated_at)
-       VALUES ('wd_old', ?, 'page_html', ?, 'current', '<h1>旧稿</h1>', 'h1', '', 'test', '2026-01-01T00:00:00Z'),
-              ('wd_older', ?, 'page_html', ?, 'previous', '<h1>更旧</h1>', 'h0', '', 'test', '2026-01-01T00:00:00Z')`
-    )
-    .run(f.project, headless, f.project, headless);
   const before = f.app.db.prepare("SELECT * FROM working_drafts WHERE entity_id=? ORDER BY slot").all(headless);
 
   const save = await f.app.inject({ method: 'PUT', url: '/api/drafts/page_html/' + headless, payload: { content: '<h1>新稿</h1>' } });
@@ -132,9 +124,9 @@ test('pages without a v2 head refuse legacy draft saves, restores and copy edits
   assert.equal(readHead(f.app.db, headless), null);
   assert.equal(existsSync(f.folder(headless)), false);
   assert.equal(f.rejections(headless), 2);
-  // Reading the old content still works.
+
   const read = await f.app.inject({ method: 'GET', url: '/api/drafts/page_html/' + headless });
-  assert.match(read.json().current.content, /旧稿/);
+  assert.equal(read.json().current, null);
 
   // A brand-new page without any draft is refused the same way: no first legacy draft.
   const fresh = await f.newPage('C-003-v1');
@@ -174,16 +166,8 @@ test('a page created with initial HTML gets an atomic v2 head; HTML failing the 
   assert.equal(Number((f.app.db.prepare("SELECT COUNT(*) AS n FROM working_drafts WHERE entity_type='page_html'").get() as { n: number }).n), 0);
 });
 
-test('the editable draft of a v2 page is its head package, never a stale legacy draft', async (t) => {
+test('the editable draft of a v2 page is its head package', async (t) => {
   const f = await fixture(t);
-  // A legacy draft row left from before the page moved to v2.
-  f.app.db
-    .prepare(
-      `INSERT INTO working_drafts (id, project_id, entity_type, entity_id, slot, content, content_hash, note, updated_by, updated_at)
-       VALUES ('wd_stale', ?, 'page_html', ?, 'current', '<h1>旧稿</h1>', 'x', '', 'test', '2026-01-01T00:00:00Z'),
-              ('wd_prev', ?, 'page_html', ?, 'previous', '<h1>更旧</h1>', 'y', '', 'test', '2026-01-01T00:00:00Z')`
-    )
-    .run(f.project, f.v2PageId, f.project, f.v2PageId);
   const res = await f.app.inject({ method: 'GET', url: '/api/drafts/page_html/' + f.v2PageId });
   assert.equal(res.statusCode, 200, res.body);
   const draft = res.json();

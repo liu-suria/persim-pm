@@ -1,7 +1,7 @@
-import { writeLegacyBundle } from './fixtures/legacy-bundle.js';
+import { saveAtomicPage } from './fixtures/atomic-page.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -13,7 +13,7 @@ import { activeReviewSnapshot } from '../src/modules/review-access/snapshot-stor
 import { buildProjectPageGraph, getPageLineageAndImpact } from '../src/modules/page-graph/graph-queries.js';
 
 // v2.17: the follow-ups left by v2.15 — endpoint validation on page create, single-requirement spec packs,
-// cached page-source scans, legacy pages without saved links, and version-true graph filters.
+// cached package scans, confirmed-only graph visibility, and frozen version filters.
 describe('v2.17 follow-ups', () => {
   let dir: string;
   let app: FastifyInstance;
@@ -34,7 +34,6 @@ describe('v2.17 follow-ups', () => {
     assert.equal(res.statusCode, 200, res.body);
     return res.json() as Graph;
   };
-  // These cases scan link markup of old legacy pages: initial HTML is seeded as an older version's draft row.
   const createPage = async (code: string, { initialHtml, ...payload }: Record<string, unknown> = {}, reqId = requirements[0].id) => {
     const res = await app.inject({
       method: 'POST', url: `/api/requirements/${reqId}/pages`,
@@ -43,9 +42,9 @@ describe('v2.17 follow-ups', () => {
     assert.equal(res.statusCode, 201, res.body);
     const body = res.json();
     if (typeof initialHtml === 'string') {
-      writeLegacyBundle(app.db, join(dir, 'assets'), { projectId: project.id, pageId: String(body.id ?? body.page?.id) }, { content: initialHtml });
+      saveAtomicPage(app.db, String(body.id ?? body.page?.id), initialHtml);
     }
-    return { id: String(body.id ?? body.page?.id), code, entryFile: String(body.entryFile ?? body.entry_file ?? `${code.toLowerCase()}.html`) };
+    return { id: String(body.id ?? body.page?.id), code };
   };
 
   before(async () => {
@@ -78,62 +77,55 @@ describe('v2.17 follow-ups', () => {
     assert.equal(res.statusCode, 400, res.body);
   });
 
-  it('scans pages whose markup lives only on disk or in a milestone, and caches the scan', async () => {
+  it('scans pages whose markup lives in a head or a milestone, and caches the scan', async () => {
     const target = await createPage('V217-TARGET', { initialHtml: '<div>target</div>' });
-    const diskOnly = await createPage('V217-DISK');
+    const headPage = await createPage('V217-HEAD');
     const milestoneOnly = await createPage('V217-MS');
 
-    const diskDir = join(dir, 'assets', project.slug, 'pages', diskOnly.id);
-    mkdirSync(diskDir, { recursive: true });
-    writeFileSync(join(diskDir, diskOnly.entryFile), `<a href="#page=${target.code}">去目标页</a>`);
-    app.db.prepare(
-      `INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, content, content_hash, confirmed_at)
-       VALUES ('ms_v217', ?, 'page_html', ?, 1, 'v1', ?, 'hash-v217', '2026-11-26T00:00:00.000Z')`
-    ).run(project.id, milestoneOnly.id, `<button data-page-code="${target.code}">去目标页</button>`);
+    const save = (html: string) => saveAtomicPage(app.db, headPage.id, html);
+    save(`<a data-page="${target.code}">去目标页</a>`);
+    saveAtomicPage(app.db, milestoneOnly.id, `<a data-page="${target.code}">去目标页</a>`);
+    const confirm = await app.inject({ method: 'POST', url: '/api/milestones', payload: { entityType: 'page_html', entityId: milestoneOnly.id } });
+    assert.equal(confirm.statusCode, 201, confirm.body);
 
     const live = await graph();
-    assert.ok(live.edges.some(e => e.sourcePageId === diskOnly.id && e.targetPageId === target.id), 'disk entry HTML jump is in the graph');
+    assert.ok(live.edges.some(e => e.sourcePageId === headPage.id && e.targetPageId === target.id), 'head HTML jump is in the graph');
     assert.ok(live.edges.some(e => e.sourcePageId === milestoneOnly.id && e.targetPageId === target.id), 'milestone jump is in the graph');
 
     // Cached: a second read does not grow the cache; an edited file is re-read.
     const size = pageSourceCacheSize();
     await graph();
     assert.equal(pageSourceCacheSize(), size);
-    writeFileSync(join(diskDir, diskOnly.entryFile), '<div>no more links here, longer text</div>');
+    save('<div>no more links here, longer text</div>');
     const edited = await graph();
-    assert.ok(!edited.edges.some(e => e.sourcePageId === diskOnly.id && e.targetPageId === target.id), 'an edited entry file is re-read');
-    writeFileSync(join(diskDir, diskOnly.entryFile), `<a href="#page=${target.code}">去目标页</a>`);
+    assert.ok(!edited.edges.some(e => e.sourcePageId === headPage.id && e.targetPageId === target.id), 'an edited head is re-read');
+    save(`<a data-page="${target.code}">去目标页</a>`);
 
-    // Published view: only the frozen documents count — later edits on disk do not leak in.
+    // Published view: only the frozen documents count — later edits to the head do not leak in.
     confirmReleaseFixture(app, project.id);
     const snap = await app.inject({ method: 'POST', url: `/api/projects/${project.id}/snapshots`, payload: { versionLabel: 'V217', activate: true } });
     assert.equal(snap.statusCode, 201, snap.body);
     const published = await graph('published');
     assert.equal(published.view, 'published');
-    assert.ok(published.edges.some(e => e.sourcePageId === diskOnly.id && e.targetPageId === target.id), 'frozen document jump is in the published graph');
-    writeFileSync(join(diskDir, diskOnly.entryFile), '<div>edited after publishing, no links</div>');
+    assert.ok(published.edges.some(e => e.sourcePageId === headPage.id && e.targetPageId === target.id), 'frozen document jump is in the published graph');
+    save('<div>edited after publishing, no links</div>');
     const publishedAgain = await graph('published');
-    assert.ok(publishedAgain.edges.some(e => e.sourcePageId === diskOnly.id && e.targetPageId === target.id), 'published graph ignores later disk edits');
+    assert.ok(publishedAgain.edges.some(e => e.sourcePageId === headPage.id && e.targetPageId === target.id), 'published graph ignores later head edits');
   });
 
   it('never shows unconfirmed or post-publish markup to readers who may not see it (review fixes)', async () => {
     const target = await createPage('V217-T2', { initialHtml: '<div>target</div>' });
     const src = await createPage('V217-SRC');
-    const srcDir = join(dir, 'assets', project.slug, 'pages', src.id);
-    mkdirSync(srcDir, { recursive: true });
-    writeFileSync(join(srcDir, src.entryFile), `<a href="#page=${target.code}">未定稿的跳转</a>`);
-    const assets = join(dir, 'assets');
+    saveAtomicPage(app.db, src.id, `<a data-page="${target.code}">未定稿的跳转</a>`);
     const has = (g: ReturnType<typeof buildProjectPageGraph>) => g.edges.some(e => e.sourcePageId === src.id && e.targetPageId === target.id);
 
-    // Drafts view for the workbench: the disk entry is scanned. For a customer (confirmed content only) it is not,
+    // Drafts view for the workbench: the head is scanned. For a customer (confirmed content only) it is not,
     // and the latest milestone is used instead — the same rule as the page body.
-    assert.ok(has(buildProjectPageGraph(app.db, project.id, { readSources: pageSourceReader(app.db, assets, project) })));
-    const customer = () => buildProjectPageGraph(app.db, project.id, { readSources: pageSourceReader(app.db, assets, project, undefined, { confirmedOnly: true }) });
-    assert.ok(!has(customer()), 'unconfirmed disk markup is hidden from customers');
-    app.db.prepare(
-      `INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, content, content_hash, confirmed_at)
-       VALUES ('ms_v217_b', ?, 'page_html', ?, 1, 'v1', ?, 'hash-v217-b', '2026-11-26T00:00:00.000Z')`
-    ).run(project.id, src.id, `<a href="#page=${target.code}">已定稿的跳转</a>`);
+    assert.ok(has(buildProjectPageGraph(app.db, project.id, { readSources: pageSourceReader(app.db, project) })));
+    const customer = () => buildProjectPageGraph(app.db, project.id, { readSources: pageSourceReader(app.db, project, undefined, { confirmedOnly: true }) });
+    assert.ok(!has(customer()), 'unconfirmed draft markup is hidden from customers');
+    const confirmed = await app.inject({ method: 'POST', url: '/api/milestones', payload: { entityType: 'page_html', entityId: src.id } });
+    assert.equal(confirmed.statusCode, 201, confirmed.body);
     assert.ok(has(customer()), 'confirmed milestone markup is shown to customers');
 
     // A published version without frozen fallback links must not pick up working drafts written after publishing.
@@ -146,12 +138,11 @@ describe('v2.17 follow-ups', () => {
     const published = idOf('V217-TARGET');
     const linked = idOf('V217-MS');
     assert.ok(snapshot.manifest.catalog.pages?.some(p => String(p.id) === published));
-    app.db.prepare("UPDATE working_drafts SET content = ? WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND slot = 'current'")
-      .run(`<a href="#page=V217-MS">发布后才加</a>`, project.id, published);
+    saveAtomicPage(app.db, published, '<a data-page="V217-MS">发布后才加</a>');
     app.db.prepare('DELETE FROM page_links WHERE source_page_id = ?').run(published);
-    const live = buildProjectPageGraph(app.db, project.id, { readSources: pageSourceReader(app.db, assets, project) });
+    const live = buildProjectPageGraph(app.db, project.id, { readSources: pageSourceReader(app.db, project) });
     assert.ok(live.edges.some(e => e.sourcePageId === published && e.targetPageId === linked), 'the drafts view sees the new jump');
-    const publishedGraph = buildProjectPageGraph(app.db, project.id, { snapshot: older, readSources: pageSourceReader(app.db, assets, project, older) });
+    const publishedGraph = buildProjectPageGraph(app.db, project.id, { snapshot: older, readSources: pageSourceReader(app.db, project, older) });
     assert.ok(!publishedGraph.edges.some(e => e.sourcePageId === published && e.targetPageId === linked), 'post-publish drafts stay out of the published graph');
   });
 
@@ -159,16 +150,13 @@ describe('v2.17 follow-ups', () => {
     const a = await createPage('V217-RA');
     const b = await createPage('V217-RB', { initialHtml: '<div>b</div>' });
     const c = await createPage('V217-RC', { initialHtml: '<div>c</div>' });
-    app.db.prepare(
-      `INSERT INTO milestones (id, project_id, entity_type, entity_id, version, label, content, content_hash, confirmed_at)
-       VALUES ('ms_v217_ra', ?, 'page_html', ?, 1, 'v1', ?, 'hash-v217-ra', '2026-11-26T00:00:00.000Z')`
-    ).run(project.id, a.id, `<a href="#page=${b.code}">已定稿去 B</a>`);
-    // An unconfirmed legacy draft (old data) holds a jump the confirmed milestone does not.
-    writeLegacyBundle(app.db, join(dir, 'assets'), { projectId: project.id, pageId: a.id }, { content: `<a href="#page=${c.code}">草稿里去 C</a>` });
+    saveAtomicPage(app.db, a.id, `<a data-page="${b.code}">已定稿去 B</a>`);
+    const confirmed = await app.inject({ method: 'POST', url: '/api/milestones', payload: { entityType: 'page_html', entityId: a.id } });
+    assert.equal(confirmed.statusCode, 201, confirmed.body);
+    saveAtomicPage(app.db, a.id, `<a data-page="${c.code}">草稿里去 C</a>`);
 
-    const assets = join(dir, 'assets');
     const read = (confirmedOnly: boolean) =>
-      buildProjectPageGraph(app.db, project.id, { readSources: pageSourceReader(app.db, assets, project, undefined, { confirmedOnly }) });
+      buildProjectPageGraph(app.db, project.id, { readSources: pageSourceReader(app.db, project, undefined, { confirmedOnly }) });
     const targets = (g: ReturnType<typeof buildProjectPageGraph>) =>
       g.edges.filter(e => e.sourcePageId === a.id).map(e => ({ to: e.targetPageId, label: e.triggerLabel }));
     const team = targets(read(false));
@@ -176,7 +164,7 @@ describe('v2.17 follow-ups', () => {
     const customer = targets(read(true));
     assert.ok(customer.some(e => e.to === b.id && e.label === '已定稿去 B'), 'customers see the confirmed jump');
     assert.ok(!customer.some(e => e.to === c.id || e.label.includes('草稿')), 'customers do not see the draft jump or its label');
-    const lineage = getPageLineageAndImpact(app.db, project.id, a.id, null, undefined, pageSourceReader(app.db, assets, project, undefined, { confirmedOnly: true }));
+    const lineage = getPageLineageAndImpact(app.db, project.id, a.id, null, undefined, pageSourceReader(app.db, project, undefined, { confirmedOnly: true }));
     assert.ok(lineage && !JSON.stringify(lineage).includes('草稿里去 C'), 'the page\'s upstream/downstream view hides it too');
   });
 

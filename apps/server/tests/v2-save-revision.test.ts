@@ -24,7 +24,6 @@ it('new projects are atomic and v2 saves require the base revision', async t => 
     return res.json();
   };
   const { id: projectId } = await post('/api/projects', { name: 'Rev', slug: 'rev' });
-  assert.equal(app.db.prepare('SELECT prototype_mode FROM projects WHERE id = ?').get(projectId)?.prototype_mode, 'atomic');
   const project = '/api/projects/' + projectId;
   await post(project + '/endpoints', { name: 'Mobile', code: 'user', kind: 'mobile', codePrefix: 'C' });
   const { id: reqId } = await post(project + '/requirements', { title: 'R' });

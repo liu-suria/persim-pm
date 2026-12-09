@@ -1,9 +1,9 @@
-import { legacyPagePut } from './fixtures/legacy-bundle.js';
+import { atomicPagePut, saveAtomicPage } from './fixtures/atomic-page.js';
 import { confirmReleaseFixture } from './fixtures/confirmed-release.js';
 import { outbound } from '../src/utils/outbound.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { FastifyInstance, HTTPMethods } from 'fastify';
@@ -33,9 +33,8 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     return app.inject({ method, url, payload, headers });
   }
   async function ok(method: HTTPMethods, url: string, payload?: Body, cookie = admin, domain = 'localhost') {
-    // This file is about old legacy pages: a legacy page draft "save" seeds old data (nothing writes it any more).
-    const legacy = legacyPagePut(app.db, join(dir, 'assets'), method, url, payload as Record<string, unknown> | undefined);
-    if (legacy) return legacy;
+    const atomic = atomicPagePut(app.db, method, url, payload as Record<string, unknown> | undefined);
+    if (atomic) return atomic;
     const res = await request(method, url, payload, cookie, domain);
     assert.ok(res.statusCode < 300, `${method} ${url} ${res.statusCode} ${res.body}`);
     return res.json();
@@ -128,31 +127,32 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     renameSync(current, legacy); // Model a pre-upgrade upload with its original row and file.
     assert.equal((await request('GET', att.url)).body, 'fixture bytes');
     const rel = stored.slice('site-a/'.length);
-    const asset = '/project-assets/site-a/';
-    writeFileSync(join(dir, 'assets', 'site-a', 'safe.css'), 'p{}');
+    const asset = base + '/review-pages/' + page + '/v2/assets/';
+    const { packageId } = saveAtomicPage(app.db, page, '<main>Page</main>', { assets: { 'assets/public.svg': Buffer.from('<svg/>') } });
     assert.equal((await request('GET', asset + rel, undefined, cookie, host)).statusCode, 404);
     const bootstrap = base + '/review-pages/' + page + '/render?bootstrap=1';
     async function assertRuntimeDenied(reader: string, domain: string) {
       const data = await ok('GET', bootstrap, undefined, reader, domain);
       const assetRoot = new URL(data.assetRoot).pathname;
-      const response = await app.inject({ url: assetRoot + 'shared/' + rel, headers: { host: domain, origin: 'null' } });
-      assert.equal(response.statusCode, 403, response.body);
+      for (const path of ['shared/' + rel, 'page/assets/' + rel]) {
+        const response = await app.inject({ url: assetRoot + path, headers: { host: domain, origin: 'null' } });
+        assert.equal(response.statusCode, 404, response.body);
+        assert.doesNotMatch(response.body, /fixture bytes/);
+      }
     }
     await assertRuntimeDenied(admin, 'localhost');
-    const draftUrl = '/api/drafts/page_html/' + page;
-    await ok('PUT', draftUrl, {expectedRevision:(await ok('GET', draftUrl)).revision, content:'<link rel="stylesheet" href="../../safe.css"><main>Page</main>'});
     confirmReleaseFixture(app, project);
     const { snapshot } = await ok('POST', base + '/snapshots', { activate: true });
     assert.equal(app.db.prepare('SELECT 1 FROM review_snapshot_files WHERE snapshot_id=? AND path=?')
       .get(snapshot.id, 'assets/' + rel), undefined);
     // Seed the shape of an old snapshot using a known fixture blob.
     app.db.prepare(`INSERT INTO review_snapshot_files(snapshot_id,path,hash)
-      SELECT snapshot_id,?,hash FROM review_snapshot_files WHERE snapshot_id=? AND path='assets/safe.css'`)
+      SELECT snapshot_id,?,hash FROM review_snapshot_files WHERE snapshot_id=? LIMIT 1`)
       .run('assets/' + rel, snapshot.id);
     assert.ok(app.db.prepare('SELECT 1 FROM review_snapshot_files WHERE snapshot_id=? AND path=?').get(snapshot.id, 'assets/' + rel));
-    for (const prefix of ['', '__review/' + snapshot.id + '/']) {
-      assert.equal((await request('GET', asset + prefix + 'safe.css', undefined, cookie, host)).body, 'p{}');
-      assert.equal((await request('GET', asset + prefix + rel, undefined, cookie, host)).statusCode, 404);
+    for (const query of ['', '?pkg=' + packageId]) {
+      assert.equal((await request('GET', asset + 'public.svg' + query, undefined, cookie, host)).body, '<svg/>');
+      assert.equal((await request('GET', asset + rel + query, undefined, cookie, host)).statusCode, 404);
     }
     await assertRuntimeDenied(cookie, host);
   });
@@ -329,11 +329,9 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     await ok('POST', '/api/knowledge/purge-disabled', {}, limited.cookie);
     assert.ok(app.db.prepare('SELECT id FROM knowledge_rules WHERE id=?').get(rule.id));
 
-    const assetDir = join(dir, 'assets', 'site-a');
-    mkdirSync(assetDir, { recursive: true });
-    writeFileSync(join(assetDir, 'sample.css'), 'p{}');
+    saveAtomicPage(app.db, page, '<main>Page</main>', { assets: { 'assets/sample.svg': Buffer.from('<svg/>') } });
     const grant = await ok('GET', base + '/review-pages/' + page + '/render?bootstrap=1', undefined, limited.cookie);
-    const asset = new URL(grant.assetRoot).pathname + 'shared/sample.css';
+    const asset = new URL(grant.assetRoot).pathname + 'page/assets/sample.svg';
     assert.equal((await app.inject({ url: asset })).statusCode, 200);
     await ok('PATCH', '/api/workbench-users/' + limited.id, { projectScopeMode: 'selected', projectIds: [] });
     assert.equal((await app.inject({ url: asset })).statusCode, 403);
@@ -579,16 +577,14 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     const title = 'Restricted API title';
     const version = '8.12.34';
     const secret = 'DRAFT-BODY-MARKER';
+    const doc = 'https://docs.invalid/restricted-api';
     const make = async (status: string) => (await ok('POST', base + '/contracts', { title, version, requirementId: visible, status,
-      specText: JSON.stringify({ openapi: '3.0.3', info: { title: secret }, paths: {} }) })).contract;
+      specText: JSON.stringify({ openapi: '3.0.3', info: { title: secret }, externalDocs: {url: doc}, paths: {} }) })).contract;
     const published = await make('published'), draft = await make('draft');
     assert.ok(draft.specText.includes(secret));
     assert.ok(published.specText.includes(secret));
     const listed = (await ok('GET', base + '/contracts')).contracts.find((c: { id: string }) => c.id === draft.id);
     assert.equal(listed.specText, draft.specText);
-    const doc = 'https://docs.invalid/restricted-api';
-    app.db.prepare("INSERT INTO project_api_docs(id,project_id,doc_key,label,value_json,updated_at) VALUES('doc',?,'doc','API',?,'t')")
-      .run(project, JSON.stringify({ url: doc }));
     const [token] = await grantTokens(cookie);
     for (const [id, expected, status] of [[draft.id, version, 409], [published.id, 'old', 409], [published.id, undefined, 400], [published.id, version, 200]] as const) {
       const body = { expectedVersion: expected, specHash: published.specHash };
@@ -665,7 +661,7 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
     const outside = await addIssue(hidden, 'outside issue'), inside = await addIssue(visible, 'inside issue');
     const log = app.db.prepare('INSERT INTO project_release_logs(id,project_id,log_key,label,value_json,updated_at) VALUES(?,?,?,?,?,?)');
     for (const [id, req] of [['safe-log', visible], ['secret-log', hidden]]) {
-      log.run(id, project, id, id, JSON.stringify({ requirementIds: [req], content: id }), 't');
+      log.run(id, project, id, id, JSON.stringify({ visibilityScope: 'referenced', requirementIds: [req], content: id }), 't');
     }
     for (const path of ['/api/dev/issues', '/api/dev/handoff']) {
       const res = await bearer(token, path);
@@ -1006,13 +1002,11 @@ describe('v2.14.0 security boundaries with authentication enabled', () => {
   it('M4 limits project page metadata to current grants and screen selector fields', async () => {
     const memberCookie = await member('pages-reader', 'fullstack'), cookie = admin + '; ' + memberCookie;
     const [token] = await grantTokens(memberCookie);
-    const folder = join(dir, 'assets', 'site-a', 'pages', page);
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, 'entries.json'), JSON.stringify([{ file: 'a.html', code: 'A', title: 'Screen', prdExcerpt: 'private-paragraph' }]));
+    saveAtomicPage(app.db, page, '<div data-view-outlet></div><template data-view="a" data-view-title="Screen" data-default>private-paragraph</template>');
     assert.equal((await bearer(token, base + '/pages')).statusCode, 401);
     const rows = (await ok('GET', base + '/pages', undefined, cookie)).pages;
     assert.deepEqual(rows.map((p: { id: string }) => p.id).sort(), [page, hiddenPage].sort());
-    assert.deepEqual(rows.find((p: { id: string }) => p.id === page).entries, [{ file: 'a.html', code: 'A', title: 'Screen' }]);
+    assert.deepEqual(rows.find((p: { id: string }) => p.id === page).entries, [{ file: 'a', code: 'a', title: 'Screen' }]);
     await ok('PATCH', base + '/members/' + memberId('pages-reader'), { scopeIds: [hidden], canViewPrd: false });
     assert.deepEqual((await ok('GET', base + '/pages', undefined, cookie)).pages, rows);
     const limited = await account('pages-wb', [project]);
