@@ -356,8 +356,9 @@ export function registerPrototypeRuntime(app: FastifyInstance) {
         assetRoot: g.origin + prototypeAssetPath + g.id + '/',
         snapshotId: g.snapshotId
       };
-      // A package file never changes; the grant URL still follows the reader's current package.
-      const cacheControl = source.mode === 'draft' ? 'private, no-cache' : 'private, max-age=86400';
+      // The grant URL follows the reader's current package: only a release grant (its key names the snapshot)
+      // always serves the same package; the latest finalized version and drafts move, so they revalidate.
+      const cacheControl = source.mode === 'snapshot' ? 'private, max-age=86400' : 'private, no-cache';
       reply
         .type(mime)
         .header('Referrer-Policy', 'no-referrer')

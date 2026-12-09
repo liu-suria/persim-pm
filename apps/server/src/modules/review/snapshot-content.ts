@@ -5,7 +5,8 @@ import { readAcceptanceItems } from '../requirements/acceptance-items.js';
 import { reviewFlowRows, reviewLinkRows, reviewNotificationRows } from '../page-graph/review-relations.js';
 import { scanPageMarkupEdges } from '../page-graph/link-scan.js';
 import type { PageDbRow } from '../page-graph/page-graph-types.js';
-import { listPackageSharedRefs, readPackage } from '../prototype-v2/package-store.js';
+import { listPackageSharedRefs, readPackage, readPackageFile } from '../prototype-v2/package-store.js';
+import { sharedRefsInHtml } from '../prototype-v2/render.js';
 import { missingLocalReferences, packageScreens } from '../prototype-v2/page-source.js';
 import type { ReleaseMilestone } from './confirmed-release.js';
 import type { DatabaseSync } from 'node:sqlite';
@@ -91,7 +92,10 @@ export function prepareReviewContent(
     if (!packageId || !pkg) throw new CommandError('页面的定稿版本是旧格式，请重新定稿：' + page.code, 409);
     const missing = missingLocalReferences(db, packageId);
     if (missing.length) throw new CommandError('页面引用的本地文件不在定稿包里，请重新定稿：' + page.code + ' → ' + missing.slice(0, 5).join('、'), 409);
-    const unpinned = listPackageSharedRefs(db, packageId).map(r => r.logical_path.toLowerCase()).filter(path => !pins[path]);
+    const index = readPackageFile(db, packageId, 'index.html');
+    const refs = new Set([...listPackageSharedRefs(db, packageId).map(r => r.logical_path.toLowerCase()),
+      ...sharedRefsInHtml(index ? Buffer.from(index.bytes).toString('utf8') : '')]);
+    const unpinned = [...refs].filter(path => !pins[path]);
     if (unpinned.length) throw new CommandError('页面引用的共享资源尚未发布：' + page.code + ' → ' + unpinned.slice(0, 5).join('、'), 409);
     page.bundleHash = pkg.package_hash;
     page.entries = packageScreens(db, packageId);

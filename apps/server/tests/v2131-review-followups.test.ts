@@ -628,7 +628,7 @@ describe('v2.13 review follow-ups (authenticated, in-memory)', () => {
     assert.deepEqual(live.pageLinks, []);
   });
 
-  // A page still in a release cannot be purged (page_in_release); a trashed one is located through the release.
+  // A page still in a release cannot be purged (in_release); a trashed one is located through the release.
   it('血缘：回收站页面按正式站项目定位，历史时间缺失时按更新时间和 ID 排序', async () => {
     const pm = await member('pm');
     app.db.prepare("UPDATE pages SET canonical_key='lineage' WHERE id IN (?,?)").run(page, target);

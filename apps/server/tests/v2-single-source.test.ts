@@ -88,8 +88,11 @@ it('a release freezes each page package and renders its views by view key only',
   assert.equal((await render('?entry=nope')).statusCode, 404);
 });
 
+// A page that is only its index.html, as the baseline accepts it.
+const plain = (marker: string) => html(marker).replace('<img src="./assets/t.svg" alt="t">', '');
+
 it('a version finalized before packages is never rendered, held back from release, and baselined silently', async () => {
-  saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } });
+  saveAtomicPage(app.db, page, plain('A'));
   await confirm('page_html', page);
   // What production holds for versions finalized before packages were recorded.
   const legacy = latestPageMilestone();
@@ -131,6 +134,17 @@ it('a baseline skips a page whose head moved on since its last finalized version
   assert.deepEqual(report.skipped.map(s => s.reason), ['draft_changed']);
 });
 
+it('a baseline skips a page whose package carries files the old version cannot be compared with', async () => {
+  saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } });
+  await confirm('page_html', page);
+  app.db.prepare('UPDATE milestones SET package_id = NULL WHERE id = ?').run(latestPageMilestone().id);
+  for (const dryRun of [true, false]) {
+    const report = baselineFinalizeLegacyVersions(app.db, { projectId: project, dryRun });
+    assert.deepEqual(report.baselined, []);
+    assert.deepEqual(report.skipped.map(s => s.reason), ['has_assets']);
+  }
+});
+
 it('a release whose pages carry no package is an archive: it cannot be activated again', async () => {
   saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': svg } });
   await confirm('page_html', page);
@@ -168,4 +182,15 @@ it('deleting an old snapshot keeps a version manual written against it, without 
   assert.deepEqual({ ...app.db.prepare("SELECT title, markdown_body, snapshot_id FROM version_manuals WHERE id='man'").get() },
     { title: 'Manual', markdown_body: 'body', snapshot_id: null });
   assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM review_snapshot_files WHERE snapshot_id = ?').get(first.id)?.n, 0);
+});
+
+it('a requirement or page a review release still contains cannot be purged', async () => {
+  await ok('PUT', '/api/drafts/requirement_prd/' + req, { content: 'PRD', expectedRevision: (await ok('GET', '/api/drafts/requirement_prd/' + req)).revision });
+  await confirm('requirement_prd', req);
+  await ok('POST', base + '/snapshots', { activate: true, acknowledgeUnconfirmed: true });
+  await ok('DELETE', '/api/requirements/' + req);
+  const purge = await send('DELETE', '/api/requirements/' + req + '/purge');
+  assert.equal(purge.statusCode, 409, purge.body);
+  assert.equal(purge.json().code, 'in_release');
+  assert.ok(app.db.prepare("SELECT 1 FROM milestones WHERE entity_type='requirement_prd' AND entity_id=?").get(req));
 });

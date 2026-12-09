@@ -86,8 +86,11 @@ export const STEPS_2026_12_LEGACY_A: SchemaMigrationStep[] = [
   {
     version: '2026_12_legacy_a_ai_usage',
     apply(db) {
+      // Rows logged with one side missing (stored as 0): that side is the total minus the reported side.
+      // Rows with neither side reported keep the whole total as output.
       if (getTableSql(db, 'ai_usage_logs')) db.exec(`UPDATE ai_usage_logs
-        SET completion_tokens = total_tokens - prompt_tokens
+        SET prompt_tokens = CASE WHEN prompt_tokens = 0 AND completion_tokens > 0 THEN total_tokens - completion_tokens ELSE prompt_tokens END,
+            completion_tokens = CASE WHEN completion_tokens = 0 THEN total_tokens - prompt_tokens ELSE completion_tokens END
         WHERE typeof(total_tokens)='integer' AND typeof(prompt_tokens)='integer' AND typeof(completion_tokens)='integer'
           AND total_tokens > prompt_tokens + completion_tokens AND (prompt_tokens = 0 OR completion_tokens = 0)
           AND prompt_tokens >= 0 AND completion_tokens >= 0`);
@@ -102,7 +105,9 @@ export const STEPS_2026_12_LEGACY_A: SchemaMigrationStep[] = [
       const stableSnapshot = getTableSql(db, 'review_snapshots')
         ? `AND NOT (entity_type IS 'release' AND EXISTS (SELECT 1 FROM review_snapshots s
             WHERE s.project_id=notifications.project_id AND s.id=notifications.entity_id))` : '';
-      db.exec(`DELETE FROM notifications WHERE type='release_published' AND entity_type IS NOT 'release_log'
+      // Release notices sent before logs had stable IDs cannot be tied to the log they announced, so no reader
+      // is shown them any more ([] = nobody). The rows and their read receipts are kept as delivery history.
+      db.exec(`UPDATE notifications SET target_member_ids_json='[]' WHERE type='release_published' AND entity_type IS NOT 'release_log'
         AND (entity_type='requirement' OR title GLOB '发版更新：*') ${stableSnapshot}`);
     }
   },

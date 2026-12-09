@@ -19,12 +19,14 @@ function recordAiUsage(
   }
 ) {
   if (!db) return;
-  const promptTokens = Number(entry.usage?.prompt_tokens ?? 0) || 0;
-  const reportedCompletion = Number(entry.usage?.completion_tokens ?? 0) || 0;
-  const totalTokens = Number(entry.usage?.total_tokens ?? promptTokens + reportedCompletion) || 0;
-  // Charge any tokens without a breakdown at the output rate.
-  const completionTokens = entry.usage?.prompt_tokens == null || entry.usage?.completion_tokens == null
-    ? Math.max(reportedCompletion, totalTokens - promptTokens) : reportedCompletion;
+  const count = (value: unknown) => (value == null ? null : Number(value) || 0);
+  const reportedPrompt = count(entry.usage?.prompt_tokens);
+  const reportedCompletion = count(entry.usage?.completion_tokens);
+  const totalTokens = count(entry.usage?.total_tokens) ?? (reportedPrompt ?? 0) + (reportedCompletion ?? 0);
+  // A side the provider left out is the total minus the side it reported; with neither side reported the
+  // whole total is charged at the output rate.
+  const promptTokens = reportedPrompt ?? (reportedCompletion === null ? 0 : Math.max(0, totalTokens - reportedCompletion));
+  const completionTokens = reportedCompletion ?? Math.max(0, totalTokens - promptTokens);
   try {
     db.prepare(
       `INSERT INTO ai_usage_logs

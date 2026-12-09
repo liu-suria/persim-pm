@@ -256,7 +256,7 @@ describe('v2.14.2 review and data hygiene', () => {
     // The active release still shows the page: purging it would delete the package that release renders.
     const inRelease = await request('DELETE', url + '/purge');
     assert.equal(inRelease.statusCode, 409);
-    assert.equal(inRelease.json().code, 'page_in_release');
+    assert.equal(inRelease.json().code, 'in_release');
     assert.match((await request('GET', render)).body, /frozen/);
     const replacement = (await ok('POST', snapshots(), { activate: true })).snapshot.id;
     await ok('DELETE', snapshots() + '/' + active);

@@ -522,16 +522,17 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       endpoint_count: number;
     }>;
 
-    // Project contracts that point at an external document (including ones converted from old API doc links).
+    // The same contracts that point at an external document (including ones converted from old API doc links).
     const apiDocItems = !actorInfo.rolePermissions.canViewContracts ? [] : (app.db
       .prepare(
         `SELECT title AS type, json_extract(spec_text, '$.externalDocs.url') AS url
          FROM api_contracts
-         WHERE project_id = ? AND json_valid(spec_text) AND json_type(spec_text, '$.externalDocs.url') = 'text'
+         WHERE project_id = ? AND status = 'published' AND (requirement_id IS NULL OR requirement_id = ?)
+           AND json_valid(spec_text) AND json_type(spec_text, '$.externalDocs.url') = 'text'
            AND trim(json_extract(spec_text, '$.externalDocs.url')) != ''
          ORDER BY created_at ASC, id ASC`
       )
-      .all(project.id) as Array<{ type: string; url: string }>);
+      .all(project.id, reqRow.id) as Array<{ type: string; url: string }>);
 
     const origin = resolveReviewPublicOrigin(request, project.public_domain);
     const prompt = buildReviewDevPrompt({

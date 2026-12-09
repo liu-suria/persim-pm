@@ -10,7 +10,7 @@ import { prepareReviewContent } from './snapshot-content.js';
 import { diffManifests, endpointStyleHashes, type SnapshotManifest, type SnapshotRow } from './snapshot-manifest.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
-import { ARCHIVED_RELEASE_ERROR, isPagePackage } from '../prototype-v2/page-source.js';
+import { ARCHIVED_RELEASE_ERROR, isFinalizedPagePackage } from '../prototype-v2/page-source.js';
 
 export type SnapshotWorkerInput =
   | { op: 'preflight'; dbPath: string; projectId: string }
@@ -211,7 +211,7 @@ export function executeSnapshotWorkerOp(
     let emptyPageCodes: string[] = [];
     if (existing.status !== 'active') {
       // A release from before pages were frozen as packages is a read-only record: it never goes live again.
-      const archived = !manifest.catalog || (manifest.pages ?? []).some(page => !page.packageId || !isPagePackage(db, page.packageId, project.id, page.id));
+      const archived = !manifest.catalog || (manifest.pages ?? []).some(page => !page.packageId || !isFinalizedPagePackage(db, page.packageId, project.id, page.id));
       if (archived) throw new CommandError(ARCHIVED_RELEASE_ERROR, 409, 'archived_release');
       onProgress?.(75, '校验冻结页面');
       emptyPageCodes = emptyFrozenPageCodes(db, existing.id, manifest.pages ?? []);

@@ -164,7 +164,7 @@ function rewriteUrlsInHtml(
   ).replace(/\/$/, '');
 
   // Rewrite persim:shared/<logicalPath> -> /api/projects/:id/shared/:version/<logicalPath>
-  let out = html.replace(/persim:shared\/([a-z0-9./_-]+)/gi, (_match, rawPath: string) => {
+  let out = html.replace(SHARED_REF_RE, (_match, rawPath: string) => {
     const lp = rawPath.toLowerCase();
     const ver = sharedVersions.get(lp);
     return `${sharedBase}/${ver ?? 'latest'}/${lp}`;
@@ -375,3 +375,11 @@ export function renderAtomicDocument(
     packageHash: pkg.package_hash,
   };
 }
+/** Every `persim:shared/<path>` the renderer rewrites, anywhere in the document (markup, styles, scripts). */
+const SHARED_REF_RE = /persim:shared\/([a-z0-9./_-]+)/gi;
+
+/** The shared asset paths (lower case) a document loads, exactly as the renderer finds them. */
+export function sharedRefsInHtml(html: string): string[] {
+  return [...new Set([...html.matchAll(SHARED_REF_RE)].map(match => match[1]!.toLowerCase()))];
+}
+
