@@ -120,11 +120,6 @@ export const REVIEW_DDL = `
       PRIMARY KEY(project_id, request_id)
     );
 
-    CREATE TABLE IF NOT EXISTS page_file_commits (id TEXT PRIMARY KEY);
-    CREATE TABLE IF NOT EXISTS page_previous_packages (
-      page_id TEXT PRIMARY KEY REFERENCES pages(id) ON DELETE CASCADE,
-      generation TEXT NOT NULL UNIQUE, entry_file TEXT NOT NULL, content_hash TEXT NOT NULL
-    );
     CREATE TABLE IF NOT EXISTS review_content_blobs (
       hash TEXT PRIMARY KEY, bytes BLOB NOT NULL
     );

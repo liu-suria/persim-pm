@@ -65,7 +65,6 @@ export const PACKAGE_ORIGINS = [
   'migration',
   'restore',
   'clone',
-  'legacy_archive',
 ] as const;
 export type PackageOrigin = (typeof PACKAGE_ORIGINS)[number];
 
@@ -93,7 +92,7 @@ export interface ShellProfile {
   homeIndicator: boolean;
 }
 
-/** Manifest stored in page_packages.manifest_json for format_version=2 (§6.1). */
+/** Manifest stored in page_packages.manifest_json (§6.1). */
 export interface PackageManifestV2 {
   format: 2;
   defaultView: string;

@@ -57,7 +57,9 @@ describe('v2.12 schema redesign migrations & single-source flow sync', () => {
       assert.equal(hasObsolete, undefined, 'empty proposal_syntheses should be dropped');
 
       const relCount = Number((db.prepare('SELECT COUNT(*) AS n FROM project_release_logs').get() as { n: number }).n);
-      const apiCount = Number((db.prepare('SELECT COUNT(*) AS n FROM project_api_docs').get() as { n: number }).n);
+      // API docs moved on to api_contracts (2026-12 legacy b) and their old table was dropped (legacy d).
+      const apiCount = Number((db.prepare("SELECT COUNT(*) AS n FROM api_contracts WHERE spec_text LIKE '%x-legacy-doc-key%'").get() as { n: number }).n);
+      assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE name='project_api_docs'").get(), undefined);
       const stdCount = Number((db.prepare('SELECT COUNT(*) AS n FROM project_standard_overrides').get() as { n: number }).n);
       assert.equal(relCount, 2);
       assert.equal(apiCount, 1);

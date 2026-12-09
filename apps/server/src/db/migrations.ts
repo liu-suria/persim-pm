@@ -9,6 +9,7 @@ import { STEPS_2026_12 } from './migrations/steps-2026-12.js';
 import { STEPS_2026_12_LEGACY_B } from './migrations/steps-2026-12-legacy-b.js';
 import { STEPS_2026_12_LEGACY_A } from './migrations/steps-2026-12-legacy-a.js';
 import { STEPS_2026_12_LEGACY_C } from './migrations/steps-2026-12-legacy-c.js';
+import { STEPS_2026_12_LEGACY_D } from './migrations/steps-2026-12-legacy-d.js';
 
 /** Every upgrade step in the order it shipped; files are split by period only. */
 const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
@@ -19,6 +20,7 @@ const SCHEMA_MIGRATION_STEPS: SchemaMigrationStep[] = [
   ...STEPS_2026_12_LEGACY_B,
   ...STEPS_2026_12_LEGACY_A,
   ...STEPS_2026_12_LEGACY_C,
+  ...STEPS_2026_12_LEGACY_D,
 ];
 
 function stepChecksum(step: { version: string; apply: (db: DatabaseSync) => void }): string {

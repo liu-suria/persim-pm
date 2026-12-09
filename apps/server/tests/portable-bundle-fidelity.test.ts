@@ -60,7 +60,7 @@ function viewRows(f: Fixture, pageId: string) {
   return (
     f.app.db
       .prepare(
-        `SELECT view_key, title, sort_order, mount_mode, scenario_json, is_default, review_only, legacy_file
+        `SELECT view_key, title, sort_order, mount_mode, scenario_json, is_default, review_only
          FROM page_views WHERE package_id = ? ORDER BY sort_order`
       )
       .all(head.draft_package_id) as Array<Record<string, unknown>>

@@ -57,6 +57,9 @@ test('stored flat tokens become v2 with the same manual choices, derived values 
 
 test('documents migrate per project and URL, preserving existing contracts, empty notes and source rows across retries', t => {
   const db = database(t);
+  // The retired table as the 2026-11 schema created it (a later step drops it once migrated).
+  db.exec(`CREATE TABLE project_api_docs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    doc_key TEXT NOT NULL, label TEXT NOT NULL, value_json TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(project_id, doc_key))`);
   const doc = db.prepare('INSERT INTO project_api_docs VALUES (?,?,?,?,?,?)');
   for (const [id, project, key, title, value] of [
     ['1','p','first','Label', { type: ' API ', url: ' https://example.test/one ' }],

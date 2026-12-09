@@ -6,12 +6,6 @@ import type { DatabaseSync } from 'node:sqlite';
  */
 export function ensureDomainTriggers(db: DatabaseSync): void {
   db.exec(`
-    -- Releasing the last milestone reference to a frozen asset deletes its bytes.
-    CREATE TRIGGER IF NOT EXISTS cleanup_milestone_asset AFTER DELETE ON milestone_asset_files BEGIN
-      DELETE FROM milestone_asset_blobs WHERE hash=OLD.hash AND NOT EXISTS
-        (SELECT 1 FROM milestone_asset_files WHERE hash=OLD.hash);
-    END;
-
     -- A restored project remembers when it was last in the trash, across audit-log retention sweeps.
     CREATE TRIGGER IF NOT EXISTS remember_project_restore AFTER UPDATE OF deleted_at ON projects
       WHEN OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NULL BEGIN

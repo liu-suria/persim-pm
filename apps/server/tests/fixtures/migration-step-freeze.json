@@ -90,5 +90,7 @@
   "2026_12_legacy_a_release_notifications": "38b43be8dc41aa32",
   "2026_12_legacy_a_version_rollouts": "2cb282b8edc81cce",
   "2026_12_legacy_c_retired_columns": "8725cd5ae59e277b",
-  "2026_12_legacy_c_milestone_package_frozen": "2ef9584bbc070a3d"
+  "2026_12_legacy_c_milestone_package_frozen": "2ef9584bbc070a3d",
+  "2026_12_legacy_d_retired_tables": "d9b715930636e498",
+  "2026_12_legacy_d_v2_only_packages": "4253bea35fe7dfdc"
 }

@@ -113,7 +113,7 @@ export function commitAtomicPage(
   const existingPkg = db
     .prepare(
       `SELECT id FROM page_packages
-       WHERE page_id = ? AND package_hash = ? AND format_version = 2 AND sealed_at IS NOT NULL`
+       WHERE page_id = ? AND package_hash = ? AND sealed_at IS NOT NULL`
     )
     .get(opts.pageId, prepared.packageHash) as { id: string } | undefined;
 

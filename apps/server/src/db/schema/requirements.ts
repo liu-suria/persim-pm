@@ -95,22 +95,6 @@ export const REQUIREMENTS_DDL = `
     CREATE INDEX IF NOT EXISTS idx_milestones_project ON milestones(project_id, confirmed_at DESC);
     CREATE INDEX IF NOT EXISTS idx_milestones_entity ON milestones(entity_type, entity_id, version DESC);
 
-    CREATE TABLE IF NOT EXISTS milestone_page_packages (
-      milestone_id TEXT PRIMARY KEY REFERENCES milestones(id) ON DELETE CASCADE,
-      entry_file TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS milestone_asset_blobs (
-      hash TEXT PRIMARY KEY,
-      bytes BLOB NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS milestone_asset_files (
-      milestone_id TEXT NOT NULL REFERENCES milestone_page_packages(milestone_id) ON DELETE CASCADE,
-      path TEXT NOT NULL,
-      hash TEXT NOT NULL REFERENCES milestone_asset_blobs(hash),
-      PRIMARY KEY(milestone_id, path)
-    );
-    CREATE INDEX IF NOT EXISTS idx_milestone_asset_hash ON milestone_asset_files(hash);
-
     -- 10. assets (content-addressed SHA-256 dedupe)
     CREATE TABLE IF NOT EXISTS assets (
       id TEXT PRIMARY KEY,
