@@ -885,7 +885,7 @@ export function WorkOrderDetailView({ ws, annotationId }: { ws: WorkOrdersContro
               <CollaborationTimingsPanel key={'timing-'+selectedOrder.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt}/>
               <MaterialReferences key={'material-references-' + selectedOrder.id} projectId={project.id} type="work_order" id={selectedOrder.id}/>
               <IntakeSources projectId={project.id} kind="work_order" target={selectedOrder.id}/>
-              <WorkOrderReplayReceipts key={selectedOrder.id} projectId={project.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt} />
+              <WorkOrderReplayReceipts key={'replays-' + selectedOrder.id} projectId={project.id} orderId={selectedOrder.id} updatedAt={selectedOrder.updatedAt} />
               <div className="pt-1 flex items-center justify-end">
                 <ObjectAudit projectId={project.id} entityType="work_order" entityId={selectedOrder.id}/>
               </div>

@@ -1,4 +1,5 @@
 import { confirmAllAndPublish } from './support/release';
+import { saveOneScreenDraftsViaMcp } from './support/v2-page';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 async function post(request: APIRequestContext, url: string, data: Record<string, unknown>) {
   const res = await request.post(url, { data });
@@ -121,6 +122,8 @@ test('node upgrade replays the same request after a lost response and never crea
 test('read failures can retry, a reviewer sees the board without a write action, and review never falls back to another endpoint', async ({
   page,
   request,
+  playwright,
+  baseURL,
 }) => {
   const { project, base, req, endpoint, screen, boards } = await setup(request);
   const { flow } = await post(request, boards, {
@@ -161,17 +164,7 @@ test('read failures can retry, a reviewer sees the board without a write action,
     .click();
   await expect(page.getByRole('region', { name: '流程详情' })).toContainText('确认签收');
   await expect(page.getByRole('button', { name: '保存编排' })).toHaveCount(0);
-  for (const pg of [screen, otherPage]) {
-    const path = '/api/drafts/page_html/' + pg.id;
-    const draft = await (await request.get(path)).json();
-    expect(
-      (
-        await request.put(path, {
-          data: { content: '<html><body>' + pg.title + '</body></html>', expectedRevision: draft.revision },
-        })
-      ).ok(),
-    ).toBeTruthy();
-  }
+  await saveOneScreenDraftsViaMcp(request, playwright, baseURL, project.id, [screen, otherPage]);
   await confirmAllAndPublish(request, project.id);
   const password = 'Fixture-Review-84!';
   await post(request, base + '/members', {

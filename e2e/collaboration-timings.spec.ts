@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openWorkOrderProcess } from './support/sections';
 
 test('负责人查看等待、答复并登记首次离线进展', async ({ request, page }) => {
   const p = (await (await request.get('/api/projects')).json()).projects.find(
@@ -19,6 +20,7 @@ test('负责人查看等待、答复并登记首次离线进展', async ({ reque
   const url = '/api/work-orders/' + order.id;
   const q = await send(url + '/decisions', { action: 'ask', taskId: 'report', question: '需要走访夜班吗？' });
   await page.goto('/?project=persim-demo&tab=work-orders&wo=' + order.id);
+  await openWorkOrderProcess(page);
   const panel = page.locator('details').filter({ has: page.locator('summary', { hasText: '协作时间复盘' }) });
   await panel.locator('summary').click();
   await expect(panel).toContainText('调查员');

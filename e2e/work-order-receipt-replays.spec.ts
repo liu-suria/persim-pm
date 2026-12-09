@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openWorkOrderProcess } from './support/sections';
 
 test('负责人可从特定返工回执打开同一份冻结简报并核对原交付',async ({page}) => {
   const project = (await (await page.request.get('/api/projects')).json()).projects.find((p:{slug:string}) => p.slug === 'persim-demo');
@@ -14,6 +15,7 @@ test('负责人可从特定返工回执打开同一份冻结简报并核对原�
     content:'一线观察到重复录入',evidence:'已记录当班访谈',counterEvidence:'晚班样本不足',decision:'continue'}});
   await stage({action:'rework',note:'补晚班依据'});
   await page.goto('/?project=persim-demo&tab=work-orders&wo=' + workOrder.id);
+  await openWorkOrderProcess(page);
   await page.getByText('历史回执与模型回放',{exact:true}).click();
   const row = page.locator('section').filter({has:page.getByText('打回返工',{exact:true})}).filter({has:page.getByText('补晚班依据',{exact:true})}).last();
   await row.getByRole('button',{name:'从此回执创建回放'}).click();

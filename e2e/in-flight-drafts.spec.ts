@@ -1,4 +1,5 @@
 import { expect, test, type Page, type APIRequestContext } from '@playwright/test';
+import { openProjectIntake, openRequirementSources } from './support/sections';
 
 // Let the real API commit the write, then hold its reply while the user edits.
 async function holdReply(page: Page, path: string, method: string) {
@@ -36,6 +37,7 @@ test('收藏原话后继续输入，同一来源的第二条原话可直接再�
   const url = '/api/projects/' + demo.id + '/intake';
   const key = '门店-' + Date.now();
   await page.goto('/?project=persim-demo&tab=overview');
+  await openProjectIntake(page);
   const box = page.getByRole('region', {name:'先记原话'});
   const quote = box.getByRole('textbox', {name:'原话', exact:true});
   const source = box.getByLabel('来源', { exact:true });
@@ -60,6 +62,7 @@ test('保存观察计划及回看时可继续编辑，到期锁定时仍看得�
   const { url, view } = await requirement(request);
   const today = (await (await request.get(url)).json()).today;
   await page.goto(view);
+  await openRequirementSources(page);
   const panel = page.getByRole('region', {name:'上线结果回看'});
   const expectation = panel.getByLabel('可检验的预期', {exact:true});
   const date = panel.getByLabel('观察日期（', {exact:false});
@@ -141,6 +144,7 @@ test('在原话保存中切换项目，保留或放弃输入都不会将两项�
   expect(made.ok(),await made.text()).toBeTruthy();
   const { id: other } = await made.json();
   await page.goto('/?project=persim-demo&tab=overview');
+  await openProjectIntake(page);
   const intake = page.getByRole('region',{name:'先记原话'});
   const quote = intake.getByRole('textbox',{name:'原话',exact:true});
   await intake.getByLabel('来源',{exact:true}).fill(name);
@@ -159,6 +163,7 @@ test('在原话保存中切换项目，保留或放弃输入都不会将两项�
   await expect(quote).toHaveValue('留在原项目的 B');
   await switchProject();
   await page.getByRole('alertdialog').getByRole('button',{name:'放弃修改并继续'}).click();
+  await openProjectIntake(page);
   await expect(quote).toHaveValue('');
   await quote.fill('新项目的 C');
   delay.release();
@@ -180,6 +185,7 @@ test('跨观察日期未提交的计划仍可取回', async ({page, request}) =>
     await route.fulfill({response:server,json:{...json,today,projectToday:today,nextDayAt:new Date(await page.evaluate(()=>Date.now())+60_000).toISOString()}});
   });
   await page.goto(view);
+  await openRequirementSources(page);
   const panel = page.getByRole('region',{name:'上线结果回看'});
   await panel.getByLabel('可检验的预期',{exact:true}).fill('午夜前补写的草稿');
   crossedMidnight = true;

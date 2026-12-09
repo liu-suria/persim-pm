@@ -270,7 +270,7 @@ test('C06 a mismatched relay cannot be displayed or copied', () => {
   };
   const html = renderToStaticMarkup(createElement(WorkOrderBriefModal, props));
   expect(html.includes('foreign relay')).toBe(false);
-  expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>)[\s\S])*复制轻量 MCP 接力指令/);
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>)[\s\S])*复制接力指令/);
 });
 
 test('C07 a draft survives both viewport transitions', async ({ page }) => {
@@ -429,10 +429,12 @@ test('C19-C21 filter, collapsed selector and history retain the selected require
   const [a, b] = rows;
   await page.goto(project + 'requirements&req=' + a.id);
   const find = page.getByPlaceholder('筛选编号或标题...');
-  const status = page.getByLabel('按状态筛选');
-  await status.selectOption('draft');
+  // Status filtering is a row of pills; 待梳理 (draft) sits in the 更多 drawer below it.
+  const status = page.getByRole('tablist', { name: '按需求状态筛选' });
+  await status.getByRole('button', { name: '更多' }).click();
+  await status.locator('xpath=following-sibling::div[1]').getByRole('button', { name: '待梳理', exact: true }).click();
   await expect(page.getByRole('button').filter({ hasText: 'REQ-003' })).toHaveCount(0);
-  await status.selectOption('all');
+  await status.getByRole('tab', { name: '全部', exact: true }).click();
   await find.fill(b.code);
   await page.getByRole('button', { name: '收起左侧需求列表' }).click();
   const select = page.getByLabel('快捷切换需求');
@@ -742,7 +744,7 @@ test('C06 a late response from order A cannot populate order B’s open preview'
   });
   try {
     await page.goto(project + 'work-orders&wo=' + a);
-    const preview = page.getByRole('button', { name: '预览完整 AI 接力指令' });
+    const preview = page.getByRole('button', { name: '预览接力指令' });
     const first = page.waitForRequest(r => r.url().endsWith('/' + a + '/brief'));
     await preview.click();
     await first;
@@ -755,10 +757,10 @@ test('C06 a late response from order A cannot populate order B’s open preview'
     await arrived;
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('接力验证乙');
-    await expect(dialog).not.toContainText('full-' + a);
-    await expect(dialog.getByRole('button', { name: '复制完整工单简报', exact: true })).toBeDisabled();
+    await expect(dialog).not.toContainText('relay-' + a);
+    await expect(dialog.getByRole('button', { name: '复制接力指令', exact: true })).toBeDisabled();
     releaseB();
-    await expect(dialog).toContainText('full-' + b);
+    await expect(dialog).toContainText('relay-' + b);
   } finally {
     releaseA();
     releaseB();

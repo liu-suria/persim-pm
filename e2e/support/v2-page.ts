@@ -1,5 +1,6 @@
 import { isValidViewKey } from '@persim/shared';
-import { expect, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type PlaywrightWorkerArgs } from '@playwright/test';
+import { issueDevToken } from './dev-token';
 
 export type V2View = { key: string; title: string; body: string; default?: boolean };
 
@@ -46,6 +47,31 @@ export async function createV2PageViaMcp(
   expect(pageId).toBeTruthy();
   await callTool(mcp, opts.url, headers, 'save_page_draft', { pageId, content });
   return pageId;
+}
+
+/**
+ * Gives pages that already exist (e.g. made through the workbench API with an endpoint) a
+ * one-screen v2 prototype each, saved through Product MCP `save_page_draft` as an agent does.
+ * Pages without a package cannot be finalized or released.
+ */
+export async function saveOneScreenDraftsViaMcp(
+  request: APIRequestContext,
+  playwright: PlaywrightWorkerArgs['playwright'],
+  baseURL: string | undefined,
+  projectId: string,
+  pages: Array<{ id: string; title: string }>,
+) {
+  const token = await issueDevToken(request, playwright, baseURL, projectId, { track: 'product', label: 'e2e-v2-draft' });
+  const mcp = await playwright.request.newContext({ baseURL: test.info().config.metadata.apiURL });
+  try {
+    const headers = { authorization: 'Bearer ' + token };
+    for (const page of pages) {
+      const content = v2PageHtml([{ key: 'main', title: page.title, body: '<main>' + escapeHtml(page.title) + '</main>', default: true }]);
+      await callTool(mcp, '/mcp', headers, 'save_page_draft', { pageId: page.id, content });
+    }
+  } finally {
+    await mcp.dispose();
+  }
 }
 
 /** Finalizes the page's current v2 package as a version (what a release freezes). */

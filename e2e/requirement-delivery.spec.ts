@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openRequirementSources } from './support/sections';
 
 test('a manager can read pilot evidence and download release A while release B stays active', async ({ page, request }) => {
   const post = async (url: string, data: Record<string, unknown>) => {
@@ -22,6 +23,7 @@ test('a manager can read pilot evidence and download release A while release B s
   await post(base + '/versions/' + version.id + '/rollouts', {requestId:'pilot',coverage:'第一家门店',
     releasedAt:'2022-03-02T00:00:00.000Z',evidence:'门店签收回单',requirementIds:[req.id]});
   await page.goto('/?project=' + project.id + '&tab=requirements&req=' + req.id);
+  await openRequirementSources(page);
   const facts = page.getByRole('region', {name:'需求的计划、评审与投放'});
   for (const value of ['门店试点','评审 B','定稿 PRD','第一家门店','门店签收回单']) await expect(facts).toContainText(value);
   await page.goto('/?project=' + project.id + '&tab=snapshots-share');

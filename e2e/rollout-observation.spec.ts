@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openRequirementSources } from './support/sections';
 
 test('从投放批次直接沿用、安排或跳过观察，重新打开可核对安排', async ({ request, page }) => {
   const post = async (url: string, data: object) => {
@@ -46,5 +47,6 @@ test('从投放批次直接沿用、安排或跳过观察，重新打开可核�
   const todo = page.locator('div.cursor-pointer').filter({hasText:'核实十家门店的签收率'}).getByRole('button',{name:'去处理'});
   await expect(todo).toHaveCount(1);
   await todo.click();
+  await openRequirementSources(page);
   await expect(page.getByRole('region', { name: '上线结果回看' }).getByLabel('实际发布批次')).not.toHaveValue('');
 });

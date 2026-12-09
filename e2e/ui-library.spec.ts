@@ -69,7 +69,7 @@ test.describe('UI template library', () => {
 test('renders the endpoint atomic control library with live palette and endpoint switching', async ({ page }) => {
   await page.goto('/?tab=skills');
   await page.getByRole('button', { name: '端级原子控件库', exact: true }).click();
-  await expect(page.getByText('端级原子控件库（10 类标准控件）')).toBeVisible();
+  await expect(page.getByText('端级原子控件库（移动端 + PC 管理后台共 14 类标准控件）')).toBeVisible();
   await expect(page.getByText('顶部导航栏')).toBeVisible();
   await expect(page.getByText('下划线标签栏')).toBeVisible();
   await page.getByRole('button', { name: '移动端 APP' }).click();

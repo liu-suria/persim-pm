@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openRequirementSources } from './support/sections';
 
 test('an accepted research receipt follows a candidate into a confirmed rollout', async ({ page, request }) => {
   const keyWarnings: string[] = [];
@@ -33,6 +34,7 @@ test('an accepted research receipt follows a candidate into a confirmed rollout'
   await decision.getByLabel('候选需求标题').fill('晚班签收登记');
   await decision.getByRole('button', { name: '转为候选需求' }).click();
   await decision.getByRole('link', { name: /查看关联需求/ }).click();
+  await openRequirementSources(page);
   const source = page.getByRole('region', { name: '研究来源' });
   await source.locator('summary').click();
   await expect(source).toContainText('试点登记 R2901');

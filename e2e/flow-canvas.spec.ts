@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { confirmAllAndPublish } from './support/release';
+import { saveOneScreenDraftsViaMcp } from './support/v2-page';
 
 async function post(request: APIRequestContext, url: string, data: Record<string, unknown>) {
   const res = await request.post(url, { data });
@@ -15,7 +16,7 @@ async function readFlow(request: APIRequestContext, boards: string): Promise<Sav
   return { ...flow, all: flatten(flow.nodes) };
 }
 
-test('主流程画布：两屏流程在评审站以真机流程图呈现，可缩放、复位、切换屏旁批注视图', async ({ page, request }) => {
+test('主流程画布：两屏流程在评审站以流程画板呈现，可缩放、复位、跟随全局导航、切换单屏交互，评审成员无编辑入口', async ({ page, request, playwright, baseURL }) => {
   const project = await post(request, '/api/projects', { name: '画布验证', slug: 'canvas-' + Date.now() });
   const base = '/api/projects/' + project.id;
   const req = await post(request, base + '/requirements', { title: '售后签收', initialPrdMarkdown: '# 售后签收' });
@@ -23,11 +24,9 @@ test('主流程画布：两屏流程在评审站以真机流程图呈现，可�
   const screens = [];
   for (const title of ['接单列表', '签收确认']) {
     const pg = await post(request, '/api/requirements/' + req.id + '/pages', { title, endpointId: endpoint.id });
-    const path = '/api/drafts/page_html/' + pg.id;
-    const draft = await (await request.get(path)).json();
-    expect((await request.put(path, { data: { content: '<html><body>' + title + '</body></html>', expectedRevision: draft.revision } })).ok()).toBeTruthy();
     screens.push(pg);
   }
+  await saveOneScreenDraftsViaMcp(request, playwright, baseURL, project.id, screens);
   await post(request, base + '/requirements/' + req.id + '/flows', {
     title: '签收流程', endpointId: endpoint.id,
     nodes: [{ pageId: screens[0].id }, { pageId: screens[1].id }],
@@ -39,9 +38,9 @@ test('主流程画布：两屏流程在评审站以真机流程图呈现，可�
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/?mode=formal-review&projectId=' + project.slug + '&view=requirements&req=' + req.id + '&page=' + screens[0].id);
-  const modes = page.getByRole('group', { name: '流程视图模式' });
+  const modes = page.getByRole('group', { name: '移动端原型视图' });
   await expect(modes).toBeVisible();
-  await expect(page.getByText('2 主步骤 · 2 屏')).toBeVisible();
+  await expect(page.getByText('2 步 · 2 屏')).toBeVisible();
   await expect(page.getByText(/W-001-v1\s*接单列表/).first()).toBeVisible();
   await expect(page.getByText(/W-002-v1\s*签收确认/).first()).toBeVisible();
   await expect(page.getByText('流程闭环终点')).toBeVisible();
@@ -57,42 +56,47 @@ test('主流程画布：两屏流程在评审站以真机流程图呈现，可�
   await reset.click();
   await expect(reset).toHaveText('100%');
 
-  // A member who may edit gets the quick-edit actions on the flowchart view only.
-  await expect(page.getByRole('button', { name: '+ 入口' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '重置排布' })).toBeVisible();
+  // The board layout is saved through workbench-only routes, so a review member on the frozen
+  // release gets no quick edits or layout reset (editing is covered in the live preview below).
+  await expect(page.getByRole('button', { name: '+ 入口' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '重置排布' })).toHaveCount(0);
 
   // The global navigation follows the chosen step.
-  const nav = page.getByRole('complementary').filter({ has: page.getByRole('heading', { name: '全局流程导航' }) });
-  await expect(nav).toContainText('1/2');
-  await nav.getByRole('button', { name: /2 W-002-v1/ }).click();
-  await expect(nav).toContainText('2/2');
+  await page.getByTitle('展开右侧全局流程导航').click();
+  const nav = page.locator('aside').filter({ has: page.getByRole('heading', { name: '全局流程导航' }) });
+  await expect(nav).toBeVisible();
+  await nav.getByTitle(/^点击定位：W-002-v1/).click();
   await expect(nav).toContainText('W-002-v1 · 签收确认');
+  // The navigation pane lists the closing step too; fold it so the view checks below see the board only.
+  await nav.getByTitle('收起全局导航').click();
+  await expect(nav).toHaveCount(0);
 
-  await modes.getByRole('button', { name: '屏旁批注' }).click();
-  await expect(page.getByRole('button', { name: '+ 入口' })).toHaveCount(0);
-  await expect(page.getByText(/签收确认/).first()).toBeVisible();
-  await modes.getByRole('button', { name: '真机流程图' }).click();
-  await expect(page.getByRole('button', { name: '+ 入口' })).toBeVisible();
+  await modes.getByRole('button', { name: '单屏交互' }).click();
+  await expect(page.getByText('流程闭环终点')).toHaveCount(0);
+  // The mode switch keeps the page being reviewed (the first screen); check the prototype itself, not
+  // a neighbour's title on the next-screen button.
+  const single = page.locator('iframe[data-prototype-frame="' + screens[0].id + '"]').filter({ visible: true }).first();
+  await expect(single.contentFrame().locator('main')).toHaveText('接单列表');
+  await modes.getByRole('button', { name: '流程画板' }).click();
+  // A hidden copy of the closing marker can sit in the DOM beside the visible board; count the visible one.
+  await expect(page.getByText('流程闭环终点').filter({ visible: true })).toHaveCount(1);
 });
 
-test('主流程画布：可编辑成员添加入口框（连向首屏）与判断菱形，画布显示并保存到流程', async ({ page, request }) => {
+test('主流程画布：工作台编辑者在实时预览添加入口框（连向首屏）与判断菱形，画布显示并保存到流程', async ({ page, request, playwright, baseURL }) => {
   const project = await post(request, '/api/projects', { name: '画布编辑', slug: 'canvas-edit-' + Date.now() });
   const base = '/api/projects/' + project.id;
   const req = await post(request, base + '/requirements', { title: '售后签收', initialPrdMarkdown: '# 售后签收' });
   const endpoint = await post(request, base + '/endpoints', { name: '师傅端', kind: 'miniprogram', code: 'worker', codePrefix: 'W' });
   const pg = await post(request, '/api/requirements/' + req.id + '/pages', { title: '接单列表', endpointId: endpoint.id });
-  const path = '/api/drafts/page_html/' + pg.id;
-  const draft = await (await request.get(path)).json();
-  expect((await request.put(path, { data: { content: '<html><body>接单</body></html>', expectedRevision: draft.revision } })).ok()).toBeTruthy();
+  await saveOneScreenDraftsViaMcp(request, playwright, baseURL, project.id, [pg]);
   const boards = base + '/requirements/' + req.id + '/flows';
   await post(request, boards, { title: '签收流程', endpointId: endpoint.id, nodes: [{ pageId: pg.id }] });
   await confirmAllAndPublish(request, project.id);
-  const password = 'Canvas-Editor-2468!';
-  await post(request, base + '/members', { username: 'canvas-editor', role: 'pm', password });
-  await post(page.request, base + '/review-login', { username: 'canvas-editor', password });
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/?mode=formal-review&projectId=' + project.slug + '&view=requirements&req=' + req.id + '&page=' + pg.id);
+  // Quick edits save through workbench-only routes, so they are made in the workbench's live preview
+  // (a local workbench without sign-in), not by a review member on the frozen release.
+  await page.goto('/preview/' + project.slug + '?view=requirements&req=' + req.id + '&page=' + pg.id);
   await page.getByRole('button', { name: '+ 入口' }).click();
   await page.getByPlaceholder('入口名称（如：首页 Banner / 服务包）').fill('首页 Banner');
   const target = page.locator('select').filter({ has: page.locator('option', { hasText: '暂不连线' }) });
@@ -115,21 +119,16 @@ test('主流程画布：可编辑成员添加入口框（连向首屏）与判�
   expect(flow.edges ?? []).toContainEqual(expect.objectContaining({ sourceNodeId: entryNode!.id, targetNodeId: screenNode!.id }));
 });
 
-test('主流程画布：选中入口框后手动连线到首屏，拖动保存坐标，重置排布清除坐标', async ({ page, request }) => {
+test('主流程画布：选中入口框后手动连线到首屏，拖动保存坐标，重置排布清除坐标', async ({ page, request, playwright, baseURL }) => {
   const project = await post(request, '/api/projects', { name: '画布连线', slug: 'canvas-link-' + Date.now() });
   const base = '/api/projects/' + project.id;
   const req = await post(request, base + '/requirements', { title: '售后签收', initialPrdMarkdown: '# 售后签收' });
   const endpoint = await post(request, base + '/endpoints', { name: '师傅端', kind: 'miniprogram', code: 'worker', codePrefix: 'W' });
   const pg = await post(request, '/api/requirements/' + req.id + '/pages', { title: '接单列表', endpointId: endpoint.id });
-  const path = '/api/drafts/page_html/' + pg.id;
-  const draft = await (await request.get(path)).json();
-  expect((await request.put(path, { data: { content: '<html><body>接单</body></html>', expectedRevision: draft.revision } })).ok()).toBeTruthy();
+  await saveOneScreenDraftsViaMcp(request, playwright, baseURL, project.id, [pg]);
   const boards = base + '/requirements/' + req.id + '/flows';
   await post(request, boards, { title: '签收流程', endpointId: endpoint.id, nodes: [{ pageId: pg.id }] });
   await confirmAllAndPublish(request, project.id);
-  const password = 'Canvas-Linker-2468!';
-  await post(request, base + '/members', { username: 'canvas-linker', role: 'pm', password });
-  await post(page.request, base + '/review-login', { username: 'canvas-linker', password });
   const entryOf = async () => {
     const flow = await readFlow(request, boards);
     const entry = flow.all.find(n => n.nodeKind === 'entry' && n.nodeLabel === '消息推送');
@@ -138,7 +137,9 @@ test('主流程画布：选中入口框后手动连线到首屏，拖动保存�
   };
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/?mode=formal-review&projectId=' + project.slug + '&view=requirements&req=' + req.id + '&page=' + pg.id);
+  // Quick edits save through workbench-only routes, so they are made in the workbench's live preview
+  // (a local workbench without sign-in), not by a review member on the frozen release.
+  await page.goto('/preview/' + project.slug + '?view=requirements&req=' + req.id + '&page=' + pg.id);
   await page.getByRole('button', { name: '+ 入口' }).click();
   await page.getByPlaceholder('入口名称（如：首页 Banner / 服务包）').fill('消息推送');
   await page.getByRole('button', { name: '添加到流程图' }).click();
@@ -171,9 +172,18 @@ test('主流程画布：选中入口框后手动连线到首屏，拖动保存�
     const { entry } = await entryOf();
     return typeof entry?.posX === 'number' && typeof entry?.posY === 'number';
   }).toBe(true);
+  const before = await entryOf();
   await page.getByRole('button', { name: '重置排布' }).click();
   await expect.poll(async () => {
     const { flow } = await entryOf();
     return flow.all.every(n => n.posX == null && n.posY == null);
   }).toBe(true);
+  // Resetting clears coordinates only: the same entry, screen and link are still there.
+  const after = await entryOf();
+  expect(after.entry?.id).toBe(before.entry?.id);
+  expect(after.screen?.id).toBe(before.screen?.id);
+  expect(after.flow.all.map(n => n.id).sort()).toEqual(before.flow.all.map(n => n.id).sort());
+  expect(after.flow.edges ?? []).toContainEqual(
+    expect.objectContaining({ sourceNodeId: before.entry!.id, targetNodeId: before.screen!.id, conditionLabel: '有新单' }),
+  );
 });
