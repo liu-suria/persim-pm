@@ -1,12 +1,13 @@
 import { confirmAllAndPublish } from './support/release';
 import { issueDevToken } from './support/dev-token';
+import { createV2PageViaMcp, finalizePage } from './support/v2-page';
 import { expect, test } from '@playwright/test';
 
 const SLUG = 'persim-demo';
 const PASSWORD = 'Password123!';
 
-const variantHtml = (label: string, color: string) =>
-  `<!doctype html><html><body style="margin:0;background:${color};font:24px sans-serif"><h1>主视觉 ${label}</h1></body></html>`;
+const variantBody = (label: string, color: string) =>
+  `<main style="margin:0;min-height:100vh;background:${color};font:24px sans-serif"><h1>主视觉 ${label}</h1></main>`;
 
 // v2.7.13: the 2–3 draft hero visuals from "先出 2~3 版主视觉小样" are compared side by side
 // on the review site, and a reviewer's preference is stored as a page annotation.
@@ -28,37 +29,20 @@ test('a reviewer compares draft hero visuals side by side and records a preferen
   const seeded = (Array.isArray(listed) ? listed : listed.requirements) as Array<{ id: string; code: string }>;
   const requirementId = (seeded.find(r => r.code === 'REQ-001') ?? (reviewData.requirements as Array<{ id: string }>)[0]).id;
 
-  // The AI delivers the variants as sub-screens of one page (style-a/b/c.html), via MCP.
+  // The AI delivers the variants as views of one v2 page (style-a/b/c), via MCP.
   const token = await issueDevToken(request, playwright, baseURL, pid, { track: 'product', label: 'e2e-hero' });
-  const mcp = await playwright.request.newContext({ baseURL: test.info().config.metadata.apiURL, extraHTTPHeaders: { authorization: `Bearer ${token}` } });
-  const created = await mcp.post('/mcp', {
-    data: {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'tools/call',
-      params: {
-        name: 'create_or_update_page',
-        arguments: {
-          projectId: pid,
-          requirementId,
-          code: 'E2E-HERO',
-          title: '首屏主视觉小样',
-          entryFile: 'style-a.html',
-          content: variantHtml('A', '#fde68a'),
-          entries: [
-            { code: 'STYLE-A', title: '风格 A · 暖色', file: 'style-a.html', html: variantHtml('A', '#fde68a') },
-            { code: 'STYLE-B', title: '风格 B · 冷色', file: 'style-b.html', html: variantHtml('B', '#bfdbfe') },
-            { code: 'STYLE-C', title: '风格 C · 极简', file: 'style-c.html', html: variantHtml('C', '#e5e7eb') },
-          ],
-        },
-      },
-    },
+  const mcp = await playwright.request.newContext({ baseURL: test.info().config.metadata.apiURL });
+  // A fresh code per run: a retry must not land on the page (and votes) an earlier attempt left behind.
+  const pageId = await createV2PageViaMcp(mcp, {
+    url: '/mcp', token, requirementId, code: 'E2E-HERO-' + crypto.randomUUID().slice(0, 8).toUpperCase(), title: '首屏主视觉小样',
+    views: [
+      { key: 'style-a', title: '风格 A · 暖色', body: variantBody('A', '#fde68a'), default: true },
+      { key: 'style-b', title: '风格 B · 冷色', body: variantBody('B', '#bfdbfe') },
+      { key: 'style-c', title: '风格 C · 极简', body: variantBody('C', '#e5e7eb') },
+    ],
   });
-  const rpc = await created.json();
-  expect(rpc.result?.isError, JSON.stringify(rpc)).toBeFalsy();
-  const pageId = (JSON.parse(rpc.result.content[0].text).page?.id ?? JSON.parse(rpc.result.content[0].text).pageId) as string;
-  expect(pageId).toBeTruthy();
   await mcp.dispose();
+  await finalizePage(request, pageId);
   // The formal review site serves the activated release snapshot.
   await confirmAllAndPublish(request, pid, 'e2e hero');
 
@@ -69,7 +53,7 @@ test('a reviewer compares draft hero visuals side by side and records a preferen
   await expect(page).toHaveURL(/view=home/);
 
   await page.goto(`/?mode=formal-review&projectId=${SLUG}&view=pages&page=${pageId}`);
-  await page.getByRole('button', { name: '主视觉小样对比 (3)' }).click();
+  await page.getByRole('button', { name: '主视觉对比 (3)' }).click();
 
   const dialog = page.getByRole('dialog', { name: '主视觉小样对比' });
   await expect(dialog).toBeVisible();
@@ -77,7 +61,7 @@ test('a reviewer compares draft hero visuals side by side and records a preferen
   const cards = dialog.getByTestId('hero-variant-card');
   await expect(cards).toHaveCount(3);
   await expect(cards.nth(0)).toContainText('方案 A');
-  await expect(cards.nth(2)).toContainText('style-c.html');
+  await expect(cards.nth(2).getByText('style-c · 风格 C · 极简', { exact: true })).toBeVisible();
 
   // Equal scale: every variant frame is laid out at the same size.
   const frames = dialog.locator('iframe');
@@ -87,6 +71,10 @@ test('a reviewer compares draft hero visuals side by side and records a preferen
     expect(box).not.toBeNull();
     expect(Math.abs(box!.width - boxes[0]!.width)).toBeLessThan(1);
     expect(Math.abs(box!.height - boxes[0]!.height)).toBeLessThan(1);
+  }
+  // Each frame renders its own view, not the page's default one.
+  for (const [i, label] of ['A', 'B', 'C'].entries()) {
+    await expect(frames.nth(i).contentFrame().getByRole('heading', { name: '主视觉 ' + label })).toBeVisible();
   }
 
   await dialog.getByRole('button', { name: '选择方案 B为首选' }).click();
@@ -101,7 +89,7 @@ test('a reviewer compares draft hero visuals side by side and records a preferen
   const annotations = (await (await request.get(`/api/projects/${pid}/annotations?pageId=${pageId}`)).json())
     .annotations as Array<{ category: string; entryName: string; content: string; authorName: string }>;
   const pick = annotations.find(a => a.category === 'style_pick');
-  expect(pick).toMatchObject({ entryName: 'style-b.html', authorName: '主视觉评审' });
+  expect(pick).toMatchObject({ entryName: 'style-b', authorName: '主视觉评审' });
   expect(pick!.content).toContain('首选「方案 B」');
 
   // The link with ?compare=hero reopens the comparison; Escape closes it.
