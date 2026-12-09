@@ -37,4 +37,14 @@ function dropRetiredColumns(db: DatabaseSync) {
 
 export const STEPS_2026_12_LEGACY_C: SchemaMigrationStep[] = [
   { version: '2026_12_legacy_c_retired_columns', apply: dropRetiredColumns },
+  {
+    // A finalized version's package is what it froze: it is written with the version and never pointed elsewhere.
+    version: '2026_12_legacy_c_milestone_package_frozen',
+    apply(db) {
+      db.exec(`CREATE TRIGGER IF NOT EXISTS trg_milestone_package_frozen
+        BEFORE UPDATE OF package_id ON milestones
+        WHEN NEW.package_id IS NOT NULL AND NEW.package_id IS NOT OLD.package_id
+        BEGIN SELECT RAISE(ABORT, 'milestone package is frozen'); END`);
+    }
+  },
 ];

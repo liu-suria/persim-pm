@@ -92,9 +92,15 @@ export function prepareReviewContent(
     if (!packageId || !pkg) throw new CommandError('页面的定稿版本是旧格式，请重新定稿：' + page.code, 409);
     const missing = missingLocalReferences(db, packageId);
     if (missing.length) throw new CommandError('页面引用的本地文件不在定稿包里，请重新定稿：' + page.code + ' → ' + missing.slice(0, 5).join('、'), 409);
-    const index = readPackageFile(db, packageId, 'index.html');
+    // Every text file the page can render (index.html, and SVG/CSS/JSON the renderer may inline) is scanned.
+    const textPaths = (db.prepare(
+      "SELECT path FROM page_package_files WHERE package_id = ? AND (path = 'index.html' OR lower(path) GLOB '*.svg' OR lower(path) GLOB '*.css' OR lower(path) GLOB '*.json')"
+    ).all(packageId) as Array<{ path: string }>).map(row => row.path);
     const refs = new Set([...listPackageSharedRefs(db, packageId).map(r => r.logical_path.toLowerCase()),
-      ...sharedRefsInHtml(index ? Buffer.from(index.bytes).toString('utf8') : '')]);
+      ...textPaths.flatMap(path => {
+        const file = readPackageFile(db, packageId, path);
+        return file ? sharedRefsInHtml(Buffer.from(file.bytes).toString('utf8')) : [];
+      })]);
     const unpinned = [...refs].filter(path => !pins[path]);
     if (unpinned.length) throw new CommandError('页面引用的共享资源尚未发布：' + page.code + ' → ' + unpinned.slice(0, 5).join('、'), 409);
     page.bundleHash = pkg.package_hash;

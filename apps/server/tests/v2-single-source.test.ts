@@ -7,7 +7,7 @@ import type { FastifyInstance, HTTPMethods } from 'fastify';
 import { createApp } from './fixtures/authenticated-setup.js';
 import { saveAtomicPage } from './fixtures/atomic-page.js';
 import { baselineFinalizeLegacyVersions } from '../src/modules/drafts/baseline-finalize.js';
-import { resolvePagePackage } from '../src/modules/prototype-v2/page-source.js';
+import { isReleasedPagePackage, resolvePagePackage } from '../src/modules/prototype-v2/page-source.js';
 
 /**
  * Pages have one source: a sealed v2 package. Finalize records it, a release freezes it, render and assets
@@ -193,4 +193,39 @@ it('a requirement or page a review release still contains cannot be purged', asy
   assert.equal(purge.statusCode, 409, purge.body);
   assert.equal(purge.json().code, 'in_release');
   assert.ok(app.db.prepare("SELECT 1 FROM milestones WHERE entity_type='requirement_prd' AND entity_id=?").get(req));
+});
+
+it('a baseline skips a page whose head package was made after that version was finalized', async () => {
+  saveAtomicPage(app.db, page, plain('A'));
+  await confirm('page_html', page);
+  const legacy = latestPageMilestone();
+  app.db.prepare("UPDATE milestones SET package_id = NULL, confirmed_at = '2000-01-01T00:00:00.000Z' WHERE id = ?").run(legacy.id);
+  for (const dryRun of [true, false]) {
+    const report = baselineFinalizeLegacyVersions(app.db, { projectId: project, dryRun });
+    assert.deepEqual(report.baselined, []);
+    assert.deepEqual(report.skipped.map(s => s.reason), ['draft_changed']);
+  }
+  assert.equal(latestPageMilestone().id, legacy.id);
+});
+
+it('a release page shows only the package its own finalized version froze, and that link cannot be repointed', async () => {
+  const packageA = saveAtomicPage(app.db, page, plain('A')).packageId;
+  await confirm('page_html', page);
+  const packageB = saveAtomicPage(app.db, page, plain('B')).packageId;
+  await confirm('page_html', page);
+  const v1 = { id: page, confirmedVersion: 1 };
+  assert.equal(isReleasedPagePackage(app.db, project, { ...v1, packageId: packageA }), true);
+  assert.equal(isReleasedPagePackage(app.db, project, { ...v1, packageId: packageB }), false, 'a later version is not v1');
+  assert.equal(isReleasedPagePackage(app.db, project, { ...v1, packageId: null }), false);
+  assert.throws(() => app.db.prepare("UPDATE milestones SET package_id = ? WHERE entity_type='page_html' AND entity_id = ? AND version = 1")
+    .run(packageB, page), /milestone package is frozen/);
+});
+
+it('publishing refuses a shared asset referenced from a package file that the release does not pin', async () => {
+  const sprite = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><image href="persim:shared/brand/logo.png"/></svg>');
+  saveAtomicPage(app.db, page, html('A'), { assets: { 'assets/t.svg': sprite } });
+  await confirm('page_html', page);
+  const publish = await send('POST', base + '/snapshots', { activate: true, acknowledgeUnconfirmed: true });
+  assert.equal(publish.statusCode, 409, publish.body);
+  assert.match(publish.body, /brand\/logo\.png/);
 });

@@ -40,11 +40,19 @@ export function isPagePackage(db: DatabaseSync, packageId: string, projectId: st
   return Boolean(pkg && pkg.format_version === 2 && pkg.sealed_at && pkg.page_id === pageId && pkg.project_id === projectId);
 }
 
-/** A package one of the page's finalized versions recorded: the only kind a review release may show. */
-export function isFinalizedPagePackage(db: DatabaseSync, packageId: string, projectId: string, pageId: string): boolean {
-  return isPagePackage(db, packageId, projectId, pageId) && Boolean(db.prepare(
-    "SELECT 1 FROM milestones WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND package_id = ? LIMIT 1"
-  ).get(projectId, pageId, packageId));
+/**
+ * A release page shows exactly the package its finalized version froze: the milestone of that page and
+ * version must record this package. Anything else (no package, a draft, another version's) is an archive.
+ */
+export function isReleasedPagePackage(
+  db: DatabaseSync,
+  projectId: string,
+  item: { id: string; packageId?: string | null; confirmedVersion: number }
+): boolean {
+  if (!item.packageId || !isPagePackage(db, item.packageId, projectId, item.id)) return false;
+  return Boolean(db.prepare(
+    "SELECT 1 FROM milestones WHERE project_id = ? AND entity_type = 'page_html' AND entity_id = ? AND version = ? AND package_id = ?"
+  ).get(projectId, item.id, item.confirmedVersion, item.packageId));
 }
 
 /**
@@ -59,7 +67,7 @@ export function resolvePagePackage(
   if (snapshot) {
     const item = snapshot.manifest.pages.find(p => p.id === pageId);
     if (!item) return { ok: false, status: 404, error: '页面不在当前评审版本中' };
-    if (!item.packageId || !isFinalizedPagePackage(db, item.packageId, projectId, pageId)) {
+    if (!item.packageId || !isReleasedPagePackage(db, projectId, item)) {
       return { ok: false, status: 410, error: ARCHIVED_RELEASE_ERROR };
     }
     return { ok: true, packageId: item.packageId, mode: 'snapshot', pins: snapshot.manifest.sharedAssetPins };
