@@ -175,7 +175,7 @@ export function ToolbarIdentityRow({
     if (showPrd) w += 105;
     if (!isMobile && breadcrumbSegments.length > 0) w += 220;
     w += 240; // pin + spec + controls + padding
-    w += 84 + Math.max(2, navItems.length) * 86;
+    w += 210; // fixed-width hover dropdown ScreenNavStrip
     return w;
   })();
 
