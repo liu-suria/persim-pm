@@ -52,9 +52,20 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   align-items: flex-end;
   gap: 12px 16px;
 }
+@keyframes persim-filter-more-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
 [data-ctrl="filter-bar"] > [data-slot="more"] {
   padding-top: 10px;
   border-top: 1px dashed var(--ui-border, #e7e5e4);
+  animation: persim-filter-more-in var(--spring-glide-duration, 320ms) var(--spring-glide, ease-out);
 }
 [data-ctrl="filter-bar"] [data-slot="field"] {
   display: flex;
@@ -139,6 +150,9 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   border-bottom: 1px solid var(--ui-border, #e7e5e4);
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
+}
+[data-ctrl="data-table"] tbody tr {
+  transition: background-color 140ms var(--ease-out, ease);
 }
 [data-ctrl="data-table"] tbody tr:last-child td { border-bottom: 0; }
 [data-ctrl="data-table"] tbody tr:hover { background: var(--ui-primary-soft, var(--ui-fill, #fafaf9)); }`,

@@ -204,7 +204,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                 setNotificationsOpen(true);
               }}
               title="消息通知"
-              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 transition hover:bg-[#f8f5f0] hover:text-slate-900"
+              className="ui-press relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 transition hover:bg-[#f8f5f0] hover:text-slate-900"
             >
               <Bell className="h-4 w-4 text-slate-500" />
               {unreadNotificationsCount > 0 && (
@@ -224,7 +224,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                 setAccountMenuOpen(false);
                 setAnnotationsOpen(true);
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-slate-700 transition hover:bg-[#f8f5f0] hover:text-slate-900"
+              className="ui-press inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-slate-700 transition hover:bg-[#f8f5f0] hover:text-slate-900"
             >
               <MessageSquareText className="h-4 w-4 text-slate-500" />
               <span className="hidden lg:inline">评论</span>
@@ -251,7 +251,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                   if (!hasRecordMenu) setLogsModalTab('updates');
                   else setRecordsOpen((v) => !v);
                 }}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition cursor-pointer ${
+                className={`ui-press inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition cursor-pointer ${
                   recordsOpen ? 'bg-canvas text-ink' : 'text-ink-secondary hover:bg-canvas hover:text-ink'
                 }`}
               >
@@ -317,7 +317,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
             <button
               type="button"
               aria-label="快速跳转" onClick={() => setQuickJumpOpen(true)}
-              className="h-8 items-center gap-1.5 rounded-lg border border-line-control bg-wash px-2.5 text-xs font-medium text-ink-secondary transition hover:border-line-strong hover:bg-white hover:text-ink inline-flex cursor-pointer"
+              className="ui-press h-8 items-center gap-1.5 rounded-lg border border-line-control bg-wash px-2.5 text-xs font-medium text-ink-secondary transition hover:border-line-strong hover:bg-white hover:text-ink inline-flex cursor-pointer"
               title="按编号、旧编号或页面名快速跳转（Cmd+K / Ctrl+K）"
             >
               <Search className="h-3.5 w-3.5 text-ink-muted" />
@@ -346,7 +346,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                     setAccountMenuOpen(false);
                     toggleOnClick(setToolsMenuOpen);
                   }}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition ${
+                  className={`ui-press inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition ${
                     toolsMenuOpen
                       ? 'bg-[#f8f5f0] text-slate-900'
                       : 'text-slate-700 hover:bg-[#f8f5f0] hover:text-slate-900'
@@ -445,7 +445,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
                       toggleOnClick(setAccountMenuOpen);
                     }}
                     aria-label={`账号：${member.displayName || member.username}`}
-                    className={`inline-flex h-8 items-center gap-2 rounded-full border px-2 pr-2.5 text-xs font-medium transition ${
+                    className={`ui-press inline-flex h-8 items-center gap-2 rounded-full border px-2 pr-2.5 text-xs font-medium transition ${
                       accountMenuOpen
                         ? 'border-[#d6cfc4] bg-canvas text-slate-900'
                         : 'border-transparent hover:border-[#e8e1d7] hover:bg-canvas text-slate-700'

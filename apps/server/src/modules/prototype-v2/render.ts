@@ -86,9 +86,30 @@ function buildLayerStyleBlock(
     ? 'html, body, * { scrollbar-width: none !important; -ms-overflow-style: none !important; }\nhtml::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }'
     : 'html, body, * { scrollbar-width: thin; scrollbar-color: rgba(100,116,139,.28) transparent; }\n*::-webkit-scrollbar { width: 6px; height: 6px; }\n*::-webkit-scrollbar-track { background: transparent; }\n*::-webkit-scrollbar-thumb { background: rgba(100,116,139,.28); border-radius: 999px; }\n*::-webkit-scrollbar-thumb:hover { background: rgba(100,116,139,.48); }';
 
+  const motionTokenDecls = [
+    '  --spring-snap: linear(0, 0.0543, 0.1756, 0.3201, 0.4626, 0.59, 0.697, 0.7828, 0.8491, 0.8987, 0.9346, 0.9598, 0.977, 0.9883, 1);',
+    '  --spring-snap-duration: 229ms;',
+    '  --spring-glide: linear(0, 0.0361, 0.1235, 0.2385, 0.3627, 0.4835, 0.5936, 0.6895, 0.7703, 0.8365, 0.8895, 0.931, 0.9628, 0.9866, 1);',
+    '  --spring-glide-duration: 320ms;',
+    '  --spring-flow: linear(0, 0.0218, 0.0789, 0.1604, 0.2564, 0.3584, 0.4601, 0.5567, 0.6451, 0.7235, 0.7911, 0.8481, 0.895, 0.9329, 0.9629, 0.9862, 1);',
+    '  --spring-flow-duration: 460ms;',
+    '  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);',
+    '  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);',
+  ].join('\n');
+
+  const reducedMotionCss = [
+    '@media (prefers-reduced-motion: reduce) {',
+    '  :root {',
+    '    --spring-snap-duration: 1ms;',
+    '    --spring-glide-duration: 1ms;',
+    '    --spring-flow-duration: 1ms;',
+    '  }',
+    '}',
+  ].join('\n');
+
   const chunks: string[] = [
     '@layer persim.reset, persim.tokens, persim.library, project.shared;',
-    `@layer persim.reset {\n:root {\n${varDecls}\n}\n*, *::before, *::after { box-sizing: border-box; }\nhtml, body { margin: 0; padding: 0; }${isTouchShell ? '' : `\n${scrollbarCss}`}\n}`,
+    `@layer persim.reset {\n:root {\n${varDecls}\n${motionTokenDecls}\n}\n${reducedMotionCss}\n*, *::before, *::after { box-sizing: border-box; }\nhtml, body { margin: 0; padding: 0; }${isTouchShell ? '' : `\n${scrollbarCss}`}\n}`,
   ];
 
   if (endpointId) {

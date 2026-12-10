@@ -1,10 +1,81 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, FileText, GitBranch } from 'lucide-react';
+import { useSlidingIndicator } from '../../components/ui/motion';
 import { CanvasViewControls } from './CanvasViewControls';
 import type { BoardViewMode } from './FlowBoardToolbar';
 import { FlowUpstreamChips } from './FlowPortalCards';
 import { ScreenNavStrip } from './ScreenNavStrip';
 import type { PrototypeStageModel } from './usePrototypeStageModel';
+
+type FlowRoleFilterValue = 'all' | 'new' | 'modified' | 'reused';
+
+function FlowRoleFilter({
+  value,
+  counts,
+  onChange,
+}: {
+  value: FlowRoleFilterValue;
+  counts: { total: number; new: number; modified: number; reused: number };
+  onChange: (next: FlowRoleFilterValue) => void;
+}) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  const pillStyle = useSlidingIndicator(groupRef, value, true);
+
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <div ref={groupRef} className="relative flex items-center gap-0.5 rounded-md bg-subtle p-0.5 text-[11px]">
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0.5 left-0 rounded bg-white shadow-2xs will-change-transform"
+          style={pillStyle}
+        />
+        <button
+          type="button"
+          data-tab-key="all"
+          onClick={() => onChange('all')}
+          className={`ui-press relative z-10 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
+            value === 'all' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
+          }`}
+        >
+          全部 {counts.total}
+        </button>
+        <button
+          type="button"
+          data-tab-key="new"
+          onClick={() => onChange('new')}
+          className={`ui-press relative z-10 inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
+            value === 'new' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
+          }`}
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          新增 {counts.new}
+        </button>
+        <button
+          type="button"
+          data-tab-key="modified"
+          onClick={() => onChange('modified')}
+          className={`ui-press relative z-10 inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
+            value === 'modified' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
+          }`}
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+          改版 {counts.modified}
+        </button>
+        <button
+          type="button"
+          data-tab-key="reused"
+          onClick={() => onChange('reused')}
+          className={`ui-press relative z-10 inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
+            value === 'reused' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
+          }`}
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-stone-400" />
+          复用 {counts.reused}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Single-Row Prototype Toolbar:
@@ -122,50 +193,12 @@ export function ToolbarIdentityRow({
   };
 
   const flowFilterControls = showFlowRoleFilter ? (
-      <div className="flex shrink-0 items-center gap-1.5">
-        <div className="flex items-center gap-0.5 rounded-md bg-subtle p-0.5 text-[11px]">
-          <button
-            type="button"
-            onClick={() => setFlowRoleFilter('all')}
-            className={`rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
-              flowRoleFilter === 'all' ? 'bg-white text-ink shadow-2xs' : 'text-ink-secondary hover:text-ink'
-            }`}
-          >
-            全部 {activeFlowCounts.total}
-          </button>
-          <button
-            type="button"
-            onClick={() => setFlowRoleFilter('new')}
-            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
-              flowRoleFilter === 'new' ? 'bg-white text-ink shadow-2xs' : 'text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            新增 {activeFlowCounts.new}
-          </button>
-          <button
-            type="button"
-            onClick={() => setFlowRoleFilter('modified')}
-            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
-              flowRoleFilter === 'modified' ? 'bg-white text-ink shadow-2xs' : 'text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-            改版 {activeFlowCounts.modified}
-          </button>
-          <button
-            type="button"
-            onClick={() => setFlowRoleFilter('reused')}
-            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold transition cursor-pointer ${
-              flowRoleFilter === 'reused' ? 'bg-white text-ink shadow-2xs' : 'text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-stone-400" />
-            复用 {activeFlowCounts.reused}
-          </button>
-        </div>
-      </div>
-    ) : null;
+    <FlowRoleFilter
+      value={flowRoleFilter}
+      counts={activeFlowCounts}
+      onChange={setFlowRoleFilter}
+    />
+  ) : null;
 
   return (
     <div ref={toolbarRef} className="flex w-full flex-col bg-wash">
@@ -177,7 +210,7 @@ export function ToolbarIdentityRow({
           type="button"
           onClick={() => void handleCopyCode()}
           title={isFlowStoryboardActive ? '点击复制当前主流程编号' : '点击复制当前页面编号'}
-          className="inline-flex h-[28px] shrink-0 cursor-copy items-center gap-1.5 rounded-md border border-line-control bg-white px-2.5 font-mono text-xs font-semibold text-ink transition hover:border-line-strong hover:bg-canvas"
+          className="ui-press inline-flex h-[28px] shrink-0 cursor-copy items-center gap-1.5 rounded-md border border-line-control bg-white px-2.5 font-mono text-xs font-semibold text-ink transition hover:border-line-strong hover:bg-canvas"
         >
           {copied ? (
             <Check className="ui-check h-3.5 w-3.5 text-emerald-600" />
@@ -218,7 +251,7 @@ export function ToolbarIdentityRow({
                 type="button"
                 onClick={() => openSingleScreen(prevFlowScreen.pageId)}
                 title={`前一屏：${prevFlowScreen.code} ${prevFlowScreen.title}（快捷键 ←）`}
-                className="inline-flex h-[28px] max-w-[180px] items-center gap-1 rounded-md border border-line-control bg-white px-2 text-[11px] font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
+                className="ui-press inline-flex h-[28px] max-w-[180px] items-center gap-1 rounded-md border border-line-control bg-white px-2 text-[11px] font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
               >
                 <ChevronLeft className="h-3.5 w-3.5 shrink-0 text-stone-400" />
                 <span className="truncate font-semibold text-ink">{prevFlowScreen.title}</span>
@@ -232,7 +265,7 @@ export function ToolbarIdentityRow({
                 type="button"
                 onClick={() => openSingleScreen(nextFlowScreen.pageId)}
                 title={`后一屏：${nextFlowScreen.code} ${nextFlowScreen.title}（快捷键 →）`}
-                className="inline-flex h-[28px] max-w-[180px] items-center gap-1 rounded-md border border-line-control bg-white px-2 text-[11px] font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
+                className="ui-press inline-flex h-[28px] max-w-[180px] items-center gap-1 rounded-md border border-line-control bg-white px-2 text-[11px] font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
               >
                 <span className="truncate font-semibold text-ink">{nextFlowScreen.title}</span>
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 text-stone-400" />
@@ -261,7 +294,7 @@ export function ToolbarIdentityRow({
                   type="button"
                   onClick={() => onOpenRequirementPrd(requirement.id)}
                   title={`查看 ${requirement.code} ${requirement.title} ${isQuickSpec ? '变更说明' : 'PRD'}`}
-                  className="inline-flex h-[28px] items-center gap-1.5 rounded-md border border-line-control bg-white px-2.5 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
+                  className="ui-press inline-flex h-[28px] items-center gap-1.5 rounded-md border border-line-control bg-white px-2.5 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
                 >
                   <FileText className="h-3.5 w-3.5 text-ink-muted" />
                   <span>{isQuickSpec ? '变更说明' : 'PRD'}</span>
@@ -272,7 +305,7 @@ export function ToolbarIdentityRow({
                   type="button"
                   onClick={() => onDownloadPrd(requirement)}
                   title={`下载 ${requirement.code} ${isQuickSpec ? '变更单' : 'PRD'}`}
-                  className="inline-flex h-[28px] items-center justify-center rounded-md border border-line-control bg-white px-2 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
+                  className="ui-press inline-flex h-[28px] items-center justify-center rounded-md border border-line-control bg-white px-2 text-xs font-medium text-ink-body transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5 text-ink-muted" />
                 </button>
@@ -355,7 +388,7 @@ export function ToolbarIdentityRow({
               onClick={() => onTogglePinMode(!pinMode)}
               title={pinMode ? '取消打点' : '在页面上打点添加评论'}
               className={[
-                'inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition cursor-pointer',
+                'ui-press inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition cursor-pointer',
                 pinMode
                   ? 'border-stone-900 bg-stone-900 text-white shadow-xs'
                   : 'border-line-control bg-white text-ink-body hover:border-line-strong hover:bg-canvas hover:text-ink',

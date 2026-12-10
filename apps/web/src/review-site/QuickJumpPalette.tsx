@@ -3,6 +3,7 @@ import { indexById } from '../lib/collections';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { resolvePageEntryCodes } from '@persim/shared';
 import { CornerDownLeft, FileText, GitBranch, Layers, Search, Tag, X } from 'lucide-react';
+import { useVerticalHighlight } from '../components/ui/motion';
 import { normalizePageEntries } from './page-entry-alignment';
 import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewVersion } from './types';
 
@@ -46,6 +47,7 @@ export const QuickJumpPalette: React.FC<{
   const [activeIndex, setActiveIndex] = useState(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const epMap = useMemo(() => new Map(endpoints.map(e => [e.id, e.name])), [endpoints]);
@@ -226,6 +228,13 @@ export const QuickJumpPalette: React.FC<{
     itemRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
   }, [activeIndex]);
 
+  const highlightStyle = useVerticalHighlight(
+    listRef,
+    open && results.length > 0 ? activeIndex : -1,
+    '[data-highlight-item]',
+    `${open ? 1 : 0}:${results.length}:${query}`
+  );
+
   if (!open) return null;
 
   const commit = (item: QuickJumpItem | undefined) => {
@@ -285,26 +294,36 @@ export const QuickJumpPalette: React.FC<{
           </button>
         </div>
 
-        <div id="review-quick-jump-results" role="listbox" aria-label="匹配结果" className="max-h-[50dvh] overflow-y-auto py-1.5">
+        <div ref={listRef} id="review-quick-jump-results" role="listbox" aria-label="匹配结果" className="relative max-h-[50dvh] overflow-y-auto py-1.5">
           {results.length === 0 ? (
             <div className="py-10 text-center text-xs text-slate-400">未找到匹配的版本、页面或需求</div>
           ) : (
-            results.map((item, idx) => {
-              const isSelected = idx === activeIndex;
-              return (
-                <button
-                  key={`${item.kind}-${item.id}-${item.entryFile ?? ''}`}
-                  id={'review-jump-option-' + idx} role="option" aria-selected={isSelected} tabIndex={-1}
-                  ref={el => {
-                    itemRefs.current[idx] = el;
-                  }}
-                  type="button"
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => commit(item)}
-                  className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors motion-reduce:transition-none duration-[var(--dur-instant)] cursor-pointer ${
-                    isSelected ? 'bg-review-50/90 text-review-950' : 'text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
+            <>
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-x-1.5 top-0 rounded-xl bg-stone-100/90 ring-1 ring-stone-200/70 will-change-transform"
+                style={highlightStyle}
+              />
+              {results.map((item, idx) => {
+                const isSelected = idx === activeIndex;
+                return (
+                  <button
+                    key={`${item.kind}-${item.id}-${item.entryFile ?? ''}`}
+                    id={'review-jump-option-' + idx}
+                    data-highlight-item
+                    role="option"
+                    aria-selected={isSelected}
+                    tabIndex={-1}
+                    ref={el => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => commit(item)}
+                    className={`ui-press ui-press-soft relative z-10 flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors motion-reduce:transition-none duration-[var(--dur-instant)] cursor-pointer ${
+                      isSelected ? 'text-review-950' : 'text-slate-700'
+                    }`}
+                  >
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
                       item.kind === 'flow'
@@ -350,10 +369,11 @@ export const QuickJumpPalette: React.FC<{
                       <div className="mt-0.5 truncate text-[11px] text-slate-500">{item.subtitle}</div>
                     )}
                   </div>
-                  {isSelected && <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-review-500" />}
-                </button>
-              );
-            })
+                    {isSelected && <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-review-500" />}
+                  </button>
+                );
+              })}
+            </>
           )}
         </div>
 

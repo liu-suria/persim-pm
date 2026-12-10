@@ -44,6 +44,7 @@
    * Bare `transition` / `duration-*` utilities inherit these defaults.
    */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
   --default-transition-duration: var(--dur-fast);
@@ -94,6 +95,15 @@
     --dur-fast: 160ms;
     --dur-base: 240ms;
     --dur-slow: 360ms;
+
+    /* Oil-Motion-inspired pure-CSS physical spring tokens */
+    --spring-snap: linear(0, 0.0543, 0.1756, 0.3201, 0.4626, 0.59, 0.697, 0.7828, 0.8491, 0.8987, 0.9346, 0.9598, 0.977, 0.9883, 1);
+    --spring-snap-duration: 229ms;
+    --spring-glide: linear(0, 0.0361, 0.1235, 0.2385, 0.3627, 0.4835, 0.5936, 0.6895, 0.7703, 0.8365, 0.8895, 0.931, 0.9628, 0.9866, 1);
+    --spring-glide-duration: 320ms;
+    --spring-flow: linear(0, 0.0218, 0.0789, 0.1604, 0.2564, 0.3584, 0.4601, 0.5567, 0.6451, 0.7235, 0.7911, 0.8481, 0.895, 0.9329, 0.9629, 0.9862, 1);
+    --spring-flow-duration: 460ms;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
     font-family:
       "Inter",
@@ -153,17 +163,18 @@
 @keyframes ui-pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 @keyframes ui-toast-out { to { opacity: 0; transform: translateY(4px); } }
 @keyframes ui-rise-in { from { opacity: 0; transform: translateY(8px); } }
-@keyframes ui-check-in { from { opacity: 0; transform: scale(0.6); } }
+@keyframes ui-check-in { from { opacity: 0; transform: scale(0.55); } to { opacity: 1; transform: scale(1); } }
+@keyframes ui-check-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
 
 @layer components {
-.ui-overlay > :first-child { animation: ui-fade-in var(--dur-base) var(--ease-standard) backwards; }
-.ui-overlay > :last-child { animation: ui-dialog-in var(--dur-base) var(--ease-standard) backwards; }
-.ui-overlay.ui-overlay-right > :last-child { animation: ui-drawer-in var(--dur-slow) var(--ease-spring) backwards; }
-.ui-overlay.ui-overlay-bottom > :last-child { animation: ui-sheet-in var(--dur-slow) var(--ease-spring) backwards; }
-.ui-overlay.ui-overlay-left > :last-child { animation: ui-drawer-left-in var(--dur-slow) var(--ease-spring) backwards; }
+.ui-overlay > :first-child { animation: ui-fade-in var(--dur-base) var(--ease-out) backwards; }
+.ui-overlay > :last-child { animation: ui-dialog-in var(--spring-glide-duration) var(--spring-glide) backwards; }
+.ui-overlay.ui-overlay-right > :last-child { animation: ui-drawer-in var(--spring-glide-duration) var(--spring-glide) backwards; }
+.ui-overlay.ui-overlay-bottom > :last-child { animation: ui-sheet-in var(--spring-glide-duration) var(--spring-glide) backwards; }
+.ui-overlay.ui-overlay-left > :last-child { animation: ui-drawer-left-in var(--spring-glide-duration) var(--spring-glide) backwards; }
 /* Wrapper is its own scrim and holds a single panel. */
-.ui-overlay.ui-overlay-solo { animation: ui-fade-in var(--dur-base) var(--ease-standard) backwards; }
-.ui-overlay.ui-overlay-solo > :last-child { animation: ui-dialog-rise var(--dur-base) var(--ease-standard) backwards; }
+.ui-overlay.ui-overlay-solo { animation: ui-fade-in var(--dur-base) var(--ease-out) backwards; }
+.ui-overlay.ui-overlay-solo > :last-child { animation: ui-dialog-rise var(--spring-glide-duration) var(--spring-glide) backwards; }
 /* Full-screen viewers: the whole surface fades, children stay put. */
 .ui-overlay.ui-overlay-fade { animation: ui-fade-in var(--dur-base) var(--ease-standard) backwards; }
 .ui-overlay.ui-overlay-fade > * { animation: none; }
@@ -181,29 +192,33 @@
 .ui-overlay-exiting.ui-overlay-fade > * { animation: none; }
 
 /* Popovers / dropdown menus / inline panels that appear in place. */
-.ui-pop { animation: ui-pop-in var(--dur-fast) var(--ease-standard) backwards; transform-origin: top; }
+.ui-pop { animation: ui-pop-in var(--spring-snap-duration) var(--spring-snap) backwards; transform-origin: top; }
 /* Toasts and content that rises into view. */
-.ui-rise { animation: ui-rise-in var(--dur-base) var(--ease-standard) backwards; }
+.ui-rise { animation: ui-rise-in var(--spring-snap-duration) var(--spring-snap) backwards; }
 .ui-toast-out { animation: ui-toast-out var(--dur-fast) var(--ease-exit) both; }
 /* Content swap (tab panels, loaded data replacing a skeleton). */
-.ui-fade { animation: ui-fade-in var(--dur-fast) var(--ease-standard) backwards; }
-/* A check / success icon that replaces another icon. */
-.ui-check { animation: ui-check-in var(--dur-fast) var(--ease-spring) backwards; }
+.ui-fade { animation: ui-fade-in var(--dur-fast) var(--ease-out) backwards; }
+/* A check / success icon that replaces another icon: crisp scale + SVG stroke draw. */
+.ui-check { animation: ui-check-in var(--spring-snap-duration) var(--spring-snap) backwards; }
+.ui-check :is(path, polyline, line) {
+  stroke-dasharray: 24;
+  animation: ui-check-draw var(--spring-snap-duration) var(--ease-out) backwards;
+}
 /* Expand / collapse (components/ui/motion.tsx <Collapse>): grid row 0fr → 1fr, no height measuring. */
 .ui-collapse {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows var(--dur-base) var(--ease-standard), opacity var(--dur-fast) var(--ease-exit);
+  transition: grid-template-rows var(--dur-fast) var(--ease-exit), opacity var(--dur-instant) var(--ease-exit);
 }
 .ui-collapse[data-open='true'] {
   grid-template-rows: 1fr;
   opacity: 1;
-  transition: grid-template-rows var(--dur-base) var(--ease-standard), opacity var(--dur-base) var(--ease-standard);
+  transition: grid-template-rows var(--spring-glide-duration) var(--spring-glide), opacity var(--dur-base) var(--ease-out);
 }
 .ui-collapse > .ui-collapse-inner { min-height: 0; overflow: hidden; }
 /* Disclosure arrows turn instead of swapping icons. */
-.ui-chevron { transition: rotate var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+.ui-chevron { transition: rotate var(--spring-snap-duration) var(--spring-snap), color var(--dur-fast) var(--ease-standard); }
 .ui-chevron[data-open='true'] { rotate: 90deg; }
 .ui-chevron-down[data-open='true'] { rotate: 180deg; }
 /* Gliding tab underline (useSlidingIndicator: compositor-only translateX + scaleX). */
@@ -233,10 +248,14 @@
  * purpose so it wins over a `transition` utility: press-in is instant, release eases back. */
 .ui-press {
   transition-property: color, background-color, border-color, box-shadow, opacity, scale;
-  transition-duration: var(--dur-fast);
-  transition-timing-function: var(--ease-standard);
+  transition-duration: var(--spring-snap-duration);
+  transition-timing-function: var(--spring-snap);
 }
-.ui-press:not(:disabled):active { scale: 0.985; transition-duration: var(--dur-instant); }
+.ui-press:not(:disabled):active {
+  scale: 0.975;
+  transition-duration: 90ms;
+  transition-timing-function: var(--ease-out);
+}
 /* Wide rows / full-width buttons press more lightly so the edge movement stays subtle. */
 .ui-press-soft:not(:disabled):active { scale: 0.994; }
 

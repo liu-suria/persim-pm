@@ -103,6 +103,19 @@ html body .persim-protable-filter > .persim-extra-field[hidden],
 html body .persim-protable-filter:not(.persim-expanded) > .persim-extra-field {
   display: none;
 }
+html body .persim-protable-filter.persim-expanded > .persim-extra-field:not([hidden]) {
+  animation: persim-filter-reveal var(--spring-snap-duration, 220ms) var(--spring-snap, cubic-bezier(0.23, 1, 0.32, 1)) both;
+}
+@keyframes persim-filter-reveal {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
 html body .persim-protable-filter > .persim-filter-field :is(input:not([type=checkbox]):not([type=radio]), select),
 html body [data-ctrl="filter-bar"] [data-slot="field"] :is(input:not([type=checkbox]):not([type=radio]), select) {
   width: 100%;
@@ -145,7 +158,9 @@ html body textarea {
   box-sizing: border-box;
   margin-top: 0;
   margin-bottom: 0;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    box-shadow 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
 }
 html body input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=button]):not([type=submit]):not([type=reset]),
 html body select {
@@ -180,6 +195,13 @@ html body #persimRuntimeModalMask .persim-modal-bd :is(.field, label, .form-item
 /* 5. Standard Data Table & Opt-In Right-Pinned Operations Column */
 html body .table-wrap.ui-table-wrap { width: 100%; max-width: none; }
 html body table { table-layout: auto; }
+html body table tbody tr,
+html body table tbody td {
+  transition: background-color 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+html body table tbody tr:hover td {
+  background-color: var(--ui-fill, #FAFAF9);
+}
 html body table tbody td small,
 html body table tbody td .sub {
   line-height: 1.35;
@@ -347,4 +369,20 @@ html body :is(.panel:has(> .persim-protable-filter), .panel:has(> .filters)) + .
   align-items: center;
   gap: 10px;
   margin-left: auto;
+}
+
+/* 7. Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  html body .persim-protable-filter.persim-expanded > .persim-extra-field:not([hidden]) {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+  }
+  html body input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=button]):not([type=submit]):not([type=reset]),
+  html body select,
+  html body :is(.field, label, .form-item, .dialog-body, .modal-body, .persim-modal-bd, .persim-dialog-spec-left) select,
+  html body textarea,
+  html body table tbody tr,
+  html body table tbody td {
+    transition-duration: 0.01ms;
+  }
 }

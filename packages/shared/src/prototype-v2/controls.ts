@@ -151,6 +151,20 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+  transition: color 160ms var(--ease-out, ease);
+}
+[data-ctrl="tabs"] > [data-slot="item"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 24px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--ui-primary, #c8161d);
+  transform: translateX(-50%) scaleX(0);
+  opacity: 0;
+  transition: transform var(--spring-snap-duration, 229ms) var(--spring-snap, ease-out), opacity 140ms var(--ease-exit, ease-in);
 }
 [data-ctrl="tabs"] > [data-slot="item"]:is(.is-active, .active, .on, .selected, [aria-selected="true"]) {
   background: transparent;
@@ -158,15 +172,9 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   font-weight: 600;
 }
 [data-ctrl="tabs"] > [data-slot="item"]:is(.is-active, .active, .on, .selected, [aria-selected="true"])::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  transform: translateX(-50%);
-  width: 24px;
-  height: 2.5px;
-  border-radius: 999px;
-  background: var(--ui-primary, #c8161d);
+  transform: translateX(-50%) scaleX(1);
+  opacity: 1;
+  transition: transform var(--spring-snap-duration, 229ms) var(--spring-snap, ease-out), opacity 160ms var(--ease-out, ease-out);
 }`,
   },
   {
@@ -252,7 +260,10 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  transition: scale 90ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), background-color 160ms var(--ease-out, ease), border-color 160ms var(--ease-out, ease), color 160ms var(--ease-out, ease);
+}
+[data-ctrl="button"]:not(:disabled):active {
+  scale: 0.97;
 }
 [data-ctrl="button"][data-size="sm"] {
   min-height: 32px;
@@ -344,7 +355,7 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   background: #cbd5e1;
   cursor: pointer;
   flex: none;
-  transition: background-color 0.18s ease;
+  transition: background-color var(--spring-snap-duration, 229ms) var(--ease-out, ease);
 }
 [data-ctrl="switch"] > input[type="checkbox"]:checked {
   background: var(--ui-primary, #c8161d);
@@ -359,7 +370,7 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
-  transition: transform 0.18s ease;
+  transition: transform var(--spring-snap-duration, 229ms) var(--spring-snap, ease-out);
 }
 [data-ctrl="switch"] > input[type="checkbox"]:checked::after {
   transform: translateX(14px);
