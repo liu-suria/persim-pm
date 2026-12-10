@@ -60,9 +60,52 @@ export function LazyStoryboardFrame({
     ? portalTargets.map(t => `${t.key}=${t.keywords.join(',')}`).join(';')
     : '';
 
+  const resolvedKind: EndpointKind =
+    endpointKind ?? (nativeWidth <= 500 ? 'mobile' : nativeWidth < 1000 ? 'tablet' : 'desktop');
+  const shell = defaultShellProfile(resolvedKind);
+  const showStatusBar = shell.safeTop > 0 && resolvedKind !== 'desktop';
+  const showDynamicIsland = showStatusBar && nativeWidth <= 500 && shell.safeTop >= 44;
+  const showCapsule = resolvedKind === 'miniprogram' && shell.capsule === true;
+  const showHomeIndicator = shell.homeIndicator && shell.safeBottom > 0 && resolvedKind !== 'desktop';
+
+  const effectiveScale = hostSize.w > 0 ? hostSize.w / nativeWidth : scale;
+  const effectiveNativeHeight =
+    hostSize.w > 0 && hostSize.h > 0
+      ? Math.round(hostSize.h / effectiveScale)
+      : nativeHeight;
+
+  const shellMetricsRef = useRef({
+    topOffset: showStatusBar ? shell.safeTop : 0,
+    bottomOffset: showHomeIndicator ? shell.safeBottom : 0,
+    totalH: effectiveNativeHeight,
+  });
+  shellMetricsRef.current = {
+    topOffset: showStatusBar ? shell.safeTop : 0,
+    bottomOffset: showHomeIndicator ? shell.safeBottom : 0,
+    totalH: effectiveNativeHeight,
+  };
+
   useEffect(() => {
     if (!loaded || (!entryKeywordsKey && !portalTargetsKey) || !frameRef.current?.contentWindow) return;
     let cancelled = false;
+    const mapIframeRectToShell = (rect: { top: string; left: string; width: string; height: string }) => {
+      const { topOffset, bottomOffset, totalH } = shellMetricsRef.current;
+      const safeTotalH = Math.max(1, totalH);
+      const contentH = Math.max(1, safeTotalH - topOffset - bottomOffset);
+      const rawTop = parseFloat(rect.top);
+      const rawH = parseFloat(rect.height);
+      if (!Number.isFinite(rawTop) || !Number.isFinite(rawH)) return rect;
+      const mappedTop = ((topOffset + (rawTop / 100) * contentH) / safeTotalH) * 100;
+      const mappedH = (((rawH / 100) * contentH) / safeTotalH) * 100;
+      const clampedTop = Math.max(0, Math.min(98, mappedTop));
+      const clampedH = Math.max(1, Math.min(100 - clampedTop, mappedH));
+      return {
+        ...rect,
+        top: `${clampedTop.toFixed(2)}%`,
+        height: `${clampedH.toFixed(2)}%`,
+      };
+    };
+
     const queryRect = (win: Window, keywords: string[]) =>
       new Promise<{ top: string; left: string; width: string; height: string } | null>(resolve => {
         const ch = new MessageChannel();
@@ -83,7 +126,7 @@ export function LazyStoryboardFrame({
       if (!win || cancelled) return;
       if (entryKeywordsKey) {
         const rect = await queryRect(win, entryKeywordsKey.split('|'));
-        if (!cancelled && rect) onEntryRectRef.current?.(rect);
+        if (!cancelled && rect) onEntryRectRef.current?.(mapIframeRectToShell(rect));
       }
       if (portalTargetsKey) {
         const items = portalTargetsKey.split(';').filter(Boolean);
@@ -97,8 +140,9 @@ export function LazyStoryboardFrame({
           if (kws.length === 0) continue;
           const rect = await queryRect(win, kws);
           if (rect) {
-            const topNum = parseFloat(rect.top);
-            const hNum = parseFloat(rect.height);
+            const mapped = mapIframeRectToShell(rect);
+            const topNum = parseFloat(mapped.top);
+            const hNum = parseFloat(mapped.height);
             if (Number.isFinite(topNum) && Number.isFinite(hNum)) {
               anchors[key] = Math.max(0.06, Math.min(0.95, (topNum + hNum / 2) / 100));
             }
@@ -192,20 +236,6 @@ export function LazyStoryboardFrame({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-
-  const effectiveScale = hostSize.w > 0 ? hostSize.w / nativeWidth : scale;
-  const effectiveNativeHeight =
-    hostSize.w > 0 && hostSize.h > 0
-      ? Math.round(hostSize.h / effectiveScale)
-      : nativeHeight;
-
-  const resolvedKind: EndpointKind =
-    endpointKind ?? (nativeWidth <= 500 ? 'mobile' : nativeWidth < 1000 ? 'tablet' : 'desktop');
-  const shell = defaultShellProfile(resolvedKind);
-  const showStatusBar = shell.safeTop > 0 && resolvedKind !== 'desktop';
-  const showDynamicIsland = showStatusBar && nativeWidth <= 500 && shell.safeTop >= 44;
-  const showCapsule = resolvedKind === 'miniprogram' && shell.capsule === true;
-  const showHomeIndicator = shell.homeIndicator && shell.safeBottom > 0 && resolvedKind !== 'desktop';
 
   return (
     <div ref={hostRef} className="relative h-full w-full overflow-hidden bg-white">

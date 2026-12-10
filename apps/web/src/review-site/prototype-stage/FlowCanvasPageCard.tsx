@@ -100,15 +100,20 @@ export function FlowCanvasPageCard({
     });
   };
 
+  const hasProminentRoleFrame = !assetMapMode && (isPreviewingNewer || role === 'new' || role === 'modified');
+  const roleShellBezel = hasProminentRoleFrame
+    ? 'border-[1.5px] border-[#1c1917]/75'
+    : 'border-[2px] border-[#20242c]/85';
+
   const roleShellHalo = assetMapMode
     ? 'shadow-[0_6px_20px_rgba(15,23,42,0.10)] hover:shadow-[0_10px_26px_rgba(15,23,42,0.15)]'
     : isPreviewingNewer
-      ? 'shadow-[0_0_0_2px_rgba(14,165,233,0.55),0_10px_28px_rgba(14,165,233,0.28)]'
+      ? 'ring-[3px] ring-sky-500 shadow-[0_0_0_6px_rgba(14,165,233,0.16),0_12px_28px_rgba(14,165,233,0.22)]'
       : role === 'new'
-        ? 'shadow-[0_0_0_2px_rgba(16,185,129,0.55),0_10px_28px_rgba(16,185,129,0.28)]'
+        ? 'ring-[3px] ring-emerald-500 shadow-[0_0_0_6px_rgba(16,185,129,0.16),0_12px_28px_rgba(16,185,129,0.22)]'
         : role === 'modified'
-          ? 'shadow-[0_0_0_2px_rgba(245,158,11,0.58),0_10px_28px_rgba(245,158,11,0.28)]'
-          : 'shadow-[0_4px_14px_rgba(15,23,42,0.08)] opacity-[0.82] hover:opacity-100';
+          ? 'ring-[3px] ring-amber-500 shadow-[0_0_0_6px_rgba(245,158,11,0.18),0_12px_28px_rgba(245,158,11,0.22)]'
+          : 'shadow-[0_4px_14px_rgba(15,23,42,0.08)] opacity-[0.86] hover:opacity-100';
 
   const rolePillClass =
     role === 'new'
@@ -169,12 +174,12 @@ export function FlowCanvasPageCard({
         </div>
       </div>
 
-      {/* Tight Black Titanium Phone Bezel with Direct Ambient Halo (zero outer white gap) */}
+      {/* Phone Bezel: thin hairline divider on new/modified nodes so semantic ring stands out cleanly */}
       <div className="relative flex flex-1 items-center justify-center">
         <div
-          className={`relative overflow-hidden rounded-[26px] border-[4px] border-[#20242c] bg-white transition ${
+          className={`relative overflow-hidden rounded-[26px] ${roleShellBezel} bg-white transition ${
             isHighlighted
-              ? 'shadow-[0_0_0_3px_rgba(139,92,246,0.55),0_12px_28px_rgba(139,92,246,0.25)]'
+              ? 'ring-[3px] ring-violet-500 shadow-[0_0_0_6px_rgba(139,92,246,0.22),0_12px_28px_rgba(139,92,246,0.25)]'
               : roleShellHalo
           } ${isSelected ? 'opacity-100' : ''} ${pinMode ? 'ring-2 ring-amber-400/80' : ''}`}
           style={{ width: frameMetrics.canvasFrameW, height: frameMetrics.canvasFrameH }}
