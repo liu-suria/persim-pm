@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ClipboardCheck, Download, Loader2, Plus, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { csvEscapeCell } from '@persim/shared';
 import { confirmMessage } from './ui/feedback';
@@ -59,20 +59,35 @@ export function QaChecklistPanel({
   const [generating, setGenerating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [adding, setAdding] = useState(false);
+  const loadSeqRef = useRef(0);
+  const activeReqIdRef = useRef(requirementId);
+  activeReqIdRef.current = requirementId;
 
   const loadCases = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setReadError('');
     try {
       const res = await requestJson<{ cases: QaCaseItem[] }>(
         `/api/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(requirementId)}/qa-cases`
       );
+      if (seq !== loadSeqRef.current) return;
       setCases(res.cases ?? []);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setReadError(errorText(err, '读取测试用例失败'));
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
+  }, [projectId, requirementId]);
+
+  useEffect(() => {
+    loadSeqRef.current += 1;
+    setCases([]);
+    setReadError('');
+    return () => {
+      loadSeqRef.current += 1;
+    };
   }, [projectId, requirementId]);
 
   useEffect(() => {
@@ -80,6 +95,8 @@ export function QaChecklistPanel({
   }, [loadCases]);
 
   const handleGenerate = async () => {
+    if (generating) return;
+    const targetReqId = requirementId;
     setGenerating(true);
     try {
       const res = await requestJson<{
@@ -88,16 +105,19 @@ export function QaChecklistPanel({
         generatedCount: number;
         cases: QaCaseItem[];
       }>(
-        `/api/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(requirementId)}/generate-qa-cases`,
+        `/api/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(targetReqId)}/generate-qa-cases`,
         { method: 'POST', body: JSON.stringify({ replace: false }) }
       );
+      if (activeReqIdRef.current !== targetReqId) return;
       setCases(res.cases ?? []);
       onNotify?.(
         res.generatedCount === 0 ? '清单已包含本次生成的用例' : `已生成 ${res.generatedCount} 条 QA 测试用例（${res.source === 'ai' ? '内置 AI 生成' : '规则引擎生成'}）`,
         'success'
       );
     } catch (err) {
-      onNotify?.(errorText(err, '生成 QA 用例失败'), 'error');
+      if (activeReqIdRef.current === targetReqId) {
+        onNotify?.(errorText(err, '生成 QA 用例失败'), 'error');
+      }
     } finally {
       setGenerating(false);
     }

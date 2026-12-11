@@ -117,7 +117,7 @@ export function applyStagedDatabase(
       if (resources) switchRestoreResources(db, resources.dbPath, resources.stagedFilesDir);
       db.exec('COMMIT');
     } catch (txErr) {
-      db.exec('ROLLBACK');
+      if (db.isTransaction) db.exec('ROLLBACK');
       throw txErr;
     }
   } finally {

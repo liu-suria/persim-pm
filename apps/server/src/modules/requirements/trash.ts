@@ -122,6 +122,7 @@ function purgeRequirementRows(db: DatabaseSync, requirementId: string): void {
   for (const pg of pages) purgePageRows(db, pg.id);
   db.prepare(`DELETE FROM working_drafts WHERE entity_type = 'requirement_prd' AND entity_id = ?`).run(requirementId);
   db.prepare(`DELETE FROM milestones WHERE entity_type = 'requirement_prd' AND entity_id = ?`).run(requirementId);
+  db.prepare("UPDATE annotations SET status='dismissed', updated_at=? WHERE requirement_id=? AND status='open'").run(nowIso(), requirementId);
   db.prepare('DELETE FROM requirements WHERE id = ?').run(requirementId);
 }
 

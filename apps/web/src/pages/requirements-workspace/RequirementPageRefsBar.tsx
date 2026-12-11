@@ -1,5 +1,5 @@
 import { confirmMessage, toast } from '../../components/ui/feedback';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link2, Plus, Trash2, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
@@ -41,18 +41,29 @@ export const RequirementPageRefsBar: React.FC<{
   const [selectedPageId, setSelectedPageId] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const loadSeqRef = useRef(0);
 
   const loadRefs = useCallback(async () => {
     if (!requirementId) return;
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       const list = await api.listRequirementPageRefs(requirementId);
+      if (seq !== loadSeqRef.current) return;
       setRefs(list);
     } catch {
       // ignore
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
+  }, [requirementId]);
+
+  useEffect(() => {
+    loadSeqRef.current += 1;
+    setRefs([]);
+    return () => {
+      loadSeqRef.current += 1;
+    };
   }, [requirementId]);
 
   useEffect(() => {

@@ -26,6 +26,13 @@ const MAX_CONCURRENT_WORKERS = 2;
 const MAX_QUEUED_WORKERS = 16;
 let activeWorkers = 0;
 const waitQueue: Array<() => void> = [];
+const runningWorkers = new Set<Worker>();
+
+export async function drainSnapshotWorkers(): Promise<void> {
+  if (runningWorkers.size === 0) return;
+  const workers = [...runningWorkers];
+  await Promise.allSettled(workers.map(worker => worker.terminate()));
+}
 
 function acquireWorkerSlot(): Promise<void> {
   if (activeWorkers < MAX_CONCURRENT_WORKERS) {
@@ -101,6 +108,7 @@ export async function runSnapshotWorker<T>(
         workerData: input,
         execArgv: isTsRuntime ? ['--import', 'tsx'] : undefined,
       });
+      runningWorkers.add(worker);
 
       let settled = false;
       const finishResolve = (val: T) => {
@@ -133,6 +141,7 @@ export async function runSnapshotWorker<T>(
       });
 
       worker.on('exit', code => {
+        runningWorkers.delete(worker);
         if (!settled) {
           finishReject(new Error(`快照后台线程异常退出（code ${code}）`));
         }

@@ -92,18 +92,27 @@ export function HeroVariantCompareView({
     };
   }, [nativeHeight, nativeWidth, variants.length]);
 
+  const loadSeqRef = useRef(0);
+
   const loadPicks = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+    setLoadingPicks(true);
     try {
-      setPicks(parseStylePicks(await listReviewAnnotationRecords(projectId, { pageId: page.id })));
+      const records = await listReviewAnnotationRecords(projectId, { pageId: page.id });
+      if (seq !== loadSeqRef.current) return;
+      setPicks(parseStylePicks(records));
     } catch {
       // the comparison still works without the earlier picks
     } finally {
-      setLoadingPicks(false);
+      if (seq === loadSeqRef.current) setLoadingPicks(false);
     }
   }, [page.id, projectId]);
 
   useEffect(() => {
     void loadPicks();
+    return () => {
+      loadSeqRef.current += 1;
+    };
   }, [loadPicks]);
 
   useEscapeKey(onClose);

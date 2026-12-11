@@ -3,7 +3,7 @@ import { requestJson } from '../../lib/api/client';
 import { RESEARCH_DECISION_LABELS, WORK_ORDER_DELIVERY_LABELS, type CriterionEvidence, type WorkOrderDeliveryReport, type WorkOrderScopeRecord } from '@persim/shared';
 import { confirmMessage, promptAction } from '../../components/ui/feedback';
 import { ApiError } from '../../lib/api-types';
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { api, type WorkOrderBriefResult } from '../../lib/api';
 import { STATUS_META } from './constants';
 import { type StageActionType } from './WorkOrderPipelineBar';
@@ -430,9 +430,26 @@ export function useWorkOrderActions(ws: WorkOrdersState) {
     }
   };
 
+  const briefCopiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (briefCopiedTimerRef.current !== null) {
+        window.clearTimeout(briefCopiedTimerRef.current);
+        briefCopiedTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const markBriefCopied = () => {
+    if (briefCopiedTimerRef.current !== null) {
+      window.clearTimeout(briefCopiedTimerRef.current);
+    }
     setBriefCopied(true);
-    window.setTimeout(() => setBriefCopied(false), 2200);
+    briefCopiedTimerRef.current = window.setTimeout(() => {
+      briefCopiedTimerRef.current = null;
+      setBriefCopied(false);
+    }, 2200);
   };
 
   const handleCopyAiBrief = async () => {

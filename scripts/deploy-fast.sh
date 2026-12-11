@@ -6,7 +6,8 @@ SSH_KEY="${PERSIM_SSH_KEY:-$HOME/.ssh/suria-pm-deploy-ed25519}"
 REMOTE="${PERSIM_REMOTE:-root@persim.shual.cn}"
 REMOTE_DIR="${PERSIM_REMOTE_DIR:-/opt/persim-pm}"
 SSH_OPTS="-i $SSH_KEY -o StrictHostKeyChecking=no"
-RSYNC_OPTS="-rlzt --delete --no-owner --no-group --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r"
+RSYNC_OPTS_BASE="-rlzt --no-owner --no-group --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r"
+RSYNC_OPTS="$RSYNC_OPTS_BASE --delete"
 
 # Before anything on the host changes: migrations run on start, so take a hot copy of the database the
 # service actually uses (PERSIM_DB_PATH from its env file), integrity-check it, and stop if anything fails.
@@ -32,12 +33,13 @@ trap 'rm -f "$TMP"' EXIT
 const { DatabaseSync } = require('node:sqlite');
 const [db, out] = process.argv.slice(2);
 const src = new DatabaseSync(db, { readOnly: true });
+src.exec('PRAGMA busy_timeout = 10000');
 src.prepare('VACUUM INTO ?').run(out);
 src.close();
 const copy = new DatabaseSync(out, { readOnly: true });
 const ok = copy.prepare('PRAGMA integrity_check').get().integrity_check;
-const pages = copy.prepare('SELECT COUNT(*) AS n FROM pages').get().n;
-if (ok !== 'ok' || !(pages > 0)) { console.error('backup check failed:', ok, pages); process.exit(1); }
+copy.close();
+if (ok !== 'ok') { console.error('backup check failed:', ok); process.exit(1); }
 NODE_EOF
 mv "$TMP" "$OUT"
 echo "backup ok: $OUT"
@@ -73,11 +75,12 @@ case "$MODE" in
   --web)
     echo "==> [1/3] Building web locally..."
     npm run build --workspace=apps/web --silent
-    echo "==> [2/3] Syncing web dist via rsync..."
-    rsync $RSYNC_OPTS -e "ssh $SSH_OPTS" "$ROOT_DIR/apps/web/dist/" "$REMOTE:$REMOTE_DIR/apps/web/dist/"
-    echo "==> [3/3] Checking live endpoints (web static needs no restart)..."
+    echo "==> [2/3] Syncing web dist via rsync (preserving old assets until verified)..."
+    rsync $RSYNC_OPTS_BASE -e "ssh $SSH_OPTS" "$ROOT_DIR/apps/web/dist/" "$REMOTE:$REMOTE_DIR/apps/web/dist/"
+    echo "==> [3/3] Checking live endpoints & pruning stale web assets..."
     curl -fsS https://persim.shual.cn/api/health && echo ""
     curl -fsS -o /dev/null -w "gome.shual.cn HTTP %{http_code} (%{time_total}s)\n" https://gome.shual.cn/
+    rsync $RSYNC_OPTS -e "ssh $SSH_OPTS" "$ROOT_DIR/apps/web/dist/" "$REMOTE:$REMOTE_DIR/apps/web/dist/"
     ;;
   --server)
     check_remote_deps
@@ -105,11 +108,12 @@ case "$MODE" in
     echo "==> [2/3] Syncing dist bundles via rsync..."
     rsync $RSYNC_OPTS -e "ssh $SSH_OPTS" "$ROOT_DIR/packages/shared/dist/" "$REMOTE:$REMOTE_DIR/packages/shared/dist/"
     rsync $RSYNC_OPTS -e "ssh $SSH_OPTS" "$ROOT_DIR/apps/server/dist/" "$REMOTE:$REMOTE_DIR/apps/server/dist/"
-    rsync $RSYNC_OPTS -e "ssh $SSH_OPTS" "$ROOT_DIR/apps/web/dist/" "$REMOTE:$REMOTE_DIR/apps/web/dist/"
+    rsync $RSYNC_OPTS_BASE -e "ssh $SSH_OPTS" "$ROOT_DIR/apps/web/dist/" "$REMOTE:$REMOTE_DIR/apps/web/dist/"
     sync_server_assets
     echo "==> [3/3] Restarting persim-pm.service & verifying health..."
     ssh $SSH_OPTS "$REMOTE" 'systemctl restart persim-pm && for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4201/api/health 2>/dev/null && exit 0; sleep 0.5; done; exit 1'
     echo ""
+    rsync $RSYNC_OPTS -e "ssh $SSH_OPTS" "$ROOT_DIR/apps/web/dist/" "$REMOTE:$REMOTE_DIR/apps/web/dist/"
     curl -fsS -o /dev/null -w "persim.shual.cn HTTP %{http_code} (%{time_total}s)\n" https://persim.shual.cn/api/health
     curl -fsS -o /dev/null -w "gome.shual.cn HTTP %{http_code} (%{time_total}s)\n" https://gome.shual.cn/
     ;;

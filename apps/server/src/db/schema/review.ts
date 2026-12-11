@@ -68,6 +68,7 @@ export const REVIEW_DDL = `
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_guest_links_project ON guest_links(project_id);
+    CREATE INDEX IF NOT EXISTS idx_guest_links_milestone ON guest_links(milestone_id);
     CREATE INDEX IF NOT EXISTS idx_guest_links_token_hash ON guest_links(token_hash);
 
     -- 25. notifications (workbench activity inbox)

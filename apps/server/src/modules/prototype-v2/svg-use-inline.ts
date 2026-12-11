@@ -40,13 +40,32 @@ function localRefs(el: Element): string[] {
 }
 
 /** Elements that run or embed content of their own; never copied into the document. */
-const ACTIVE = new Set(['script', 'foreignObject', 'iframe', 'object', 'embed', 'handler']);
+const ACTIVE = new Set([
+  'script',
+  'foreignobject',
+  'iframe',
+  'object',
+  'embed',
+  'handler',
+  'animate',
+  'set',
+  'animatemotion',
+  'animatetransform',
+]);
+const isActiveTag = (tagName: string): boolean => ACTIVE.has(tagName.toLowerCase());
+const URL_ATTR = /^(?:href|xlink:href|src)$/i;
+const SAFE_URL_RE = /^(?:#|https?:|data:image\/(?:png|jpeg|jpg|webp|gif);)/i;
 
 /** Drops what must never run when a file's markup joins the document: scripts and inline event handlers. */
 function inert(el: Element): void {
   const strip = (node: Element) => {
-    node.attrs = node.attrs.filter(a => !/^on/i.test(a.name) && !/^\s*javascript:/i.test(a.value));
-    node.childNodes = node.childNodes.filter(c => !(isElement(c) && ACTIVE.has(c.tagName)));
+    node.attrs = node.attrs.filter(a => {
+      if (/^on/i.test(a.name)) return false;
+      const compact = a.value.replace(/[\u0000-\u0020]+/g, '');
+      if (URL_ATTR.test(a.name)) return SAFE_URL_RE.test(compact);
+      return !/^javascript:/i.test(compact);
+    });
+    node.childNodes = node.childNodes.filter(c => !(isElement(c) && isActiveTag(c.tagName)));
   };
   strip(el);
   for (const node of elements(el)) strip(node);
@@ -86,10 +105,10 @@ export function inlineSvgUseReferences(html: string, readSvg: (file: string) => 
     if (placed.has(key)) return placed.get(key);
     // The closure of `#id` references within this file, the requested element first. An active element
     // (script, foreignObject, embedded content) is never copied, as the target or as anything it references.
-    if (ACTIVE.has(byId.get(id)!.tagName)) return undefined;
+    if (isActiveTag(byId.get(id)!.tagName)) return undefined;
     const closure: string[] = [];
     const visit = (ref: string) => {
-      if (closure.includes(ref) || !byId.has(ref) || ACTIVE.has(byId.get(ref)!.tagName)) return;
+      if (closure.includes(ref) || !byId.has(ref) || isActiveTag(byId.get(ref)!.tagName)) return;
       closure.push(ref);
       for (const next of localRefs(byId.get(ref)!)) visit(next);
     };

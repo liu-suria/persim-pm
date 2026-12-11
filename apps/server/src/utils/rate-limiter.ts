@@ -39,6 +39,20 @@ const DEFAULT_RATE_LIMIT_RULES: RateLimitRule[] = [
     limit: 15,
     windowMs: 60_000,
   },
+  {
+    id: 'auth-2fa-enable',
+    methods: new Set(['POST']),
+    pattern: /^\/api\/auth\/2fa\/enable$/,
+    limit: 10,
+    windowMs: 60_000,
+  },
+  {
+    id: 'ops-endpoints',
+    methods: new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+    pattern: /^\/api\/ops\//,
+    limit: 30,
+    windowMs: 60_000,
+  },
 ];
 
 const MAX_BUCKETS = 5000;

@@ -9,6 +9,7 @@ export function ensureMaterialsTables(db: DatabaseSync) {
       allow_ai INTEGER NOT NULL DEFAULT 0, allow_agent INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1
     );
     CREATE INDEX IF NOT EXISTS material_source_project ON material_sources(project_id,owner);
+    CREATE INDEX IF NOT EXISTS material_source_requirement ON material_sources(requirement_id);
     CREATE TABLE IF NOT EXISTS material_versions (
       id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES material_sources(id) ON DELETE CASCADE,
       number INTEGER NOT NULL, format TEXT NOT NULL, file_name TEXT NOT NULL, digest TEXT NOT NULL,

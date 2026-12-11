@@ -79,6 +79,8 @@ export function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_pages_base_code ON pages(endpoint_id, base_code);
     CREATE INDEX IF NOT EXISTS idx_page_links_req ON page_links(project_id, requirement_id);
     CREATE INDEX IF NOT EXISTS idx_req_flows_pf ON requirement_flows(project_flow_id);
+    CREATE INDEX IF NOT EXISTS idx_page_flow_rules_parent ON page_flow_rules(parent_rule_id);
+    CREATE INDEX IF NOT EXISTS ix_page_packages_index_hash ON page_packages(index_hash);
   `);
   // After migrations: table rebuilds drop triggers, so (re)create them last.
   const meta = db.prepare('INSERT INTO persim_meta (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at WHERE value!=excluded.value');

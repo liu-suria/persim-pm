@@ -4,6 +4,10 @@ import { isTypingTarget } from './prototype-stage-logic';
 type StageEntry = { file: string };
 type FlowScreen = { pageId: string } | null | undefined;
 
+function hasOpenModal(): boolean {
+  return document.querySelector('.ui-overlay, [role="dialog"], dialog[open]') !== null;
+}
+
 /**
  * Stage shortcuts: I toggles the desktop spec drawer (Esc closes it); on the phone single view Esc returns
  * to the storyboard, and ←/→ cycle sub-screens, or step through the flow's screens when there is only one.
@@ -39,6 +43,8 @@ export function useStageShortcutKeys({
 }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (hasOpenModal()) return;
       if (isTypingTarget(e.target)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (!isMobile && (e.key === 'i' || e.key === 'I')) {
@@ -108,6 +114,7 @@ export function useEntryStripKeys<T>({ navItems, activeNavIdx, isMobile, mobileD
       // v2.14.1: the entry handler above already consumed the key, or the phone stage is showing the
       // storyboard (its own layout) — don't move twice / don't kick it back to the single screen.
       if (e.defaultPrevented) return;
+      if (hasOpenModal()) return;
       if (isMobile && mobileDisplay !== 'single') return;
       if (isTypingTarget(e.target)) return;
 

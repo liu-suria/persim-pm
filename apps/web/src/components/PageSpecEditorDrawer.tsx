@@ -126,6 +126,7 @@ export const PageSpecEditorDrawer: React.FC<{
   const [savingNotif, setSavingNotif] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [aiPolishing, setAiPolishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -136,6 +137,7 @@ export const PageSpecEditorDrawer: React.FC<{
     setNotifComposerOpen(false);
 
     const initialItems = page.changeItems ?? [];
+    savingRef.current = false;
     setSaving(false);
     setBaseChangeItems(initialItems);
     setChangeItems(initialItems);
@@ -251,7 +253,9 @@ export const PageSpecEditorDrawer: React.FC<{
   };
 
   const handleSaveAll = async () => {
+    if (savingRef.current) return;
     const startedIn = session.current;
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -272,7 +276,10 @@ export const PageSpecEditorDrawer: React.FC<{
     } catch (e) {
       if (session.current === startedIn) setError(errorText(e, '保存失败，请重试'));
     } finally {
-      if (session.current === startedIn) setSaving(false);
+      if (session.current === startedIn) {
+        savingRef.current = false;
+        setSaving(false);
+      }
     }
   };
 

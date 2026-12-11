@@ -216,6 +216,7 @@ export const REQUIREMENTS_DDL = `
     );
     CREATE INDEX IF NOT EXISTS idx_page_notifications_page ON page_notifications(page_id);
     CREATE INDEX IF NOT EXISTS idx_page_notifications_proj ON page_notifications(project_id);
+    CREATE INDEX IF NOT EXISTS idx_page_notifications_target_page ON page_notifications(target_page_id);
 
     -- 38. Project-level main flow blueprints & requirement bindings (v1.2.2 / v1.2.3)
     CREATE TABLE IF NOT EXISTS project_flows (
@@ -232,6 +233,7 @@ export const REQUIREMENTS_DDL = `
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_project_flows_proj ON project_flows(project_id, endpoint_id, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_project_flows_endpoint ON project_flows(endpoint_id);
 
     CREATE TABLE IF NOT EXISTS requirement_flows (
       id TEXT PRIMARY KEY,
@@ -249,6 +251,7 @@ export const REQUIREMENTS_DDL = `
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_req_flows_req ON requirement_flows(project_id, requirement_id, endpoint_id, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_req_flows_endpoint ON requirement_flows(endpoint_id);
 
     CREATE TABLE IF NOT EXISTS requirement_flow_nodes (
       id TEXT PRIMARY KEY,

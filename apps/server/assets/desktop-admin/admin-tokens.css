@@ -23,6 +23,40 @@
   --text: var(--ui-text, #1C1917);
   --muted: var(--ui-text-secondary, #78716C);
 
+  /* Legacy Short-Name Compatibility Aliases (strictly mapped to registered --ui-* tokens; zero raw hex) */
+  --danger: var(--ui-danger);
+  --danger-bg: var(--ui-danger-soft);
+  --danger-soft: var(--ui-danger-soft);
+  --danger-border: var(--ui-danger-line);
+  --success: var(--ui-success);
+  --success-soft: var(--ui-success-soft);
+  --warning: var(--ui-warning);
+  --warning-soft: var(--ui-warning-soft);
+  --info: var(--ui-info);
+  --info-soft: var(--ui-info-soft);
+  --canvas: var(--ui-bg);
+  --surface-muted: var(--ui-fill);
+  --text-muted: var(--ui-text-secondary);
+  --text-inverse: var(--ui-on-primary);
+  --text-disabled: var(--ui-text-disabled);
+  --control-border: var(--ui-border-strong);
+  --input-border: var(--ui-border-strong);
+  --secondary-border: var(--ui-border);
+  --secondary-text: var(--ui-text-secondary);
+  --accent-dark: var(--ui-primary-hover);
+  --accent-border: color-mix(in srgb, var(--ui-primary) 35%, var(--ui-card-bg));
+  --line: var(--ui-border);
+  --divider: var(--ui-border);
+  --link: var(--ui-primary);
+  --on-primary: var(--ui-on-primary);
+  --overlay: var(--ui-mask);
+  --focus-ring: color-mix(in srgb, var(--ui-primary) 24%, transparent);
+  --radius: var(--ui-radius);
+  --radius-md: var(--ui-radius);
+  --radius-sm: var(--ui-radius-sm);
+  --tag-neutral-bg: var(--ui-fill);
+  --tag-neutral-text: var(--ui-text-secondary);
+
   /* Motion Token Bridge (reads FROM platform spring/ease tokens; never overrides --ui-* or platform tokens) */
   --motion-spring-snap: var(--spring-snap, cubic-bezier(0.23, 1, 0.32, 1));
   --motion-spring-snap-dur: var(--spring-snap-duration, 229ms);

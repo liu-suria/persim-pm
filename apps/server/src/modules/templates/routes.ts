@@ -327,7 +327,8 @@ export async function registerPrototypeTemplateRoutes(app: FastifyInstance): Pro
         return reply.code(404).send('/* Endpoint not found */');
       }
       reply.type('text/css; charset=utf-8');
-      reply.header('Cache-Control', 'no-cache');
+      reply.header('Cache-Control', 'private, no-cache');
+      reply.header('Vary', 'Cookie, Authorization');
       return kit.compiledCss;
     }
   );

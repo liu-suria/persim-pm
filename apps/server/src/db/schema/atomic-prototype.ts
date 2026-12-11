@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS page_packages (
 );
 CREATE INDEX IF NOT EXISTS ix_page_packages_page ON page_packages(page_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS ix_page_packages_project ON page_packages(project_id);
+CREATE INDEX IF NOT EXISTS ix_page_packages_index_hash ON page_packages(index_hash);
 
 -- ---------- 3. page_package_files: package file entries ----------
 CREATE TABLE IF NOT EXISTS page_package_files (
@@ -111,6 +112,7 @@ CREATE TABLE IF NOT EXISTS shared_assets (
   updated_at       TEXT NOT NULL,
   UNIQUE (project_id, logical_path)
 );
+CREATE INDEX IF NOT EXISTS ix_shared_assets_draft_blob ON shared_assets(draft_blob_hash);
 
 CREATE TABLE IF NOT EXISTS shared_asset_versions (
   asset_id      TEXT NOT NULL REFERENCES shared_assets(id) ON DELETE CASCADE,

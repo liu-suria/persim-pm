@@ -152,7 +152,10 @@ function purgeProject(
       'requirements',
       'project_standard_overrides',
       'project_release_logs',
-      'endpoints'
+      'endpoints',
+      'oauth_tokens',
+      'oauth_codes',
+      'ai_usage_logs'
     ];
     for (const table of projectTables) {
       app.db.prepare(`DELETE FROM ${table} WHERE project_id = ?`).run(existing.id);

@@ -39,6 +39,7 @@ export const KNOWLEDGE_DDL = `
     );
     CREATE INDEX IF NOT EXISTS idx_dev_issues_project_status ON dev_issues(project_id, status);
     CREATE INDEX IF NOT EXISTS idx_dev_issues_req ON dev_issues(requirement_id);
+    CREATE INDEX IF NOT EXISTS idx_dev_issues_contract ON dev_issues(contract_id);
     CREATE INDEX IF NOT EXISTS idx_dev_issues_status_created ON dev_issues(status, created_at DESC);
 
     -- 17. knowledge_rules (central AI skills/rules/templates)

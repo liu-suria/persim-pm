@@ -73,7 +73,7 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
     }
 
     const rows = app.db
-      .prepare(`SELECT * FROM dev_issues WHERE ${clauses.join(' AND ')} ORDER BY updated_at DESC, id DESC`)
+      .prepare(`SELECT * FROM dev_issues WHERE ${clauses.join(' AND ')} ORDER BY updated_at DESC, id DESC LIMIT 1000`)
       .all(...params) as unknown as DevIssueRow[];
 
     const scopedRows = actorInfo.allowedRequirementIds

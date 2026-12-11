@@ -48,6 +48,7 @@ export const WORK_ORDERS_DDL = `
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_pm_skill_runs_project ON pm_skill_runs(project_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_pm_skill_runs_req ON pm_skill_runs(requirement_id);
 
     -- 24. work_order_comments (discussion thread on work orders)
     CREATE TABLE IF NOT EXISTS proposal_rounds (

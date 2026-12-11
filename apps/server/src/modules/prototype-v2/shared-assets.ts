@@ -77,6 +77,7 @@ export interface CreateSharedAssetInput {
 }
 
 const VALID_ENDPOINT_KINDS = new Set(['desktop', 'mobile', 'miniprogram', 'h5', 'tablet']);
+const FORBIDDEN_SHARED_EXT_RE = /\.html?$/i;
 
 function toBytes(content: Uint8Array | string): Uint8Array {
   return typeof content === 'string' ? new TextEncoder().encode(content) : content;
@@ -101,6 +102,9 @@ export function createSharedAsset(db: DatabaseSync, input: CreateSharedAssetInpu
   const logicalPath = input.logicalPath.trim().toLowerCase();
   if (!SHARED_LOGICAL_PATH_RE.test(logicalPath) || logicalPath.includes('..')) {
     throw new SharedAssetError(`无效的共享资源路径："${input.logicalPath}"`, 400, 'INVALID_LOGICAL_PATH');
+  }
+  if (FORBIDDEN_SHARED_EXT_RE.test(logicalPath)) {
+    throw new SharedAssetError(`共享资源不允许使用 HTML 文件路径："${input.logicalPath}"`, 400, 'FORBIDDEN_LOGICAL_PATH');
   }
   const epKind = input.endpointKind ?? null;
   if (epKind !== null && !VALID_ENDPOINT_KINDS.has(epKind)) {
@@ -233,6 +237,9 @@ export function publishSharedAsset(
   const asset = db.prepare('SELECT * FROM shared_assets WHERE id = ?').get(assetId) as SharedAssetRow | undefined;
   if (!asset) {
     throw new SharedAssetError(`共享资源 "${assetId}" 不存在`, 404, 'SHARED_ASSET_NOT_FOUND');
+  }
+  if (FORBIDDEN_SHARED_EXT_RE.test(asset.logical_path)) {
+    throw new SharedAssetError(`共享资源不允许发布 HTML 文件路径："${asset.logical_path}"`, 400, 'FORBIDDEN_LOGICAL_PATH');
   }
   if (!asset.draft_blob_hash) {
     throw new SharedAssetError(`共享资源 "${asset.logical_path}" 暂无可发布的草稿`, 400, 'NO_DRAFT');

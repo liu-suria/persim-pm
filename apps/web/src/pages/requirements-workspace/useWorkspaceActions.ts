@@ -1,5 +1,5 @@
 import { confirmMessage, toast } from '../../components/ui/feedback';
-import { type FormEvent } from 'react';
+import { useRef, type FormEvent } from 'react';
 import { api, ApiError } from '../../lib/api';
 import type { FinalizationItem } from '@persim/shared';
 import { type PageWithOrder } from './types';
@@ -21,6 +21,8 @@ export function useWorkspaceActions(ws: WorkspaceState) {
     currentSelection, loadedEditor, loadRequirementWorkspace, loadPageWorkspace, prdGrade, selectedPage,
     acknowledgeSave, reportWriteError, setBatchChecklist, batchChecklist, setBatchChecklistError, setBatchChangedIds,
   } = ws;
+  const savingPrdRef = useRef(false);
+  const batchConfirmingRef = useRef(false);
 
   // Actions
   const handleQuickCreateRequirement = async (e: React.FormEvent) => {
@@ -47,6 +49,8 @@ export function useWorkspaceActions(ws: WorkspaceState) {
 
   const handleSavePrdDraft = async () => {
     if (!selectedReq || loadedEditor.current.req !== selectedReq.id) return;
+    if (savingPrdRef.current) return;
+    savingPrdRef.current = true;
     setSavingPrd(true);
     try {
       const updated = await api.saveDraft('requirement_prd', selectedReq.id, {
@@ -75,6 +79,7 @@ export function useWorkspaceActions(ws: WorkspaceState) {
     } catch (err) {
       await reportWriteError(err, 'req', selectedReq.id, '保存 PRD 失败');
     } finally {
+      savingPrdRef.current = false;
       setSavingPrd(false);
     }
   };
@@ -214,6 +219,8 @@ export function useWorkspaceActions(ws: WorkspaceState) {
   const handleBatchConfirmAll = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedReq || loadedEditor.current.req !== selectedReq.id || !batchChecklist) return;
+    if (batchConfirmingRef.current) return;
+    batchConfirmingRef.current = true;
     const reqId = selectedReq.id;
     const shown = batchChecklist;
     setBatchConfirming(true);
@@ -296,6 +303,7 @@ export function useWorkspaceActions(ws: WorkspaceState) {
       // Only the PRD is saved here (page content is atomic v2), so a write error is the PRD's.
       await reportWriteError(err, 'req', reqId, '定稿全套失败');
     } finally {
+      batchConfirmingRef.current = false;
       setBatchConfirming(false);
     }
   };

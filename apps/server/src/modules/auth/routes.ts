@@ -254,26 +254,32 @@ export async function registerAccountRoutes(
     const nextHash = await hashPasswordAsync(newPassword);
     const ts = nowIso();
     if (options.requireAuth && !resolveSessionUser(app.db, request.cookies[SESSION_COOKIE_NAME])) return reply.code(401).send();
-    const saved = app.db.prepare('UPDATE users SET password_hash=?,updated_at=? WHERE id=? AND password_hash=? AND disabled_at IS NULL')
-      .run(nextHash, ts, targetUser.id, targetUser.password_hash);
-    if (!saved.changes) return reply.code(409).send({ error: '账号已变更，请重新登录' });
-    attempt.success();
-    // A password change must log out every other device (a leaked cookie stays valid 7 days otherwise).
-    app.db
-      .prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?')
-      .run(targetUser.id, resolved?.user.id === targetUser.id ? resolved.sid : '');
-    app.db
-      .prepare(
-        `UPDATE oauth_tokens SET revoked_at = ? WHERE principal_type = 'workbench_admin' AND user_id = ? AND revoked_at IS NULL`
-      )
-      .run(ts, targetUser.id);
+    const keepSid = resolved?.user.id === targetUser.id ? resolved.sid : '';
+    const updated = runTransaction(app.db, () => {
+      const saved = app.db.prepare('UPDATE users SET password_hash=?,updated_at=? WHERE id=? AND password_hash=? AND disabled_at IS NULL')
+        .run(nextHash, ts, targetUser.id, targetUser.password_hash);
+      if (!saved.changes) return false;
+      // A password change must log out every other device (a leaked cookie stays valid 7 days otherwise).
+      app.db
+        .prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?')
+        .run(targetUser.id, keepSid);
+      app.db
+        .prepare(
+          `UPDATE oauth_tokens SET revoked_at = ? WHERE principal_type = 'workbench_admin' AND user_id = ? AND revoked_at IS NULL`
+        )
+        .run(ts, targetUser.id);
+      // Paired MCP device_credentials are intentionally preserved across password changes (revoked individually or via user disable).
 
-    logAudit(app.db, {
-      actor: targetUser.username,
-      action: 'auth.password_changed',
-      entityType: 'user',
-      entityId: targetUser.id
+      logAudit(app.db, {
+        actor: targetUser.username,
+        action: 'auth.password_changed',
+        entityType: 'user',
+        entityId: targetUser.id
+      });
+      return true;
     });
+    if (!updated) return reply.code(409).send({ error: '账号已变更，请重新登录' });
+    attempt.success();
 
     return { ok: true };
   });

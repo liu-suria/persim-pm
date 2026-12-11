@@ -103,7 +103,7 @@ export async function registerAnnotationRoutes(app: FastifyInstance): Promise<vo
     clauses.push('(page_id IS NULL OR page_id NOT IN (SELECT id FROM pages WHERE deleted_at IS NOT NULL))');
     const where = `WHERE ${clauses.join(' AND ')}`;
     const rows = app.db
-      .prepare(`SELECT * FROM annotations ${where} ORDER BY created_at ASC, id ASC`)
+      .prepare(`SELECT * FROM annotations ${where} ORDER BY created_at ASC, id ASC LIMIT 1000`)
       .all(...params) as unknown as AnnotationAnchorRow[];
 
     const actors = new Map([...new Set(rows.map(row=>row.project_id))].map(projectId=>

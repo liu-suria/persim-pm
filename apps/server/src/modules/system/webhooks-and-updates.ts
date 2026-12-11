@@ -128,8 +128,26 @@ function recordWebhookResult(db: DatabaseSync,row:OutboundWebhookRow,result:Awai
 }
 
 const RETRY_BACKOFF_SECONDS = [30, 120, 600, 1800, 3600];
+const pendingWebhookFlushes = new Set<Promise<unknown>>();
+
+export async function drainPendingWebhookFlushes(timeoutMs = 3000): Promise<void> {
+  if (pendingWebhookFlushes.size === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.allSettled([...pendingWebhookFlushes]),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+        timer.unref();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 export async function processPendingWebhookDeliveries(db: DatabaseSync, limit = 10, onlyId: string | null = null): Promise<number> {
+  if (!db.isOpen) return 0;
   const now = nowIso();
   db.prepare(`UPDATE outbound_webhook_deliveries SET status='failed',lease_token=NULL,next_retry_at=NULL,
     updated_at=?,last_error='投递进程中断且已达重试上限，请核对接收端结果'
@@ -203,6 +221,7 @@ export async function processPendingWebhookDeliveries(db: DatabaseSync, limit = 
       };
       const nextAttempt = item.attempts + 1;
       const res = await deliverSingleWebhook(db, row, item.event, payload, item.id);
+      if (!db.isOpen) return;
       const ts = nowIso();
       const status = res.ok ? 'delivered' : nextAttempt >= item.max_attempts ? 'failed' : 'pending';
       const delaySec = RETRY_BACKOFF_SECONDS[Math.min(nextAttempt - 1, RETRY_BACKOFF_SECONDS.length - 1)]!;
@@ -245,7 +264,16 @@ export function enqueueOutboundWebhookEvent(
 
 export function queueTransactionalWebhook(db: DatabaseSync, event: string, payload: Record<string,unknown>) {
   const count = enqueueOutboundWebhookEvent(db,event,payload);
-  if (count) afterCommit(db,() => { void processPendingWebhookDeliveries(db,count).catch(() => {}); });
+  if (count) {
+    afterCommit(db, () => {
+      if (!db.isOpen) return;
+      const flush = processPendingWebhookDeliveries(db, count).catch(() => {});
+      pendingWebhookFlushes.add(flush);
+      void flush.finally(() => {
+        pendingWebhookFlushes.delete(flush);
+      });
+    });
+  }
 }
 
 export async function dispatchOutboundWebhookEvent(db: DatabaseSync, event: string, payload: Record<string, unknown>): Promise<void> {

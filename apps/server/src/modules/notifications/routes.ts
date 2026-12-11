@@ -156,24 +156,19 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     const readerKey = resolveWorkbenchReaderKey(app.db, request);
     const ts = nowIso();
     const scope = projectScopeSql(request.workbenchProjectScope, 'n.project_id', true);
-    const unreadIds = app.db
-      .prepare(
-        `SELECT n.id
-         FROM notifications n
-         LEFT JOIN notification_reads nr
-           ON nr.notification_id = n.id AND nr.reader_key = ?
-         WHERE nr.read_at IS NULL AND n.is_read = 0 AND ${scope.sql} AND ${liveProjectSql('n.project_id')} AND ${workbenchInbox}`
-      )
-      .all(readerKey, ...scope.params) as Array<{ id: string }>;
-
-    const stmt = app.db.prepare(
-      `INSERT OR IGNORE INTO notification_reads (notification_id, reader_key, read_at)
-       VALUES (?, ?, ?)`
+    const result = runTransaction(app.db, () =>
+      app.db
+        .prepare(
+          `INSERT OR IGNORE INTO notification_reads (notification_id, reader_key, read_at)
+           SELECT n.id, ?, ?
+           FROM notifications n
+           LEFT JOIN notification_reads nr
+             ON nr.notification_id = n.id AND nr.reader_key = ?
+           WHERE nr.read_at IS NULL AND n.is_read = 0 AND ${scope.sql} AND ${liveProjectSql('n.project_id')} AND ${workbenchInbox}`
+        )
+        .run(readerKey, ts, readerKey, ...scope.params)
     );
-    for (const row of unreadIds) {
-      stmt.run(row.id, readerKey, ts);
-    }
-    return { ok: true, count: unreadIds.length } satisfies NotificationsReadAllResponse;
+    return { ok: true, count: Number(result.changes ?? 0) } satisfies NotificationsReadAllResponse;
   });
 
   // ── 2. Targeted Release Notification Dispatch (Workbench → Selected Members) ─

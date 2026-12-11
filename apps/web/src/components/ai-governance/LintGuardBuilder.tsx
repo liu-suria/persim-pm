@@ -136,20 +136,25 @@ export function LintGuardBuilder({
   useEffect(() => {
     setDryRun(null);
     setDryRunError('');
+    setDryRunning(false);
     if (!projectId || !pattern.trim() || local.error) return;
+    let cancelled = false;
     const timer = window.setTimeout(async () => {
+      if (cancelled) return;
       setDryRunning(true);
       try {
-        setDryRun(
-          await governanceApi.dryRunLintGuard({ projectId, pattern, matchMode, targetType, endpointKind })
-        );
+        const res = await governanceApi.dryRunLintGuard({ projectId, pattern, matchMode, targetType, endpointKind });
+        if (!cancelled) setDryRun(res);
       } catch (err) {
-        setDryRunError(errorText(err, '试跑失败'));
+        if (!cancelled) setDryRunError(errorText(err, '试跑失败'));
       } finally {
-        setDryRunning(false);
+        if (!cancelled) setDryRunning(false);
       }
     }, 450);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [projectId, pattern, matchMode, targetType, endpointKind, local.error]);
 
   const canSave = Boolean(title.trim() && fixHint.trim() && pattern.trim() && !local.error);

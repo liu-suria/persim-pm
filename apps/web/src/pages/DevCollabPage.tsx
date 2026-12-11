@@ -109,7 +109,21 @@ export function DevCollabPage({
   const collaborate = !archived && (config || role === 'dev');
   const issueModel = useDevIssues({ projectId: project.id, onNotify, onProjectStatsChanged });
   const { issues, loadingIssues, openIssueCount, setIssueFilter, setIssueTrackFilter } = issueModel;
-  const [activeTab, setActiveTab] = useState<DevTab>(initialIssueId ? 'issues' : 'contracts');
+  const [activeTab, setActiveTabState] = useState<DevTab>(() => {
+    if (typeof window !== 'undefined') {
+      const urlTab = new URLSearchParams(window.location.search).get('tab');
+      if (urlTab === 'contracts' || urlTab === 'issues') return urlTab;
+    }
+    return initialIssueId ? 'issues' : 'contracts';
+  });
+  const setActiveTab = useCallback((next: DevTab) => {
+    setActiveTabState(next);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', next);
+      window.history.replaceState(window.history.state, '', url.toString());
+    }
+  }, []);
   const [highlightedIssueId, setHighlightedIssueId] = useState<string | null>(initialIssueId ?? null);
 
   // Contracts state

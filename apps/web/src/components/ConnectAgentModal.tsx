@@ -1,6 +1,6 @@
 import { browserSiteSettings } from '../lib/review-links';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   AlertTriangle,
@@ -108,6 +108,12 @@ export function ConnectAgentModal({
   const [loadingCreds, setLoadingCreds] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [copiedKey, flashCopiedKey] = useFlash<string | null>(null);
+  const refreshTimersRef = useRef<number[]>([]);
+
+  const clearRefreshTimers = useCallback(() => {
+    refreshTimersRef.current.forEach((id) => window.clearTimeout(id));
+    refreshTimersRef.current = [];
+  }, []);
 
   const origin = (
     workbenchOrigin ||
@@ -128,6 +134,7 @@ export function ConnectAgentModal({
 
   // Reset transient inspect state on open/close or user switch
   useEffect(() => {
+    clearRefreshTimers();
     setInspected(null);
     setErrorMessage(null);
     setResultBanner(null);
@@ -136,7 +143,10 @@ export function ConnectAgentModal({
     } else {
       setUserCode('');
     }
-  }, [open, currentUserId, loadCredentials]);
+    return () => {
+      clearRefreshTimers();
+    };
+  }, [open, currentUserId, loadCredentials, clearRefreshTimers]);
 
   const handleCopy = async (key: string, text: string, label: string) => {
     try {
@@ -205,8 +215,11 @@ export function ConnectAgentModal({
       );
       // Connector exchanges shortly after approval; refresh list after a brief moment
       if (action === 'approve') {
-        window.setTimeout(() => void loadCredentials(), 2500);
-        window.setTimeout(() => void loadCredentials(), 6000);
+        clearRefreshTimers();
+        refreshTimersRef.current = [
+          window.setTimeout(() => void loadCredentials(), 2500),
+          window.setTimeout(() => void loadCredentials(), 6000),
+        ];
       }
     } catch {
       setErrorMessage('提交决定失败，请检查网络后重试。');

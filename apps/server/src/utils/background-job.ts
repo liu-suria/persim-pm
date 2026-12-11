@@ -7,14 +7,24 @@ import type { FastifyInstance } from 'fastify';
  */
 export function scheduleBackgroundJob(app: FastifyInstance, name: string, everyMs: number, run: () => unknown): void {
   const failed = (err: unknown) => app.log.error({ err }, `${name} failed`);
+  let inFlight: Promise<unknown> | null = null;
   const timer = setInterval(() => {
+    if (inFlight) return;
     try {
       const result = run();
-      if (result instanceof Promise) result.catch(failed);
+      if (result instanceof Promise) {
+        const tracked = result.catch(failed).finally(() => {
+          if (inFlight === tracked) inFlight = null;
+        });
+        inFlight = tracked;
+      }
     } catch (err) {
       failed(err);
     }
   }, everyMs);
   timer.unref();
-  app.addHook('onClose', async () => clearInterval(timer));
+  app.addHook('onClose', async () => {
+    clearInterval(timer);
+    if (inFlight) await inFlight;
+  });
 }

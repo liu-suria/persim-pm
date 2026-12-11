@@ -43,20 +43,30 @@ export function registerPrototypeV2Routes(app: FastifyInstance, options: { requi
     }
 
     const etag = `"${resolved.blobHash}"`;
-    if (ifNoneMatchHits(request.headers['if-none-match'], etag)) {
-      return reply.code(304).header('ETag', etag).send();
-    }
-
     const cacheControl =
       version === 'latest'
-        ? 'no-cache'
+        ? 'private, no-cache'
         : 'private, max-age=31536000, immutable';
+
+    if (ifNoneMatchHits(request.headers['if-none-match'], etag)) {
+      return reply
+        .code(304)
+        .header('ETag', etag)
+        .header('Cache-Control', cacheControl)
+        .header('Vary', 'Cookie, Authorization')
+        .send();
+    }
 
     reply
       .header('ETag', etag)
       .header('Cache-Control', cacheControl)
+      .header('Vary', 'Cookie, Authorization')
       .header('X-Content-Type-Options', 'nosniff')
       .type(resolved.mime);
+
+    if (/^(?:text\/html|image\/svg\+xml|application\/xhtml\+xml)/i.test(resolved.mime)) {
+      reply.header('Content-Security-Policy', "sandbox; default-src 'none'");
+    }
 
     // Server-side @layer project.shared wrapping for shared CSS (§2.5)
     if (resolved.asset.kind === 'css') {

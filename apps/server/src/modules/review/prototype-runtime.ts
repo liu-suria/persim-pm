@@ -307,6 +307,17 @@ export function registerPrototypeRuntime(app: FastifyInstance) {
     if (/^\/api\/projects\/[^/]+\/review-pages\//.test(path)) {
       reply.header('X-Content-Type-Options', 'nosniff');
       if (ACTIVE_DOCUMENT.test(type) && !reply.hasHeader('Content-Security-Policy')) protect(reply);
+    } else if (/^\/api\/projects\/[^/]+\/shared\//.test(path)) {
+      reply.header('X-Content-Type-Options', 'nosniff');
+      if (ACTIVE_DOCUMENT.test(type) && !reply.hasHeader('Content-Security-Policy')) {
+        reply.header('Content-Security-Policy', "sandbox; default-src 'none'");
+      }
+    }
+    if (
+      /^\/(?:api(?:\/|\?|$)|mcp(?:\/|\?|$)|dev-mcp(?:\/|\?|$))/.test(path) &&
+      !reply.getHeader('cache-control')
+    ) {
+      reply.header('Cache-Control', 'private, no-store');
     }
     return payload;
   });

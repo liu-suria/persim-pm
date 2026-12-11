@@ -49,6 +49,8 @@ export const OPERATIONS_DDL = `
   );
   CREATE INDEX IF NOT EXISTS idx_endpoint_golden_pages_ep
     ON endpoint_golden_pages(project_id, endpoint_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_endpoint_golden_pages_page
+    ON endpoint_golden_pages(page_id);
 
   CREATE TABLE IF NOT EXISTS skill_metadata (
     rule_id TEXT PRIMARY KEY REFERENCES knowledge_rules(id) ON DELETE CASCADE,
@@ -80,6 +82,8 @@ export const OPERATIONS_DDL = `
   );
   CREATE INDEX IF NOT EXISTS idx_version_manuals_project_ver
     ON version_manuals(project_id, version_id, updated_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_version_manuals_version
+    ON version_manuals(version_id);
 
   CREATE TABLE IF NOT EXISTS version_manual_chunks (
     id TEXT PRIMARY KEY,
@@ -186,6 +190,8 @@ export const OPERATIONS_DDL = `
   );
   CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_status_retry
     ON outbound_webhook_deliveries(status, next_retry_at);
+  CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_webhook
+    ON outbound_webhook_deliveries(webhook_id);
   CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created
     ON outbound_webhook_deliveries(created_at DESC);
 
@@ -233,6 +239,8 @@ export const OPERATIONS_DDL = `
   CREATE UNIQUE INDEX IF NOT EXISTS idx_backlog_meta_idempotent_source
     ON requirement_backlog_meta(project_id, source_type, source_ref_id)
     WHERE source_ref_id IS NOT NULL AND source_ref_id != '';
+  CREATE INDEX IF NOT EXISTS idx_backlog_meta_project
+    ON requirement_backlog_meta(project_id);
 
   CREATE TABLE IF NOT EXISTS requirement_acceptance_items (
     id TEXT PRIMARY KEY,

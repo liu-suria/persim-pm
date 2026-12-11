@@ -54,6 +54,7 @@ export function registerGuestRoutes(app: FastifyInstance): void {
       createdBy?: string;
     };
   }>('/api/projects/:id/guest-links', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
     const project = app.db
       .prepare('SELECT id, name FROM projects WHERE id = ?')
       .get(request.params.id) as { id: string; name: string } | undefined;
@@ -188,6 +189,7 @@ export function registerGuestRoutes(app: FastifyInstance): void {
 
   // 4. Guest entry route
   app.get<{ Params: { token: string } }>('/guest/:token', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer');
     const link = findGuestLink(request);
 
     if (!link) {
@@ -271,6 +273,7 @@ export function registerGuestRoutes(app: FastifyInstance): void {
     Params: { token: string };
     Body: { passcode?: string };
   }>('/guest/:token/verify', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer');
     const link = findGuestLink(request);
 
     if (!link) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   AlertTriangle,
@@ -64,11 +64,14 @@ export function WorkOrderGovernanceStrip({
   const [copyModalOpen, setCopyModalOpen] = useState(false);
   const [breakerNote, setBreakerNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const loadSeqRef = useRef(0);
 
   const loadState = useCallback(async () => {
     if (!workOrderId) return;
+    const seq = ++loadSeqRef.current;
     try {
       const res = await governanceApi.getWorkOrderState(workOrderId);
+      if (seq !== loadSeqRef.current) return;
       setState(res);
     } catch {
       // governance is optional decoration; never block the work order view
@@ -76,7 +79,12 @@ export function WorkOrderGovernanceStrip({
   }, [workOrderId]);
 
   useEffect(() => {
+    loadSeqRef.current += 1;
+    setState(null);
     setPanel(null);
+    return () => {
+      loadSeqRef.current += 1;
+    };
   }, [workOrderId]);
 
   useEffect(() => {
