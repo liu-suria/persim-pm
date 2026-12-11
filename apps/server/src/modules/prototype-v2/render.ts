@@ -112,7 +112,7 @@ function buildLayerStyleBlock(
 
   const chunks: string[] = [
     '@layer persim.reset, persim.tokens, persim.library, project.shared;',
-    `@layer persim.reset {\n:root {\n${varDecls}\n${motionTokenDecls}\n}\n${reducedMotionCss}\n*, *::before, *::after { box-sizing: border-box; }\nhtml, body { margin: 0; padding: 0; }\nh1, h2, h3, h4 { text-wrap: balance; }\np { text-wrap: pretty; }${isTouchShell ? '' : `\n${scrollbarCss}`}\n}`,
+    `@layer persim.reset {\n:root {\n${varDecls}\n${motionTokenDecls}\n}\n${reducedMotionCss}\n*, *::before, *::after { box-sizing: border-box; }\nhtml, body { margin: 0; padding: 0; }\nh1, h2, h3, h4 { text-wrap: balance; }\np { text-wrap: pretty; }\n:is(button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid color-mix(in oklab, var(--ui-primary, #d95d39) 70%, transparent); outline-offset: 2px; }\n:is(button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])):focus:not(:focus-visible) { outline: none; }\n:is([data-overlay], dialog, .persim-modal-bd, .persim-drawer) { overscroll-behavior: contain; }\n.ui-hit-24, .ui-hit-44 { position: relative; }\n.ui-hit-24::after { content: ''; position: absolute; inset: -6px; }\n.ui-hit-44::after { content: ''; position: absolute; inset: -10px; }\n@media (prefers-reduced-motion: no-preference) { button:not(:disabled):active { scale: 0.97; } }${isTouchShell ? '' : `\n${scrollbarCss}`}\n}`,
   ];
 
   if (endpointId) {
