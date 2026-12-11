@@ -109,6 +109,11 @@
     --spring-flow-duration: 460ms;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
+    /* Semantic line-height rhythm (tuned for Chinese + English mixed UI) */
+    --lh-tight: 1.2;
+    --lh-snug: 1.35;
+    --lh-body: 1.6;
+
     font-family:
       "Inter",
       -apple-system,
@@ -128,6 +133,14 @@
     background-color: var(--surface-canvas);
     color: var(--ink-primary);
     overscroll-behavior-y: none;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 }
 
@@ -245,6 +258,8 @@
 
 /* Numbers that tick: keep width steady so the layout never jumps. */
 .ui-num { font-variant-numeric: tabular-nums; }
+.ui-caps { text-transform: uppercase; letter-spacing: 0.05em; }
+.ui-prose-measure { max-width: 72ch; }
 
 }
 

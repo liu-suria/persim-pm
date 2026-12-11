@@ -95,6 +95,9 @@ function buildLayerStyleBlock(
     '  --spring-flow-duration: 460ms;',
     '  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);',
     '  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);',
+    '  --lh-tight: 1.2;',
+    '  --lh-snug: 1.35;',
+    '  --lh-body: 1.6;',
   ].join('\n');
 
   const reducedMotionCss = [
@@ -109,7 +112,7 @@ function buildLayerStyleBlock(
 
   const chunks: string[] = [
     '@layer persim.reset, persim.tokens, persim.library, project.shared;',
-    `@layer persim.reset {\n:root {\n${varDecls}\n${motionTokenDecls}\n}\n${reducedMotionCss}\n*, *::before, *::after { box-sizing: border-box; }\nhtml, body { margin: 0; padding: 0; }${isTouchShell ? '' : `\n${scrollbarCss}`}\n}`,
+    `@layer persim.reset {\n:root {\n${varDecls}\n${motionTokenDecls}\n}\n${reducedMotionCss}\n*, *::before, *::after { box-sizing: border-box; }\nhtml, body { margin: 0; padding: 0; }\nh1, h2, h3, h4 { text-wrap: balance; }\np { text-wrap: pretty; }${isTouchShell ? '' : `\n${scrollbarCss}`}\n}`,
   ];
 
   if (endpointId) {
