@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { builtinReviewStatusLabel } from '@persim/shared';
 import { getPrdScoreMeta } from '../../lib/prd-score';
 import { groupRequirementsByStatus, useStatusGroupExpansion } from '../../lib/requirementStatusGroups';
@@ -109,10 +109,69 @@ export function RequirementListPane({
     return statusGroups.find((g) => g.items.some((r) => r.id === selectedReqId))?.key ?? null;
   }, [selectedReqId, statusGroups]);
 
+  const listContainerRef = useRef<HTMLDivElement | null>(null);
   const groupExp = useStatusGroupExpansion(`workbench:${projectId}`, statusGroups, {
     forceExpandAll: searchQuery.trim() !== '' || statusFilter !== 'all',
     activeGroupKey,
   });
+
+  const orderedRequirements = useMemo(
+    () => statusGroups.flatMap((group) => group.items),
+    [statusGroups]
+  );
+
+  useEffect(() => {
+    if (isMobile || loadingList || orderedRequirements.length === 0) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const key = e.key.toLowerCase();
+      if (key !== 'j' && key !== 'k') return;
+
+      const target = (e.target instanceof HTMLElement ? e.target : document.activeElement) as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          Boolean(target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')))
+      ) {
+        return;
+      }
+
+      if (document.querySelector('[role="dialog"], dialog[open]')) return;
+
+      const currentIndex = selectedReqId
+        ? orderedRequirements.findIndex((r) => r.id === selectedReqId)
+        : -1;
+      const nextIndex =
+        key === 'j'
+          ? currentIndex < 0
+            ? 0
+            : Math.min(orderedRequirements.length - 1, currentIndex + 1)
+          : currentIndex < 0
+            ? orderedRequirements.length - 1
+            : Math.max(0, currentIndex - 1);
+
+      const nextReq = orderedRequirements[nextIndex];
+      if (!nextReq || nextReq.id === selectedReqId) return;
+
+      e.preventDefault();
+      onSelectRequirement(nextReq.id);
+      window.requestAnimationFrame(() => {
+        const safeId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(nextReq.id)
+          : nextReq.id.replace(/["\\]/g, '\\$&');
+        listContainerRef.current
+          ?.querySelector<HTMLElement>(`[data-req-id="${safeId}"]`)
+          ?.scrollIntoView({ block: 'nearest' });
+      });
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMobile, loadingList, orderedRequirements, selectedReqId, onSelectRequirement]);
   return (
   <div
     className={
@@ -290,7 +349,7 @@ export function RequirementListPane({
     </div>
 
     {/* Requirement List (Grouped by Status) */}
-    <div className={isMobile ? 'space-y-2' : 'flex-1 overflow-y-auto'}>
+    <div ref={listContainerRef} className={isMobile ? 'space-y-2' : 'flex-1 overflow-y-auto'}>
       {loadingList ? (
         <div className="py-10 text-center text-xs text-stone-400">加载需求列表...</div>
       ) : listError ? listError : filteredRequirements.length === 0 ? (
@@ -379,6 +438,7 @@ export function RequirementListPane({
                       return (
                         <button
                           key={req.id}
+                          data-req-id={req.id}
                           type="button"
                           aria-current={active ? 'true' : undefined}
                           onClick={() => onSelectRequirement(req.id)}

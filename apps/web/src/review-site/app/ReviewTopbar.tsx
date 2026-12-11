@@ -261,7 +261,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
               </button>
               {hasRecordMenu && recordsOpen && (
                 <div className="ui-pop origin-top-right absolute right-0 top-full z-40 pt-1.5">
-                  <div className="w-56 rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)]">
+                  <div className="w-56 overscroll-contain rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)]">
                     <button
                       type="button"
                       onClick={() => {
@@ -363,7 +363,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
 
                 {toolsMenuOpen && (
                   <div className="ui-pop origin-top-right absolute right-0 top-full pt-1.5 z-40">
-                  <div className="w-52 rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)]">
+                  <div className="w-52 overscroll-contain rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)]">
                     <button
                       type="button"
                       onClick={() => {
@@ -465,7 +465,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
 
                   {accountMenuOpen && (
                     <div className="ui-pop origin-top-right absolute right-0 top-full pt-1.5 z-40">
-                    <div className="w-56 rounded-xl border border-[#e5dfd6] bg-white p-2 shadow-[0_12px_32px_rgba(28,25,23,0.12)]">
+                    <div className="w-56 overscroll-contain rounded-xl border border-[#e5dfd6] bg-white p-2 shadow-[0_12px_32px_rgba(28,25,23,0.12)]">
                       <div className="border-b border-[#f1ece4] px-2.5 pb-2.5 pt-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="truncate text-xs font-bold text-slate-800">

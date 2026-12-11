@@ -154,7 +154,7 @@ export function ScreenNavStrip({ m }: { m: PrototypeStageModel }) {
           <div
             ref={menuListRef}
             onMouseLeave={() => setHoveredIdx(null)}
-            className="relative flex max-h-[300px] flex-col gap-0.5 overflow-y-auto"
+            className="relative flex max-h-[300px] flex-col gap-0.5 overflow-y-auto overscroll-contain"
           >
             <div
               aria-hidden="true"

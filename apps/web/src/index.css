@@ -142,6 +142,25 @@
   p {
     text-wrap: pretty;
   }
+
+  button:focus-visible,
+  a[href]:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--brand-persimmon) 75%, transparent);
+    outline-offset: 2px;
+  }
+
+  button:focus:not(:focus-visible),
+  a[href]:focus:not(:focus-visible),
+  input:focus:not(:focus-visible),
+  select:focus:not(:focus-visible),
+  textarea:focus:not(:focus-visible),
+  [tabindex]:not([tabindex="-1"]):focus:not(:focus-visible) {
+    outline: none;
+  }
 }
 
 .safe-pb {
@@ -184,6 +203,8 @@
 @keyframes ui-check-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
 
 @layer components {
+.ui-overlay,
+.ui-overlay > :last-child { overscroll-behavior: contain; }
 .ui-overlay > :first-child { animation: ui-fade-in var(--dur-base) var(--ease-out) backwards; }
 .ui-overlay > :last-child { animation: ui-dialog-in var(--spring-glide-duration) var(--spring-glide) backwards; }
 .ui-overlay.ui-overlay-right > :last-child { animation: ui-drawer-in var(--spring-glide-duration) var(--spring-glide) backwards; }
@@ -260,6 +281,22 @@
 .ui-num { font-variant-numeric: tabular-nums; }
 .ui-caps { text-transform: uppercase; letter-spacing: 0.05em; }
 .ui-prose-measure { max-width: 72ch; }
+
+/* Expanded hit targets for compact icon buttons (≥24px desktop / ≥44px touch) without bloating visuals. */
+.ui-hit-24,
+.ui-hit-44 {
+  position: relative;
+}
+.ui-hit-24::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.ui-hit-44::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
 
 }
 

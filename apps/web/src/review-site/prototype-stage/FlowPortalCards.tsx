@@ -99,12 +99,12 @@ export function FlowUpstreamChips({
       {open && menuPos && (
         <div
           style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, width: 280 }}
-          className="z-50 rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)]"
+          className="ui-pop origin-top-left z-50 rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)]"
         >
           <div className="px-2.5 py-1 text-[10.5px] font-semibold text-ink-muted">
             返回上游流程 ({upstreamLinks.length})
           </div>
-          <div className="space-y-0.5">
+          <div className="max-h-[300px] space-y-0.5 overflow-y-auto overscroll-contain">
             {upstreamLinks.map(link => (
               <button
                 key={link.sourceFlow.id}

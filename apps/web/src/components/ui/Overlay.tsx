@@ -47,7 +47,7 @@ export function Overlay({
   const placement = kind === 'dialog' && align === 'top' ? 'flex justify-center items-start px-4 pt-[10vh]' : PLACEMENT[kind];
   const scrim = SCRIM[tone][kind === 'dialog' ? 'dialog' : 'drawer'];
   return (
-    <div data-no-dirty-guard={guardsOwnInput || undefined} className={`ui-overlay fixed inset-0 ${LAYER[layer]} ${placement}`}>
+    <div data-no-dirty-guard={guardsOwnInput || undefined} className={`ui-overlay fixed inset-0 overscroll-contain ${LAYER[layer]} ${placement}`}>
       <div className={`absolute inset-0 ${scrim}`} aria-hidden="true" onClick={onDismiss} />
       {children}
     </div>

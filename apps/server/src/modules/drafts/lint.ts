@@ -427,6 +427,18 @@ export function lintPrdMarkdownDraft(
     });
   }
 
+  if (
+    source.trim().length > 600 &&
+    !/(?:不做|不涉及|范围外|Out\s+of\s+Scope|非本期|本期范围)/i.test(source)
+  ) {
+    issues.push({
+      severity: 'warning',
+      code: 'PRD_MISSING_SCOPE_BOUNDARY',
+      message: '较长 PRD 缺少明确的「本期范围 / 不做项（Out of Scope）」界定。',
+      suggestion: '建议参照 Shape Up 规范显式补充「本期范围」与「本期不做项（Out of Scope）」，防止范围蔓延与返工。'
+    });
+  }
+
   // 4. Hollow AI cliché copy detection
   const clicheIssue = detectPrdAiClicheCopy(source);
   if (clicheIssue) {

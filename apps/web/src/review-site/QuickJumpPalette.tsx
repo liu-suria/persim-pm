@@ -1,11 +1,36 @@
 import type { RequirementFlowView } from '@persim/shared';
 import { indexById } from '../lib/collections';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { resolvePageEntryCodes } from '@persim/shared';
-import { CornerDownLeft, FileText, GitBranch, Layers, Search, Tag, X } from 'lucide-react';
+import { CornerDownLeft, FileText, GitBranch, Layers, Search, Tag, X, Zap } from 'lucide-react';
 import { useVerticalHighlight } from '../components/ui/motion';
 import { normalizePageEntries } from './page-entry-alignment';
 import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewVersion } from './types';
+
+export interface QuickJumpAction {
+  id: string;
+  label: string;
+  hint?: string;
+  keywords?: string;
+  shortcut?: string;
+  onRun: () => void;
+}
+
+const QuickJumpActionsContext = createContext<QuickJumpAction[]>([]);
+
+export function QuickJumpActionsProvider({
+  actions,
+  children,
+}: {
+  actions: QuickJumpAction[];
+  children: ReactNode;
+}) {
+  return (
+    <QuickJumpActionsContext.Provider value={actions}>
+      {children}
+    </QuickJumpActionsContext.Provider>
+  );
+}
 
 interface QuickJumpItem {
   kind: 'flow' | 'page' | 'requirement' | 'version';
@@ -18,8 +43,13 @@ interface QuickJumpItem {
   badge?: string;
 }
 
+type PaletteEntry =
+  | { entryKind: 'action'; action: QuickJumpAction }
+  | { entryKind: 'jump'; item: QuickJumpItem };
+
 export const QuickJumpPalette: React.FC<{
   open: boolean;
+  actions?: QuickJumpAction[];
   flows?: RequirementFlowView[];
   pages: ReviewPage[];
   requirements: ReviewRequirement[];
@@ -32,6 +62,7 @@ export const QuickJumpPalette: React.FC<{
   onSelectVersion?: (versionId: string) => void;
 }> = ({
   open,
+  actions,
   flows = [],
   pages,
   requirements,
@@ -43,6 +74,8 @@ export const QuickJumpPalette: React.FC<{
   onSelectRequirement,
   onSelectVersion,
 }) => {
+  const contextActions = useContext(QuickJumpActionsContext);
+  const effectiveActions = actions ?? contextActions;
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -52,6 +85,19 @@ export const QuickJumpPalette: React.FC<{
 
   const epMap = useMemo(() => new Map(endpoints.map(e => [e.id, e.name])), [endpoints]);
   const reqMap = useMemo(() => indexById(requirements), [requirements]);
+
+  const filteredActions = useMemo<QuickJumpAction[]>(() => {
+    if (!effectiveActions.length) return [];
+    const q = query.trim().toLowerCase();
+    if (!q) return effectiveActions;
+    return effectiveActions.filter(action => {
+      const haystack = [action.label, action.hint, action.keywords]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [effectiveActions, query]);
 
   useEffect(() => {
     if (!open) return;
@@ -220,9 +266,21 @@ export const QuickJumpPalette: React.FC<{
     return items.slice(0, 20);
   }, [flows, onSelectFlow, pages, requirements, versions, onSelectVersion, epMap, reqMap, query]);
 
+  const allEntries = useMemo<PaletteEntry[]>(
+    () => [
+      ...filteredActions.map(action => ({ entryKind: 'action' as const, action })),
+      ...results.map(item => ({ entryKind: 'jump' as const, item })),
+    ],
+    [filteredActions, results]
+  );
+
   useEffect(() => {
     setActiveIndex(0);
   }, [query]);
+
+  useEffect(() => {
+    setActiveIndex(i => (allEntries.length === 0 ? 0 : Math.min(i, allEntries.length - 1)));
+  }, [allEntries.length]);
 
   useEffect(() => {
     itemRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
@@ -230,15 +288,21 @@ export const QuickJumpPalette: React.FC<{
 
   const highlightStyle = useVerticalHighlight(
     listRef,
-    open && results.length > 0 ? activeIndex : -1,
+    open && allEntries.length > 0 ? activeIndex : -1,
     '[data-highlight-item]',
-    `${open ? 1 : 0}:${results.length}:${query}`
+    `${open ? 1 : 0}:${filteredActions.length}:${results.length}:${query}`
   );
 
   if (!open) return null;
 
-  const commit = (item: QuickJumpItem | undefined) => {
-    if (!item) return;
+  const commitEntry = (entry: PaletteEntry | undefined) => {
+    if (!entry) return;
+    if (entry.entryKind === 'action') {
+      entry.action.onRun();
+      onClose();
+      return;
+    }
+    const { item } = entry;
     if (item.kind === 'flow' && item.firstPageId) onSelectFlow?.(item.id, item.firstPageId);
     else if (item.kind === 'page') onSelectPage(item.id, item.entryFile);
     else if (item.kind === 'version') onSelectVersion?.(item.id);
@@ -247,7 +311,7 @@ export const QuickJumpPalette: React.FC<{
   };
 
   return (
-    <dialog ref={dialogRef} aria-label="快速跳转" data-no-dirty-guard
+    <dialog ref={dialogRef} aria-label="快捷命令与快速跳转" data-no-dirty-guard
       className="ui-fade fixed inset-x-0 top-[min(12dvh,5rem)] mx-auto w-[min(36rem,calc(100%-2rem))] max-h-[85dvh] overflow-y-auto rounded-2xl border-0 p-0 backdrop:bg-slate-900/45"
       onCancel={e => { e.preventDefault(); onClose(); }}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
@@ -260,9 +324,9 @@ export const QuickJumpPalette: React.FC<{
           <Search className="h-4 w-4 text-review-600 shrink-0" />
           <input
             ref={inputRef}
-            role="combobox" aria-label="搜索版本、页面或需求" aria-autocomplete="list"
+            role="combobox" aria-label="搜索快捷操作、版本、页面或需求" aria-autocomplete="list"
             aria-expanded aria-controls="review-quick-jump-results"
-            aria-activedescendant={results[activeIndex] ? 'review-jump-option-' + activeIndex : undefined}
+            aria-activedescendant={allEntries[activeIndex] ? 'review-jump-option-' + activeIndex : undefined}
             type="text"
             value={query}
             onChange={e => setQuery(e.target.value)}
@@ -273,16 +337,16 @@ export const QuickJumpPalette: React.FC<{
                 onClose();
               } else if (e.key === 'ArrowDown') {
                 e.preventDefault();
-                setActiveIndex(i => Math.max(0, Math.min(results.length - 1, i + 1)));
+                setActiveIndex(i => Math.max(0, Math.min(allEntries.length - 1, i + 1)));
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault();
                 setActiveIndex(i => Math.max(0, i - 1));
               } else if (e.key === 'Enter') {
                 e.preventDefault();
-                commit(results[activeIndex]);
+                commitEntry(allEntries[activeIndex]);
               }
             }}
-            placeholder="输入主流程名、页面编号（如 C-003-v1）、页面名、需求号或版本号…"
+            placeholder="输入快捷操作、主流程、页面编号（如 C-003-v1）、需求号或版本号…"
             className="min-w-0 flex-1 bg-transparent text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
           />
           <button aria-label="关闭" title="关闭"
@@ -295,8 +359,8 @@ export const QuickJumpPalette: React.FC<{
         </div>
 
         <div ref={listRef} id="review-quick-jump-results" role="listbox" aria-label="匹配结果" className="relative max-h-[50dvh] overflow-y-auto py-1.5">
-          {results.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400">未找到匹配的版本、页面或需求</div>
+          {allEntries.length === 0 ? (
+            <div className="py-10 text-center text-xs text-slate-400">未找到匹配的快捷操作、版本、页面或需求</div>
           ) : (
             <>
               <div
@@ -304,82 +368,143 @@ export const QuickJumpPalette: React.FC<{
                 className="pointer-events-none absolute inset-x-1.5 top-0 rounded-xl bg-stone-100/90 ring-1 ring-stone-200/70 will-change-transform"
                 style={highlightStyle}
               />
-              {results.map((item, idx) => {
-                const isSelected = idx === activeIndex;
-                return (
-                  <button
-                    key={`${item.kind}-${item.id}-${item.entryFile ?? ''}`}
-                    id={'review-jump-option-' + idx}
-                    data-highlight-item
-                    role="option"
-                    aria-selected={isSelected}
-                    tabIndex={-1}
-                    ref={el => {
-                      itemRefs.current[idx] = el;
-                    }}
-                    type="button"
-                    onMouseEnter={() => setActiveIndex(idx)}
-                    onClick={() => commit(item)}
-                    className={`ui-press ui-press-soft relative z-10 flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors motion-reduce:transition-none duration-[var(--dur-instant)] cursor-pointer ${
-                      isSelected ? 'text-review-950' : 'text-slate-700'
-                    }`}
-                  >
-                  <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                      item.kind === 'flow'
-                        ? isSelected
-                          ? 'bg-slate-900 text-amber-300'
-                          : 'bg-slate-900/90 text-amber-300'
-                        : item.kind === 'page'
-                          ? isSelected
-                            ? 'bg-review-600 text-white'
-                            : 'bg-slate-100 text-slate-600'
-                          : item.kind === 'version'
-                            ? isSelected
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-emerald-50 text-emerald-700'
-                            : isSelected
-                              ? 'bg-amber-600 text-white'
-                              : 'bg-amber-50 text-amber-700'
-                    }`}
-                  >
-                    {item.kind === 'flow' ? (
-                      <GitBranch className="h-3.5 w-3.5" />
-                    ) : item.kind === 'page' ? (
-                      <Layers className="h-3.5 w-3.5" />
-                    ) : item.kind === 'version' ? (
-                      <Tag className="h-3.5 w-3.5" />
-                    ) : (
-                      <FileText className="h-3.5 w-3.5" />
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800 shrink-0">
-                        {item.code}
-                      </span>
-                      <span className="truncate text-xs font-semibold text-slate-900">{item.title}</span>
-                      {item.badge && (
-                        <span className="rounded-full bg-review-100 px-1.5 py-0.5 text-[10px] font-semibold text-review-700 shrink-0">
-                          {item.badge}
-                        </span>
-                      )}
-                    </div>
-                    {item.subtitle && (
-                      <div className="mt-0.5 truncate text-[11px] text-slate-500">{item.subtitle}</div>
-                    )}
+              {filteredActions.length > 0 && (
+                <>
+                  <div className="relative z-10 px-4 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    快捷操作
                   </div>
-                    {isSelected && <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-review-500" />}
-                  </button>
-                );
-              })}
+                  {filteredActions.map((action, idx) => {
+                    const isSelected = idx === activeIndex;
+                    return (
+                      <button
+                        key={`action-${action.id}`}
+                        id={'review-jump-option-' + idx}
+                        data-highlight-item
+                        role="option"
+                        aria-selected={isSelected}
+                        tabIndex={-1}
+                        ref={el => {
+                          itemRefs.current[idx] = el;
+                        }}
+                        type="button"
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => commitEntry({ entryKind: 'action', action })}
+                        className={`ui-press ui-press-soft relative z-10 flex w-full items-center gap-3 px-4 py-2 text-left transition-colors motion-reduce:transition-none duration-[var(--dur-instant)] cursor-pointer ${
+                          isSelected ? 'text-review-950' : 'text-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                            isSelected
+                              ? 'bg-slate-900 text-white'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          <Zap className="h-3.5 w-3.5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-semibold text-slate-900">{action.label}</div>
+                          {action.hint && (
+                            <div className="mt-0.5 truncate text-[11px] text-slate-500">{action.hint}</div>
+                          )}
+                        </div>
+                        {action.shortcut && (
+                          <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500 shrink-0">
+                            {action.shortcut}
+                          </kbd>
+                        )}
+                        {isSelected && <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-review-500" />}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+              {results.length > 0 && (
+                <>
+                  {filteredActions.length > 0 && (
+                    <div className="relative z-10 mt-1.5 border-t border-slate-100 px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      快速跳转
+                    </div>
+                  )}
+                  {results.map((item, resultIdx) => {
+                    const idx = filteredActions.length + resultIdx;
+                    const isSelected = idx === activeIndex;
+                    return (
+                      <button
+                        key={`${item.kind}-${item.id}-${item.entryFile ?? ''}`}
+                        id={'review-jump-option-' + idx}
+                        data-highlight-item
+                        role="option"
+                        aria-selected={isSelected}
+                        tabIndex={-1}
+                        ref={el => {
+                          itemRefs.current[idx] = el;
+                        }}
+                        type="button"
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => commitEntry({ entryKind: 'jump', item })}
+                        className={`ui-press ui-press-soft relative z-10 flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors motion-reduce:transition-none duration-[var(--dur-instant)] cursor-pointer ${
+                          isSelected ? 'text-review-950' : 'text-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                            item.kind === 'flow'
+                              ? isSelected
+                                ? 'bg-slate-900 text-amber-300'
+                                : 'bg-slate-900/90 text-amber-300'
+                              : item.kind === 'page'
+                                ? isSelected
+                                  ? 'bg-review-600 text-white'
+                                  : 'bg-slate-100 text-slate-600'
+                                : item.kind === 'version'
+                                  ? isSelected
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-emerald-50 text-emerald-700'
+                                  : isSelected
+                                    ? 'bg-amber-600 text-white'
+                                    : 'bg-amber-50 text-amber-700'
+                          }`}
+                        >
+                          {item.kind === 'flow' ? (
+                            <GitBranch className="h-3.5 w-3.5" />
+                          ) : item.kind === 'page' ? (
+                            <Layers className="h-3.5 w-3.5" />
+                          ) : item.kind === 'version' ? (
+                            <Tag className="h-3.5 w-3.5" />
+                          ) : (
+                            <FileText className="h-3.5 w-3.5" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800 shrink-0">
+                              {item.code}
+                            </span>
+                            <span className="truncate text-xs font-semibold text-slate-900">{item.title}</span>
+                            {item.badge && (
+                              <span className="rounded-full bg-review-100 px-1.5 py-0.5 text-[10px] font-semibold text-review-700 shrink-0">
+                                {item.badge}
+                              </span>
+                            )}
+                          </div>
+                          {item.subtitle && (
+                            <div className="mt-0.5 truncate text-[11px] text-slate-500">{item.subtitle}</div>
+                          )}
+                        </div>
+                        {isSelected && <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-review-500" />}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
             </>
           )}
         </div>
 
         <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-2 text-[11px] text-slate-400">
-          <span>↑↓ 选择 · Enter 跳转 · Esc 关闭</span>
-          <span>支持新编号、旧编号与中文模糊检索</span>
+          <span>↑↓ 选择 · Enter 执行 / 跳转 · Esc 关闭</span>
+          <span>支持快捷操作、编号与中文模糊检索</span>
         </div>
       </div>
     </dialog>

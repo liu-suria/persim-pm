@@ -69,13 +69,20 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type ?? 'button'}
       aria-label={rest['aria-label'] ?? (iconOnly ? rest.title : undefined)}
-      className={`ui-press inline-flex shrink-0 items-center justify-center font-semibold whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${variantCls} ${sizeCls} ${className}`}
+      className={`ui-press relative inline-flex shrink-0 items-center justify-center font-semibold whitespace-nowrap transition active:scale-[0.97] disabled:active:scale-100 motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${variantCls} ${sizeCls} ${className}`}
       {...rest}
       disabled={loading || rest.disabled}
       aria-busy={loading || rest['aria-busy']}
     >
-      {loading ? <Loader2 className={`${iconCls} animate-spin`} /> : Icon ? <Icon className={iconCls} /> : null}
-      {!iconOnly && children}
+      <span className={`inline-flex items-center justify-center gap-[inherit] ${loading ? 'invisible' : ''}`}>
+        {Icon ? <Icon className={iconCls} /> : null}
+        {!iconOnly && children}
+      </span>
+      {loading && (
+        <span className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
+          <Loader2 className={`${iconCls} animate-spin`} />
+        </span>
+      )}
     </button>
   );
 });

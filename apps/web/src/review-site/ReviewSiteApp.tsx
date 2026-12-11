@@ -3,8 +3,10 @@ import { reviewLoginPalette } from '../lib/brand';
 import { ReadError } from '../components/ui/ReadError';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { reviewScrollbarCss } from '@persim/shared';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Lock, LogIn, MessageSquareText, RefreshCw } from 'lucide-react';
+import { QuickJumpActionsProvider, type QuickJumpAction } from './QuickJumpPalette';
+import type { ViewMode } from './types';
 import { WatermarkOverlay } from './WatermarkOverlay';
 import { ReviewStatusConfigProvider } from './statusConfig';
 import { ReviewMemberOverlays } from './app/ReviewMemberOverlays';
@@ -139,6 +141,53 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
     setGuestMemberLoginOpen(false);
     await onRefreshContext();
   }, [onRefreshContext]);
+
+  const quickJumpActions = useMemo<QuickJumpAction[]>(() => {
+    const viewTabs: Array<{ mode: ViewMode; label: string; hint: string; keywords: string }> = [
+      { mode: 'home', label: '切换到「首页」', hint: '项目总览与核心主流程', keywords: 'home overview 首页 总览' },
+      { mode: 'version', label: '切换到「按版本」', hint: '按上线版本查看关联需求与页面', keywords: 'version release 版本 上线' },
+      { mode: 'requirements', label: '切换到「按需求」', hint: '按需求模块浏览 PRD 与原型', keywords: 'requirements prd 需求 文档' },
+      { mode: 'pages', label: '切换到「按页面」', hint: '按端与目录树浏览全部页面', keywords: 'pages screens prototype 页面 原型' },
+    ];
+
+    const actions: QuickJumpAction[] = [
+      {
+        id: 'copy-share-link',
+        label: '复制当前页分享链接',
+        hint: '复制当前地址到剪贴板',
+        keywords: 'copy link share url 分享 链接 复制',
+        onRun: () => {
+          const href = window.location.href;
+          if (navigator.clipboard?.writeText) {
+            void navigator.clipboard
+              .writeText(href)
+              .then(() => m.showToast('已复制当前页分享链接'))
+              .catch(() => m.showToast('复制失败，请手动复制地址栏链接'));
+          } else {
+            m.showToast('当前环境不支持自动复制，请手动复制地址栏链接');
+          }
+        },
+      },
+      ...viewTabs
+        .filter((tab) => tab.mode !== m.effectiveViewMode)
+        .map((tab) => ({
+          id: `switch-view-${tab.mode}`,
+          label: tab.label,
+          hint: tab.hint,
+          keywords: tab.keywords,
+          onRun: () => m.handleSwitchMode(tab.mode),
+        })),
+      {
+        id: 'toggle-comments-drawer',
+        label: m.annotationsOpen ? '关闭右侧评论抽屉' : '打开右侧评论抽屉',
+        hint: m.annotationCount > 0 ? `当前有 ${m.annotationCount} 条未解决评论` : '查看或发起页面与需求评论',
+        keywords: 'comments annotations drawer 评论 批注 抽屉',
+        onRun: () => m.setAnnotationsOpen(!m.annotationsOpen),
+      },
+    ];
+
+    return actions;
+  }, [m.annotationsOpen, m.annotationCount, m.effectiveViewMode, m.handleSwitchMode, m.setAnnotationsOpen, m.showToast]);
 
   // Unauthenticated -> Member Login View; or Guest explicitly clicked "成员登录"
   if (!authenticated || (isGuest && guestMemberLoginOpen)) {
@@ -340,7 +389,9 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
       )}
 
       {/* Right-click Floating Status Context Menu & Overlays (Member-only) */}
-      <ReviewMemberOverlays m={m} />
+      <QuickJumpActionsProvider actions={quickJumpActions}>
+        <ReviewMemberOverlays m={m} />
+      </QuickJumpActionsProvider>
 
     </div>
     </ReviewStatusConfigProvider>
