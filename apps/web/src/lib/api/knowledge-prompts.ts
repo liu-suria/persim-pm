@@ -8,11 +8,9 @@ import {
   type LessonDismissResponse,
   type LessonResponse,
   type LessonsListResponse,
-  type OkIdResponse,
   type OkResponse,
   type PromptTemplateResponse,
   type PromptTemplatesListResponse,
-  type PrototypeTemplateResponse,
   type PrototypeTemplatesListResponse,
   type PurgeDisabledResponse,
   type RuleVersionsListResponse
@@ -39,52 +37,6 @@ export const knowledgePromptsApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     const data = await requestJson<PrototypeTemplatesListResponse>(`/api/prototype-templates${suffix}`);
     return data.templates;
-  },
-
-  async createPrototypeTemplate(input: {
-    name: string;
-    slug?: string;
-    industry?: string;
-    endpointKind?: PrototypeTemplateRecord['endpointKind'];
-    description?: string;
-    designTokens?: Record<string, string>;
-    sopRules?: string;
-    skeletonHtml?: string;
-  }): Promise<PrototypeTemplateRecord> {
-    const data = await requestJson<PrototypeTemplateResponse>('/api/prototype-templates', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-    return data.template;
-  },
-
-  async updatePrototypeTemplate(
-    id: string,
-    patch: Partial<{
-      name: string;
-      industry: string;
-      endpointKind: PrototypeTemplateRecord['endpointKind'];
-      description: string;
-      designTokens: Record<string, string>;
-      sopRules: string;
-      skeletonHtml: string;
-    }>
-  ): Promise<PrototypeTemplateRecord> {
-    const data = await requestJson<PrototypeTemplateResponse>(
-      `/api/prototype-templates/${encodeURIComponent(id)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      }
-    );
-    return data.template;
-  },
-
-  async deletePrototypeTemplate(id: string): Promise<{ ok: boolean }> {
-    await requestJson<OkIdResponse>(`/api/prototype-templates/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
-    return { ok: true };
   },
 
   previewTaskRules(projectId: string, scene: TaskRuleScene | null) {

@@ -13,7 +13,7 @@ function copySlots(html: string): CopySlot[] {
   const slots: CopySlot[] = [];
   const stack: string[] = [];
   const tokens = /<!--[\s\S]*?(?:-->|$)|<\/?[\w!:-]+(?:[^<>"']|"[^"]*"|'[^']*')*>|[^<]+|</g;
-  const raw = new Set(['script', 'style', 'textarea', 'title', 'iframe', 'template', 'noscript', 'svg', 'math']);
+  const raw = new Set(['script', 'style', 'textarea', 'title', 'iframe', 'noscript', 'svg', 'math']);
   function add(text: string, offset: number, group: CopySlot['group']) {
     const value = text.trim();
     if (!value) return;

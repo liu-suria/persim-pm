@@ -29,6 +29,25 @@
     return false;
   }
 
+  function hasVisibleToast() {
+    if (document.querySelector("#persimToast")) return true;
+    var nodes = document.querySelectorAll(".toast, .ui-toast, .rc-toast, .fee-toast, .fc-toast, [class*='toast'], [role='status']");
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n.closest("template")) continue;
+      if (!(n.textContent || "").trim()) continue;
+      var s = getComputedStyle(n);
+      if (s.display !== "none" && s.visibility !== "hidden" && parseFloat(s.opacity || "1") > 0.05) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  var NON_MODAL_TEXT_RE = /^(×|✕|取消|关闭|返回|我知道了|好的|上一页|下一页|首页|尾页|查询|搜索|重置|刷新|更多条件|收起条件|复制|一键复制|已复制|展开|收起|全部展开|全部收起|清空|清除|全选|反选|\d+)$/;
+  var CONFIRM_ACTION_RE = /^(启用|停用|禁用|上架|下架|删除|移除|作废|撤销|驳回|拒绝|通过|提交|提交审核|发布|撤回|解绑|冻结|解冻|关闭|恢复|归档|退款|打款|结算|核销|转派|改派|重置密码)/;
+  var NON_MODAL_CONTAINER_SEL = ".rc-tree, .op11-tree, .tree, [class*='tree-panel'], [class*='tree-list'], [class*='tree-item'], nav, .tabs, .status-tabs, .ui-tabs, .ui-tab, [role='tab'], [role='tablist'], [role='tree'], [role='treeitem'], [role='menu'], [role='menuitem'], [role='option'], .persim-dialog-spec-card, .generated-dialog-page, .generated-dialog-card, .generated-specimen";
+
   function closeModal() {
     var mask = document.getElementById("persimRuntimeModalMask");
     if (mask) mask.remove();
@@ -285,7 +304,7 @@
 
   function openSpecimenModal(label, tr) {
     var clean = label.replace(/^[+＋]\s*/, "").replace(/\s+/g, "").trim();
-    if (!clean || /^(×|✕|取消|关闭|返回|我知道了|好的|上一页|下一页|查询|搜索|重置|刷新|更多条件|收起条件)$/.test(clean)) return false;
+    if (!clean || NON_MODAL_TEXT_RE.test(clean)) return false;
 
     if (/^(新增|新建|创建|添加|开通)/.test(clean) && document.querySelector('template[data-view="create"]')) { PersimAdmin.navigate("create"); return true; }
 
@@ -301,7 +320,7 @@
       return true;
     }
 
-    if (/统计/.test(clean)) {
+    if (/统计/.test(clean) && clean.length <= 12) {
       var rows = Array.from(document.querySelectorAll("table tbody tr")).filter(function (r) { return r.style.display !== "none"; });
       var moneySum = 0;
       rows.forEach(function (r) {
@@ -322,7 +341,7 @@
     if (/^(编辑|修改)/.test(clean) && document.querySelector('template[data-view="edit"]')) { PersimAdmin.navigate("edit"); return true; }
     if (/^(详情|查看|明细)/.test(clean)) { var dtpl = document.querySelector('template[data-view*="detail" i]'); if (dtpl) { PersimAdmin.navigate(dtpl.getAttribute("data-view")); return true; } }
 
-    if (/^(新增|新建|创建|添加|开通|编辑|修改|配置|调整|审核|派单|发券)/.test(clean)) {
+    if (clean.length <= 12 && /^(新增|新建|创建|添加|开通|编辑|修改|配置|调整|审核|派单|发券)/.test(clean)) {
       var headers = Array.from(document.querySelectorAll("table thead th")).map(function (th) { return (th.textContent || "").trim(); }).filter(function (h) { return h && !/操作|序号|更新时间|创建时间/.test(h); }).slice(0, 6);
       var cells = tr ? Array.from(tr.querySelectorAll("td")).map(function (td) { return (td.textContent || "").trim(); }) : [];
       var formHtml = '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;">' +
@@ -334,16 +353,25 @@
       return true;
     }
 
-    openModal(clean + "确认", '<p style="margin:0;font-size:14px;color:#44403C;">确认要执行「<b>' + clean + '</b>」操作吗？执行后将更新记录状态并写入操作审计日志。</p>', "确认" + clean, function () { closeModal(); PersimAdmin.showToast("已完成「" + clean + "」"); }, "sm");
-    return true;
+    // Only synthesize a generic confirmation dialog for explicit short state-mutation / destructive actions.
+    // Never pop up bogus "{cardText}确认" modals for arbitrary tree items, copy buttons, region links, or cards.
+    if (clean.length <= 12 && CONFIRM_ACTION_RE.test(clean)) {
+      openModal(clean + "确认", '<p style="margin:0;font-size:14px;color:#44403C;">确认要执行「<b>' + clean + '</b>」操作吗？执行后将更新记录状态并写入操作审计日志。</p>', "确认" + clean, function () { closeModal(); PersimAdmin.showToast("已完成「" + clean + "」"); }, "sm");
+      return true;
+    }
+
+    return false;
   }
 
   document.addEventListener("click", function (e) {
+    if (PersimAdmin.activeView && PersimAdmin.activeView() === "dialogs") return;
     var btn = e.target && e.target.closest && e.target.closest("button, a");
-    // Also never intercept clicks inside .cms-layer native modal
+    // Never intercept clicks inside native modals, dialogs gallery specimens, trees, tabs, or navigation.
     if (!btn || btn.closest("#persimRuntimeModalMask, .cms-layer, .modal-mask, .rc-modal-mask, .modal-backdrop, [class*='modal-mask'], [class*='dialog-mask'], .business-dialog-mask, .modal, .rc-modal, dialog, [role='dialog'], .persim-item-picker, .persim-dialog-spec-aside")) return;
+    if (btn.closest(NON_MODAL_CONTAINER_SEL)) return;
+    if (btn.hasAttribute("data-copy") || btn.hasAttribute("data-clipboard") || btn.hasAttribute("data-no-modal")) return;
     var txt = (btn.textContent || "").replace(/\s+/g, "").trim();
-    if (!txt || /^(×|✕|取消|关闭|返回|我知道了|好的|上一页|下一页|\d+)$/.test(txt)) return;
+    if (!txt || NON_MODAL_TEXT_RE.test(txt)) return;
 
     if (btn.classList.contains("sem-btn-more") || /^(更多条件|收起条件)/.test(txt)) {
       e.preventDefault();
@@ -361,7 +389,7 @@
       return;
     }
     if (/导出/.test(txt)) {
-      setTimeout(function () { if (!isVisibleModalOpen() && !document.querySelector("#persimToast")) PersimAdmin.showToast("已触发「" + txt + "」"); }, 120);
+      setTimeout(function () { if (!isVisibleModalOpen() && !hasVisibleToast()) PersimAdmin.showToast("已触发「" + txt + "」"); }, 120);
       return;
     }
 
@@ -371,11 +399,20 @@
     if (btn.closest("[data-nav]")) return;
     var hadModal = isVisibleModalOpen();
     var viewBefore = PersimAdmin.activeView ? PersimAdmin.activeView() : "";
+    var btnClassBefore = btn.className;
+    var tbBefore = document.querySelector("table tbody");
+    var tbHtmlBefore = tbBefore ? tbBefore.innerHTML : "";
+    var trRef = btn.closest("tr");
     setTimeout(function () {
+      // If the page's own handler already changed view, detached/re-rendered the button, mutated the table,
+      // toggled button active state, opened a modal, or showed a toast, do NOT fire a fallback modal.
       if ((PersimAdmin.activeView ? PersimAdmin.activeView() : "") !== viewBefore) return;
-      if (hadModal || isVisibleModalOpen() || document.querySelector("#persimToast")) return;
-      if (!btn.closest(".rc-tree, .op11-tree, nav, .tabs, .status-tabs, .ui-tabs, .ui-tab, [role='tab'], [role='tablist']")) {
-        openSpecimenModal(txt, btn.closest("tr"));
+      if (!btn.isConnected || btn.className !== btnClassBefore) return;
+      var tbNow = document.querySelector("table tbody");
+      if (tbNow && tbNow.innerHTML !== tbHtmlBefore) return;
+      if (hadModal || isVisibleModalOpen() || hasVisibleToast()) return;
+      if (!btn.closest(NON_MODAL_CONTAINER_SEL)) {
+        openSpecimenModal(txt, trRef && trRef.isConnected ? trRef : null);
       }
     }, 120);
   });
