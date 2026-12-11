@@ -19,7 +19,7 @@ export function useWorkspaceActions(ws: WorkspaceState) {
     setConsistencyResult, setConsistencyError, setBatchConfirmModalOpen, batchConfirmNote,
     setBatchConfirmNote, setBatchConfirming, setBatchPublishBanner, isMobile, loadList, selectedReq,
     currentSelection, loadedEditor, loadRequirementWorkspace, loadPageWorkspace, prdGrade, selectedPage,
-    acknowledgeSave, reportWriteError, setBatchChecklist, batchChecklist, setBatchChecklistError, setBatchChangedIds,
+    acknowledgeSave, reportWriteError, setBatchChecklist, batchChecklist, setBatchArchitectureFindings, setBatchChecklistError, setBatchChangedIds,
   } = ws;
   const savingPrdRef = useRef(false);
   const batchConfirmingRef = useRef(false);
@@ -204,11 +204,15 @@ export function useWorkspaceActions(ws: WorkspaceState) {
 
   const loadBatchChecklist = async (reqId: string) => {
     setBatchChecklist(null);
+    setBatchArchitectureFindings([]);
     setBatchChecklistError(null);
     setBatchChangedIds([]);
     try {
-      const { checklist } = await api.previewRequirementMilestones(reqId);
-      if (currentSelection.current.req === reqId) setBatchChecklist(checklist);
+      const { checklist, architectureFindings } = await api.previewRequirementMilestones(reqId);
+      if (currentSelection.current.req === reqId) {
+        setBatchChecklist(checklist);
+        setBatchArchitectureFindings(architectureFindings ?? []);
+      }
     } catch (err) {
       if (currentSelection.current.req === reqId) {
         setBatchChecklistError(errorText(err, '读取定稿清单失败'));
@@ -241,7 +245,9 @@ export function useWorkspaceActions(ws: WorkspaceState) {
       let checklist = shown;
       if (savedIds.size > 0) {
         // Our own saves change those rows; anything else that moved needs another look.
-        const fresh = (await api.previewRequirementMilestones(reqId)).checklist;
+        const freshPreview = await api.previewRequirementMilestones(reqId);
+        const fresh = freshPreview.checklist;
+        setBatchArchitectureFindings(freshPreview.architectureFindings ?? []);
         // A row we saved is only "ours" if the draft is still exactly the revision our save produced —
         // checked after the fresh list, so a save by someone else in between is never confirmed unseen.
         const overwritten: string[] = [];
@@ -285,13 +291,16 @@ export function useWorkspaceActions(ws: WorkspaceState) {
       setBatchConfirmModalOpen(false);
       setBatchConfirmNote('');
       setBatchChecklist(null);
+      setBatchArchitectureFindings([]);
       onNotify(`已定稿 ${res.confirmedCount} 个里程碑；发布新正式版后客户才会看到`, 'success');
     } catch (err) {
       // The list moved under us: show the fresh one with the changed rows marked, keep the dialog open.
       if (err instanceof ApiError && err.status === 409) {
         const changes = (err.data?.changes ?? []) as Array<{ entityId?: string }>;
         try {
-          setBatchChecklist((await api.previewRequirementMilestones(reqId)).checklist);
+          const freshPreview = await api.previewRequirementMilestones(reqId);
+          setBatchChecklist(freshPreview.checklist);
+          setBatchArchitectureFindings(freshPreview.architectureFindings ?? []);
         } catch {
           /* keep the old list; the message below still explains */
         }

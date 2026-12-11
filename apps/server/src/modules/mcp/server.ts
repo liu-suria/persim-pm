@@ -2,6 +2,10 @@ import { CommandError } from '../../utils/command.js';
 import { ARCHIVED_MESSAGE, projectArchived, projectInTrash } from '../../utils/project-archive.js';
 import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
 import { handleGetProjectContextPack } from '../lifecycle/context-pack.js';
+import { readProjectArchitecture } from '../architecture/registry.js';
+import { readStrategyDelivery } from '../architecture/delivery.js';
+import { analyzeArchitectureImpact } from '../architecture/impact.js';
+import type { ArchitectureImpactKind, ArchitectureSection } from '@persim/shared';
 import { findings } from '../materials/library.js';
 import { handleProposalTool } from './handlers/proposal-handlers.js';
 import { executionActor, executionViewer } from './handlers/shared.js';
@@ -327,6 +331,56 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
       }
       return toolResult(handleGetProjectContextPack(ctx.db, project.id));
     }
+    case 'get_project_architecture':
+    case 'check_architecture_impact': {
+      const pinnedId = ctx.auth.tokenProjectId ?? (ctx.auth.projectScope?.size === 1 ? [...ctx.auth.projectScope][0] : '');
+      const ref = typeof args.projectId === 'string' && args.projectId.trim() ? args.projectId.trim() : pinnedId;
+      if (!ref) return toolResult({ error: '请提供 projectId' }, true);
+      const project = resolveActiveProject(ctx.db, ref);
+      if (!project) return toolResult({ error: PROJECT_NOT_FOUND }, true);
+      if (ctx.auth.projectScope && !ctx.auth.projectScope.has(project.id)) {
+        return toolResult({ error: '请求的资源超出当前令牌的项目授权范围' }, true);
+      }
+      const strArg = (k: string) => (typeof args[k] === 'string' && args[k].trim() ? args[k].trim() : undefined);
+      const numArg = (k: string) => (typeof args[k] === 'number' && Number.isFinite(args[k]) ? args[k] : undefined);
+      try {
+        if (name === 'get_project_architecture') {
+          const sec = strArg('section') ?? 'summary';
+          if (sec === 'delivery') {
+            return toolResult(readStrategyDelivery(ctx.db, project.id, {
+              kpiId: strArg('key'),
+              cursor: strArg('cursor'),
+              limit: numArg('limit'),
+              canViewContracts: ctx.auth.canViewContracts !== false,
+            }));
+          }
+          if (!['summary', 'entities', 'adrs', 'capabilities'].includes(sec)) {
+            return toolResult({ error: `无效的 section 参数: ${sec}` }, true);
+          }
+          return toolResult(readProjectArchitecture(ctx.db, project.id, {
+            section: sec as ArchitectureSection,
+            key: strArg('key'),
+            endpointId: strArg('endpointId'),
+            requirementId: strArg('requirementId'),
+            status: strArg('status'),
+            cursor: strArg('cursor'),
+            limit: numArg('limit'),
+          }));
+        }
+        return toolResult(analyzeArchitectureImpact(ctx.db, project.id, {
+          kind: strArg('kind') as ArchitectureImpactKind,
+          key: strArg('key') ?? '',
+          endpointId: strArg('endpointId'),
+          member: strArg('member'),
+          cursor: strArg('cursor'),
+          limit: numArg('limit'),
+          canViewContracts: ctx.auth.canViewContracts !== false,
+        }));
+      } catch (err) {
+        if (err instanceof CommandError) return toolResult({ error: err.message, code: err.code }, true);
+        throw err;
+      }
+    }
     case 'update_endpoint_theme':
       return handleUpdateEndpointTheme(ctx, args);
     case 'get_ui_library':
@@ -475,10 +529,12 @@ export async function registerProductMcpServer(
             current.canViewPrd = reader.memberPermissions?.canViewPrd;
           }
         }
-        if (current.source === 'session' && ['search_project_knowledge','get_project_evidence','get_project_context_pack'].includes(toolName) && typeof toolArgs.projectId === 'string') {
-          const reader = resolveReviewActor(app.db,request,toolArgs.projectId);
-          current.allowedRequirementIds=reader.allowedRequirementIds;
-          current.canViewPrd=reader.memberPermissions?.canViewPrd;
+        if (current.source === 'session' && ['search_project_knowledge','get_project_evidence','get_project_context_pack','get_project_architecture','check_architecture_impact'].includes(toolName) && typeof toolArgs.projectId === 'string') {
+          const resolvedProj = resolveActiveProject(app.db, toolArgs.projectId)?.id ?? toolArgs.projectId;
+          const reader = resolveReviewActor(app.db, request, resolvedProj);
+          current.allowedRequirementIds = reader.allowedRequirementIds;
+          current.canViewPrd = reader.memberPermissions?.canViewPrd;
+          current.canViewContracts = reader.memberPermissions?.canViewContracts;
         }
         const execute = () => executeProductTool(app.db, toolName, toolArgs, current, requestOrigin(request));
         if (!UI_CONFIG_WRITE_TOOLS.has(toolName)) return execute();

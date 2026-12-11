@@ -11,6 +11,9 @@ const DictionariesTab = lazy(() => import('./DictionariesTab').then(m => ({ defa
 const SpecialSpecsTab = lazy(() => import('./SpecialSpecsTab').then(m => ({ default: m.SpecialSpecsTab })));
 const StyleKitTab = lazy(() => import('./StyleKitTab').then(m => ({ default: m.StyleKitTab })));
 const StatusConfigTab = lazy(() => import('./StatusConfigTab').then(m => ({ default: m.StatusConfigTab })));
+const ArchitectureGovernanceSection = lazy(() =>
+  import('./architecture/ArchitectureGovernanceSection').then(m => ({ default: m.ArchitectureGovernanceSection }))
+);
 
 interface EffectiveStandardItem extends WorkbenchStandardItem {
   projectOverrideCount: number;
@@ -171,6 +174,8 @@ export function UnifiedProjectStandardsTab({
         {dim === 'interaction_rules' && <SpecialSpecsTab project={project} onNotify={onNotify} />}
         {dim === 'visual_components' && <StyleKitTab project={project} onNotify={onNotify} />}
         {dim === 'workflow_ai' && <StatusConfigTab project={project} onNotify={onNotify} />}
+
+        <ArchitectureGovernanceSection projectId={project.id} onNotify={onNotify} />
       </Suspense>
     </div>
   );

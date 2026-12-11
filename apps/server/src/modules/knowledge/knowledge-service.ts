@@ -348,7 +348,12 @@ description: Persim（persim-pm v${workbenchVersion}）Product MCP 协同技能�
 基线任务：\`clarify\` → \`requirements\` → \`business\` → \`prototype\` → \`prd\` → \`verify\`
 
 1. **① 明确目标（拉取上下文与范围确认）**
-   - 调用 \`list_work_orders\` / \`get_work_order_relay\` 定位目标工单并读取阶段上下文、工作台通用规范（\`projectSpecs.workbenchStandards\`，全项目默认遵守，项目 \`specs\` 为其补充特例）、端级锁定配色（\`projectSpecs.endpointStyleKits\`）、18 类标准原子控件契约（10 通用/移动端 + 8 PC 后台，\`atomicControls\`）与 **Field Registry**；如本端已发布自定义界面库，再按需调用 \`get_ui_library\` 获取场景与组件；制作新界面或需对齐端完整视觉契约时，按需调用 \`get_endpoint_design_md(endpointId)\` 读取本端 \`DESIGN.md\`，或调用 \`search_design_references(query)\` → \`get_design_reference(id)\` 查阅排版节奏与微交互参考。
+   - 调用 \`list_work_orders\` / \`get_work_order_relay\` 定位目标工单并读取 \`strategicContext\`（战略上下文）与 \`architectureContext\`（架构约束摘要）、阶段上下文、工作台通用规范（\`projectSpecs.workbenchStandards\`，全项目默认遵守，项目 \`specs\` 为其补充特例）、端级锁定配色（\`projectSpecs.endpointStyleKits\`）、18 类标准原子控件契约（10 通用/移动端 + 8 PC 后台，\`atomicControls\`）与 **Field Registry**；如本端已发布自定义界面库，再按需调用 \`get_ui_library\` 获取场景与组件；制作新界面或需对齐端完整视觉契约时，按需调用 \`get_endpoint_design_md(endpointId)\` 读取本端 \`DESIGN.md\`，或调用 \`search_design_references(query)\` → \`get_design_reference(id)\` 查阅排版节奏与微交互参考。
+   - **战略与架构闭环（必做）**：
+     1. 调用 \`get_project_context_pack\` 拉取项目 BRD / MRD 战略章程、核心 KPI 与竞品基线。
+     2. 在设计实体编号前缀、核心字段、状态机流转、角色权限边界或技术/架构决策前，先调用 \`get_project_architecture\`（支持 \`summary\` / \`entities\` / \`adrs\` / \`capabilities\` / \`delivery\`）核对已注册规范与已生效 ADR。
+     3. 修改共享领域实体、状态流转、ADR 或端能力前，调用 \`check_architecture_impact\` 评估跨需求、页面、契约与规则的影响面及合规风险。
+     4. 提交前务必消除所有 \`architecture_noncompliant\` 阻塞项（废弃前缀规范用法、非法状态流转、违背已生效 ADR 或角色越权），再调用 \`submit_work_order\` 或触发定稿确认。
    - 制作或改版原型时严格遵循「端级配色固化 + 端级原子控件库（\`data-ctrl\` + \`data-slot\`）」：严禁写死与端主色冲突的历史色值或覆盖 \`:root\` 端 Token，严禁写 \`!important\` 或旧壳层类名；顶栏统一单行居中 \`16px/600\`、Tab 统一透明底下划线式、主按钮统一圆角留白、开关保留 \`::after\` 白色滑块，且改版存量页严禁丢失原有业务字段、状态徽章与子视图。
    - 若 \`relay.stepExecutions\` 处于激活状态，先调用 \`execute_work_order_step(action="claim")\` 认领当前步骤并获取 \`attemptId\`（后续所有写工具须携带该 \`attemptId\`），并配合 \`advance_work_order_task(action="start_task")\` 推进任务；每轮业务澄清调用 \`record_work_order_conversation\` 留痕；负责人明确同意制作后，用 \`ownerConfirmation\` 转录答复并调用 \`confirm_work_order_scope\` 锁定交付清单并进入制作完善阶段。
 

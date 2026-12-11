@@ -11,6 +11,7 @@ import { DEFAULT_PAGE_HTML } from './types';
 import type { RequirementsWorkspace } from './useRequirementsWorkspace';
 import { Button } from '../../components/ui/Button';
 import { Overlay } from '../../components/ui/Overlay';
+import { ArchitectureFindingsAlert } from '../../components/architecture/ArchitectureFindingsAlert';
 
 /** All dialogs of the requirements workspace (batch publish, governance, edit/create, diff, consistency). */
 export function WorkspacePageModals({ ws }: { ws: RequirementsWorkspace }) {
@@ -27,7 +28,7 @@ export function WorkspacePageModals({ ws }: { ws: RequirementsWorkspace }) {
     copyHumanizerOpen, setCopyHumanizerOpen, batchConfirmNote,
     setBatchConfirmNote, batchConfirming, localEdits, refreshMenuPaths, loadList, selectedReq,
     currentSelection, loadRequirementWorkspace, loadPageWorkspace, selectedPage,
-    handleRunConsistencyCheck, handleBatchConfirmAll, loadBatchChecklist, batchChecklist, batchChecklistError,
+    handleRunConsistencyCheck, handleBatchConfirmAll, loadBatchChecklist, batchChecklist, batchArchitectureFindings, batchChecklistError,
     batchChangedIds, isPrdDirty, isPageDirty,
   } = ws;
   const batchReqId = batchConfirmModalOpen ? selectedReq?.id ?? null : null;
@@ -121,6 +122,7 @@ export function WorkspacePageModals({ ws }: { ws: RequirementsWorkspace }) {
                   </ul>
                 ) : null}
               </div>
+              <ArchitectureFindingsAlert findings={batchArchitectureFindings} title="定稿前架构合规检查" compact />
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-stone-700">
                   本次发布说明（可选）

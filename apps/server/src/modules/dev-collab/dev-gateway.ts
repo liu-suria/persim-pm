@@ -6,6 +6,12 @@ import { DEV_MCP_TOOLS, type JsonRpcRequest, mcpToolResult } from './dev-mcp-pro
 import { buildConfirmedDevHandoff } from './confirmed-handoff.js';
 import { compileProjectEndpointDesignMd } from '../templates/endpoint-style-kits.js';
 import { handleGetProjectContextPack } from '../lifecycle/context-pack.js';
+import { readProjectArchitecture } from '../architecture/registry.js';
+import { readStrategyDelivery } from '../architecture/delivery.js';
+import { analyzeArchitectureImpact } from '../architecture/impact.js';
+import { canAccessInternalArchitecture } from '../mcp/tool-scope.js';
+import { CommandError } from '../../utils/command.js';
+import type { ArchitectureImpactKind, ArchitectureSection } from '@persim/shared';
 import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
 
 export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<void> {
@@ -325,6 +331,61 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
             result = project
               ? mcpToolResult(handleGetProjectContextPack(app.db, project.id))
               : mcpToolResult({ error: PROJECT_NOT_FOUND }, true);
+          }
+          break;
+        }
+        case 'get_project_architecture':
+        case 'check_architecture_impact': {
+          if (!canAccessInternalArchitecture(auth.token, Boolean(request.reviewSiteProjectId))) {
+            result = mcpToolResult({ error: '当前研发令牌无权使用此工具' }, true);
+            break;
+          }
+          const project = resolveActiveProject(app.db, auth.token.projectId);
+          if (!project) {
+            result = mcpToolResult({ error: PROJECT_NOT_FOUND }, true);
+            break;
+          }
+          const strArg = (k: string) => (typeof toolArgs[k] === 'string' && toolArgs[k].trim() ? toolArgs[k].trim() : undefined);
+          const numArg = (k: string) => (typeof toolArgs[k] === 'number' && Number.isFinite(toolArgs[k]) ? toolArgs[k] : undefined);
+          try {
+            if (toolName === 'get_project_architecture') {
+              const sec = strArg('section') ?? 'summary';
+              if (sec === 'delivery') {
+                result = mcpToolResult(readStrategyDelivery(app.db, project.id, {
+                  kpiId: strArg('key'),
+                  cursor: strArg('cursor'),
+                  limit: numArg('limit'),
+                  canViewContracts: auth.token.canViewContracts !== false,
+                  confirmedOnly: true,
+                }));
+              } else if (!['summary', 'entities', 'adrs', 'capabilities'].includes(sec)) {
+                result = mcpToolResult({ error: `无效的 section 参数: ${sec}` }, true);
+              } else {
+                result = mcpToolResult(readProjectArchitecture(app.db, project.id, {
+                  section: sec as ArchitectureSection,
+                  key: strArg('key'),
+                  endpointId: strArg('endpointId'),
+                  requirementId: strArg('requirementId'),
+                  status: strArg('status'),
+                  cursor: strArg('cursor'),
+                  limit: numArg('limit'),
+                }));
+              }
+            } else {
+              result = mcpToolResult(analyzeArchitectureImpact(app.db, project.id, {
+                kind: strArg('kind') as ArchitectureImpactKind,
+                key: strArg('key') ?? '',
+                endpointId: strArg('endpointId'),
+                member: strArg('member'),
+                cursor: strArg('cursor'),
+                limit: numArg('limit'),
+                canViewContracts: auth.token.canViewContracts !== false,
+                confirmedOnly: true,
+              }));
+            }
+          } catch (err) {
+            if (err instanceof CommandError) result = mcpToolResult({ error: err.message, code: err.code }, true);
+            else throw err;
           }
           break;
         }

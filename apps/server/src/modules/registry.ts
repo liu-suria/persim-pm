@@ -31,6 +31,7 @@ import { registerProjectConfigRoutes } from './project-config/routes.js';
 import { renameStatusNotificationRule } from './notifications/rules.js';
 import { registerEndpointConsistencyRoutes } from './endpoints/consistency-routes.js';
 import { registerLifecycleRoutes } from './lifecycle/routes.js';
+import { registerArchitectureRoutes } from './architecture/routes.js';
 import { registerRequirementRoutes } from './requirements/routes.js';
 import { registerQaCasesRoutes } from './requirements/qa-cases-routes.js';
 import { registerDocImportRoutes } from './requirements/doc-import-routes.js';
@@ -118,6 +119,7 @@ export async function registerCoreDomainModules(
   registerResearchDecisionRoutes(app);
   registerCriterionRoutes(app);
   await registerLifecycleRoutes(app);
+  await registerArchitectureRoutes(app);
 
   // Project knowledge, source materials, effective product rules and prototype templates
   await registerKnowledgeRoutes(app);

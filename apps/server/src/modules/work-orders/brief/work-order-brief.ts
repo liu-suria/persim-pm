@@ -27,6 +27,7 @@ import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kit
 import { standaloneGuidance, describePipelineProgress, ensureWorkOrderPipeline, loadWorkOrder, type WorkOrderPhase, type WorkOrderPipeline, type WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';
 import { VALID_PROMPT_ROLES, type PromptRole, type PromptTemplateRow } from '../../prompts/prompt-model.js';
 import { compileProjectContextPack } from '../../lifecycle/context-pack.js';
+import { compileArchitectureBriefContext } from '../../architecture/brief-context.js';
 
 export const editDraftGuidance = '关联清单供核对，范围外变更需另行授权。修改已有草稿前调用 get_working_draft，基于返回正文编辑，并在保存时传入 expectedRevision 和本次 workOrderId。遇到 409 请重读、合并并重新核对。';
 
@@ -436,6 +437,10 @@ export function assembleWorkOrderBrief(
     scope.openQuestions?.length && `尚待确认 · ${untrustedMaterial(scope.openQuestions.join('；'))}`,
     '交付时列出产物、逐项核验的证据、未验证项和需要负责人决定的问题。',
     '接入工作台时按实时权限读取进度和保存。仅能对话时，直接输出可审阅的交付物与核验步骤，标明哪些动作仍待在平台执行。',
+    compileArchitectureBriefContext(db, wo.project_id, {
+      endpointIds: [...deliveryEndpointIds(db, wo)], requirementIds: wo.requirement_id ? [wo.requirement_id] : [],
+      authorized: options?.access?.canViewPrd !== false && !options?.access?.allowedRequirementIds
+    }),
   ].filter(Boolean).join('\n');
   if (pipeline.deliveryKind !== 'product') {
     const origin = resolveWorkbenchOrigin(db, options?.origin);

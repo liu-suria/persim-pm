@@ -241,8 +241,14 @@ export const reviewCollabApi = {
   },
 
   /** What would be left out of a release now: requirements / pages never confirmed or changed since. */
-  async getReleasePreflight(projectId: string): Promise<{ unconfirmed: UnconfirmedReleaseItem[] }> {
-    return requestJson<{ unconfirmed: UnconfirmedReleaseItem[] }>(
+  async getReleasePreflight(projectId: string): Promise<{
+    unconfirmed: UnconfirmedReleaseItem[];
+    architectureFindings?: import('@persim/shared').ArchitectureFinding[];
+  }> {
+    return requestJson<{
+      unconfirmed: UnconfirmedReleaseItem[];
+      architectureFindings?: import('@persim/shared').ArchitectureFinding[];
+    }>(
       `/api/projects/${encodeURIComponent(projectId)}/snapshots/preflight`
     );
   },

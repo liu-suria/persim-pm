@@ -61,6 +61,7 @@ import { requirementsPagesApi } from './api/requirements-pages';
 import { draftsMilestonesApi } from './api/drafts-milestones';
 import { designReferencesApi } from './api/design-references';
 import { lifecycleApi } from './api/lifecycle';
+import { architectureApi } from './api/architecture';
 
 function accountWriteReceipt(result: WorkbenchUserResponse, expectedId?: string): WorkbenchUserResponse {
   const user = result?.user;
@@ -71,6 +72,7 @@ function accountWriteReceipt(result: WorkbenchUserResponse, expectedId?: string)
 }
 
 export { ApiError } from './api-types';
+export { architectureApi };
 export type { DbBackupEntry, DbHealthInfo, DbMaintenanceResult, ProjectStatusConfigs, StatusItemConfig };
 export type {
   DesignReferenceSource,

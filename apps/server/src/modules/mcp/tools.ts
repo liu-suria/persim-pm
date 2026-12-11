@@ -434,6 +434,42 @@ export const PRODUCT_TOOLS = [
       }
     }
   },
+  {
+    name: 'get_project_architecture',
+    description: 'Read project architecture registry (domain entities, ID prefixes, state machines, ADRs, actor capabilities) or strategy-to-delivery rollup.',
+    annotations: { readOnlyHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Project ID or slug (optional only when token is pinned to one project).' },
+        section: { type: 'string', enum: ['summary', 'entities', 'adrs', 'capabilities', 'delivery'], description: 'Section to read (default: summary).' },
+        key: { type: 'string', description: 'Optional entityKey, ADR id, actorKey, or kpiId (when section=delivery).' },
+        endpointId: { type: 'string', description: 'Optional endpoint ID filter.' },
+        requirementId: { type: 'string', description: 'Optional requirement ID filter (for ADRs).' },
+        status: { type: 'string', description: 'Optional ADR status filter (proposed|accepted|superseded).' },
+        cursor: { type: 'string', description: 'Optional pagination cursor.' },
+        limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Page size (default 20, max 50).' }
+      }
+    }
+  },
+  {
+    name: 'check_architecture_impact',
+    description: 'Analyze cross-artifact impact and architecture compliance findings for an entity, ADR, capability, endpoint, KPI, requirement, page, contract, rule, or work order.',
+    annotations: { readOnlyHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Project ID or slug (optional only when token is pinned to one project).' },
+        kind: { type: 'string', enum: ['entity', 'adr', 'capability', 'endpoint', 'kpi', 'requirement', 'page', 'contract', 'rule', 'workOrder'] },
+        key: { type: 'string', description: 'Target key or ID (actorKey when kind=capability).' },
+        endpointId: { type: 'string', description: 'Required when kind=capability.' },
+        member: { type: 'string', description: 'Optional field, state, action, or prefix to narrow impact.' },
+        cursor: { type: 'string', description: 'Optional pagination cursor.' },
+        limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Page size (default 20, max 50).' }
+      },
+      required: ['kind', 'key']
+    }
+  },
   ENDPOINT_THEME_TOOL,
   ...UI_LIBRARY_TOOLS,
   ...DESIGN_REFERENCE_TOOLS

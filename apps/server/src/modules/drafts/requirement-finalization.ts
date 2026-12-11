@@ -6,6 +6,7 @@ import { previewMilestone } from './milestone-preview.js';
 import type { MilestoneWithContent } from './milestone-history.js';
 import { confirmMilestoneInTx, upsertProjectReleaseLog } from './milestones.js';
 import { CommandError } from '../../utils/command.js';
+import { evaluateArchitectureCompliance } from '../architecture/compliance.js';
 
 export interface BatchConfirmRequirementResult {
   requirementId: string;
@@ -32,6 +33,28 @@ export function requirementChecklist(db: DatabaseSync, requirementId: string): F
       version: decision.resultVersion, action: decision.action === 'new' || decision.action === 'reuse' ? decision.action : 'skip',
       reason: decision.action === 'new' ? '草稿尚未定稿' : decision.action === 'reuse' ? '与最新定稿内容相同' : '无当前草稿' };
   });
+}
+
+export function requirementArchitectureFindings(db: DatabaseSync, requirementId: string) {
+  const req = db
+    .prepare('SELECT project_id FROM requirements WHERE id=? AND deleted_at IS NULL')
+    .get(requirementId) as { project_id: string } | undefined;
+  if (!req) return [];
+  const pageIds = (
+    db
+      .prepare('SELECT id FROM pages WHERE requirement_id=? AND deleted_at IS NULL')
+      .all(requirementId) as Array<{ id: string }>
+  ).map(p => p.id);
+  const workOrderIds = (
+    db
+      .prepare('SELECT id FROM work_orders WHERE project_id=? AND requirement_id=?')
+      .all(req.project_id, requirementId) as Array<{ id: string }>
+  ).map(w => w.id);
+  return evaluateArchitectureCompliance(db, req.project_id, {
+    requirementIds: [requirementId],
+    pageIds,
+    workOrderIds,
+  }).findings;
 }
 
 export class ChecklistConflict extends CommandError {

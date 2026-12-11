@@ -28,6 +28,7 @@ import type { ActivateCheckResult, PreparedPublishResult } from './snapshot-work
 import { claimPublication, publicationReceipt } from './publish-requests.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
+import { evaluateArchitectureCompliance } from '../architecture/compliance.js';
 
 class EmptyReleasePages extends Error {
   constructor(readonly pageCodes: string[]) { super('页面主入口为空：' + pageCodes.join('、')); }
@@ -254,7 +255,8 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance): void {
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     try {
       const { unconfirmed } = selectConfirmedRelease(app.db, project.id);
-      return { unconfirmed };
+      const compliance = evaluateArchitectureCompliance(app.db, project.id, { confirmedOnly: true });
+      return { unconfirmed, architectureFindings: compliance.findings };
     } catch (error) {
       return sendWorkerError(reply, error);
     }

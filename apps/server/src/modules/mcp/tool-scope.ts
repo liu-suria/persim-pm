@@ -122,6 +122,8 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
   extract_page_copy_bundle: 'read',
   get_project_specs: 'read',
   get_project_context_pack: 'read',
+  get_project_architecture: 'read',
+  check_architecture_impact: 'read',
   search_project_knowledge: 'read',
   get_workbench_skill: 'read',
   get_project_evidence: 'read',
@@ -163,6 +165,34 @@ const INTERNAL_MEMBER_ROLES: ReadonlySet<string> = new Set([
   'qa'
 ]);
 
+const INTERNAL_ARCHITECTURE_TOOLS: ReadonlySet<string> = new Set([
+  'get_project_architecture',
+  'check_architecture_impact'
+]);
+
+/**
+ * Shared internal-architecture permission predicate:
+ * Allow ONLY full-project workbench users/devices or dev tokens when NOT on a review host,
+ * NOT scoped to specific requirements/versions (including empty allowed set), and canViewPrd !== false.
+ */
+export function canAccessInternalArchitecture(
+  actor: {
+    canViewPrd?: boolean;
+    allowedRequirementIds?: ReadonlySet<string> | null;
+    memberRole?: string;
+    workbenchRole?: string;
+    memberPermissions?: { normalizedRole?: string };
+  },
+  isReviewHost = false
+): boolean {
+  if (isReviewHost) return false;
+  if (actor.canViewPrd === false) return false;
+  if (actor.allowedRequirementIds != null) return false;
+  const role = actor.memberRole ?? actor.memberPermissions?.normalizedRole;
+  if (role && !actor.workbenchRole && !INTERNAL_MEMBER_ROLES.has(role)) return false;
+  return true;
+}
+
 /** Discovery and execution share the credential policy. Target checks run with parsed arguments. */
 export function productToolDenial(actor: ProductMcpActor, name: string): string | null {
   if (!Object.hasOwn(PRODUCT_TOOL_PERMISSIONS, name)) return 'Unknown tool: ' + name;
@@ -179,6 +209,9 @@ export function productToolDenial(actor: ProductMcpActor, name: string): string 
   ) {
     return '当前身份无权读取项目战略上下文包';
   }
+  if (INTERNAL_ARCHITECTURE_TOOLS.has(name) && !canAccessInternalArchitecture(actor)) {
+    return '当前身份无权读取项目架构与影响分析';
+  }
   if (permission === 'read') return null;
   if (permission === 'ui' && !canMutateUiConfig(actor)) return '仅管理员、产品经理、设计师，或由这些角色签发的项目令牌有权限修改端主题和界面库';
   if (actor.memberRole) return '评审站成员令牌没有产品写入权限';
@@ -194,6 +227,8 @@ export const DEV_TOOL_PERMISSIONS: Readonly<Record<string, DevPermission>> = {
   get_requirement_spec: 'read',
   get_endpoint_design_md: 'read',
   get_project_context_pack: 'read',
+  get_project_architecture: 'read',
+  check_architecture_impact: 'read',
   publish_contract: 'contracts',
   ack_contract: 'contracts',
   list_dev_issues: 'issues',
@@ -211,7 +246,10 @@ type DevCapabilities = {
   memberPermissions?: { canChangeStatus: boolean; normalizedRole?: string };
 };
 
-export function devToolAllowed(name: string, token: DevCapabilities) {
+export function devToolAllowed(name: string, token: DevCapabilities, isReviewHost = false) {
+  if (INTERNAL_ARCHITECTURE_TOOLS.has(name)) {
+    return canAccessInternalArchitecture(token, isReviewHost);
+  }
   if (name === 'get_project_context_pack') {
     if (token.canViewPrd === false || token.allowedRequirementIds) return false;
     if (token.memberPermissions?.normalizedRole && !INTERNAL_MEMBER_ROLES.has(token.memberPermissions.normalizedRole)) {
@@ -229,7 +267,7 @@ export function devToolAllowed(name: string, token: DevCapabilities) {
 }
 
 export function registerDevMcpToolPolicy(app: FastifyInstance) {
-  const discoveries = new WeakMap<FastifyRequest, DevCapabilities>();
+  const discoveries = new WeakMap<FastifyRequest, { token: DevCapabilities; isReviewHost: boolean }>();
   app.addHook('preHandler', async (request, reply) => {
     if (request.routeOptions.url !== '/dev-mcp' || request.method !== 'POST') return;
     const body = request.body as { jsonrpc?: string; method?: string; id?: unknown; params?: { name?: string } } | null;
@@ -238,8 +276,9 @@ export function registerDevMcpToolPolicy(app: FastifyInstance) {
     const token = raw && resolveDevToken(app.db, raw);
     // The gateway owns authentication errors and host pinning.
     if (!token || (request.reviewSiteProjectId && request.reviewSiteProjectId !== token.projectId)) return;
-    if (body.method === 'tools/list') discoveries.set(request, token);
-    else if (body.params?.name && Object.hasOwn(DEV_TOOL_PERMISSIONS, body.params.name) && !devToolAllowed(body.params.name, token)) {
+    const isReviewHost = Boolean(request.reviewSiteProjectId);
+    if (body.method === 'tools/list') discoveries.set(request, { token, isReviewHost });
+    else if (body.params?.name && Object.hasOwn(DEV_TOOL_PERMISSIONS, body.params.name) && !devToolAllowed(body.params.name, token, isReviewHost)) {
       return reply.send({ jsonrpc: '2.0', id: body.id ?? null, result: toolResult({ error: '当前研发令牌无权使用此工具' }, true) });
     }
     else if (body.method === 'tools/call' && projectInTrash(app.db, token.projectId))
@@ -249,10 +288,10 @@ export function registerDevMcpToolPolicy(app: FastifyInstance) {
       return reply.send({jsonrpc:'2.0',id:body.id??null,result:toolResult({error:ARCHIVED_MESSAGE},true)});
   });
   app.addHook('preSerialization', async (request, _reply, payload) => {
-    const token = discoveries.get(request);
-    if (!token) return payload;
+    const entry = discoveries.get(request);
+    if (!entry) return payload;
     const rpc = payload as { result?: { tools?: Array<{ name: string }> } };
-    return rpc?.result?.tools ? { ...rpc, result: { ...rpc.result, tools: rpc.result.tools.filter(t => devToolAllowed(t.name, token)) } } : payload;
+    return rpc?.result?.tools ? { ...rpc, result: { ...rpc.result, tools: rpc.result.tools.filter(t => devToolAllowed(t.name, entry.token, entry.isReviewHost)) } } : payload;
   });
 }
 
@@ -260,8 +299,8 @@ export function registerDevMcpToolPolicy(app: FastifyInstance) {
  * references are additionally checked inside their handlers after canonical resolution. */
 export function productContentViolation(db: DatabaseSync, name: string, args: Record<string, unknown>, actor: ProductMcpActor) {
   const denied = 'Forbidden: target outside the issuing account permissions';
-  if (actor.canViewPrd === false && (name === 'save_prd_draft' || name === 'create_or_update_requirement' || name === 'get_project_context_pack')) return denied;
-  if (name === 'get_project_context_pack' && actor.allowedRequirementIds) return denied;
+  if (actor.canViewPrd === false && (name === 'save_prd_draft' || name === 'create_or_update_requirement' || name === 'get_project_context_pack' || INTERNAL_ARCHITECTURE_TOOLS.has(name))) return denied;
+  if ((name === 'get_project_context_pack' || INTERNAL_ARCHITECTURE_TOOLS.has(name)) && actor.allowedRequirementIds != null) return denied;
   const allowed = actor.allowedRequirementIds;
   for (const key of ['entityId','entityType','requirementId','sourceRequirementId','pageId','sourcePageId','workOrderId','annotationId','projectId','endpoint','endpointId']) {
     if (args[key] != null && typeof args[key] !== 'string') return key + ' must be a string';

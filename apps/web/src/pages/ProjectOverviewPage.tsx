@@ -41,6 +41,7 @@ import { PageContainer } from '../components/ui/PageLayout';
 import { TodosInboxCard } from './TodosInboxCard';
 
 import { ProjectCharterCard } from '../components/lifecycle/ProjectCharterCard';
+import { StrategyDeliveryCard } from './project-overview/StrategyDeliveryCard';
 
 import { Button } from '../components/ui/Button';
 import { formatDate } from '../lib/format';
@@ -516,6 +517,8 @@ export function ProjectOverviewPage({
           </section>
 
           <ProjectCharterCard projectId={project.id} onNotify={onNotify} />
+
+          <StrategyDeliveryCard projectId={project.id} onOpenRequirement={onOpenRequirements} />
 
           <details className="rounded-2xl border border-line bg-white px-5 py-3">
             <summary className="cursor-pointer text-xs font-semibold text-stone-700 select-none">

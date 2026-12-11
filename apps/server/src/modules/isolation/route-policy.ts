@@ -179,6 +179,8 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'ai-governance-policy-write', methods: ['PUT'], pattern: /^\/api\/ai-governance\/projects\/([^/]+)\/policy$/, review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'ai-governance-humanize-copy', methods: ['POST'], pattern: /^\/api\/ai-governance\/pages\/[^/]+\/humanize-copy$/, review: false, auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
   { id: 'ai-governance', methods: ANY, pattern: /^\/api\/ai-governance(?:\/.*)?$/, review: false, auth: 'workbench' },
+  { id: 'project-architecture-read', methods: ['GET'], pattern: proj('architecture(?:/(?:impact|delivery|compliance))?'), review: false, projectFrom: 'param', auth: 'workbench' },
+  { id: 'project-architecture-write', methods: ['PUT', 'POST', 'DELETE'], pattern: proj('architecture/(?:entities/[^/]+|adrs/[^/]+(?:/accept)?|capabilities/[^/]+/[^/]+)'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'workbench-write', methods: ['POST', 'PUT', 'PATCH', 'DELETE'], pattern: /^\/api\//, review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS }
 ];
 

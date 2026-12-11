@@ -20,6 +20,9 @@ import { actionBlock } from '../work-order-model/status-machine.js';
 import { acceptanceScope, buildDefaultPipeline, ensureWorkOrderPipeline, formatAnnotationsChecklist, mapOrderForReader, openAnnotationsBlockingAccept, type AnnotationAnchorRow, type WorkOrderRow } from '../work-order-model/work-order-pipeline.js';
 import { confirmMilestoneInTx } from '../drafts/milestones.js';
 import { readEditableDraft } from '../drafts/service.js';
+import { parseJsonStringArray } from '../../utils/primitives.js';
+import { deliveryEndpointIds } from './brief/work-order-brief.js';
+import { evaluateArchitectureCompliance } from '../architecture/compliance.js';
 
 
 function assertAction(db: DatabaseSync, wo: WorkOrderRow, action: WorkOrderAction) {
@@ -150,6 +153,40 @@ export function submitOrder(db: DatabaseSync, existing: WorkOrderRow, args: Reco
       ? `${existing.brief.trimEnd()}\n\n---\n\n### Delivery Summary (${ts})\n${effectiveSummary}`
       : `### Delivery Summary (${ts})\n${effectiveSummary}`
     : existing.brief;
+
+  {
+    const targetReqIds = new Set<string>(parseJsonStringArray(existing.linked_requirement_ids_json));
+    if (existing.requirement_id) targetReqIds.add(existing.requirement_id);
+    const targetPageIds = new Set<string>(parseJsonStringArray(existing.linked_page_ids_json));
+    if (existing.page_id) targetPageIds.add(existing.page_id);
+    if (!report && existing.requirement_id) {
+      for (const p of db.prepare('SELECT id FROM pages WHERE requirement_id = ? AND deleted_at IS NULL').all(existing.requirement_id) as Array<{ id: string }>) {
+        targetPageIds.add(p.id);
+      }
+    }
+    const woEndpoints = [...deliveryEndpointIds(db, existing)];
+    const compliance = evaluateArchitectureCompliance(db, existing.project_id, {
+      requirementIds: [...targetReqIds],
+      pageIds: [...targetPageIds],
+      workOrderIds: [existing.id],
+      extraArtifacts: effectiveSummary
+        ? [{ sourceKind: 'workOrder', sourceId: existing.id, sourceTitle: existing.title, text: effectiveSummary, endpointIds: woEndpoints }]
+        : [],
+      includeStrategyGaps: false,
+    });
+    if (compliance.errorCount > 0) {
+      const restricted = Boolean(access.allowedRequirementIds != null || access.canViewPrd === false);
+      const first = compliance.findings.find(f => f.severity === 'error') ?? compliance.findings[0];
+      throw new CommandError(
+        restricted
+          ? '当前交付未通过项目架构合规校验，请联系项目负责人核对架构规范后重试'
+          : `架构合规校验未通过（${compliance.errorCount} 项阻塞）：${first.observed} — ${first.remediation}`,
+        409,
+        'architecture_noncompliant',
+        restricted ? undefined : { findings: compliance.findings }
+      );
+    }
+  }
 
   const pipeline = currentPipeline;
   pipeline.deliveryAuthorized = true;

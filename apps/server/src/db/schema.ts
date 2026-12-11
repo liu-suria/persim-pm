@@ -14,6 +14,7 @@ import { backfillSnapshotSummaries } from './snapshot-summaries.js';
 import { ensureRevisionTriggers } from './revisions.js';
 import { ensurePageSpecRevisionsAndFts } from './page-storage-index.js';
 import { OPERATIONS_DDL } from './schema/operations.js';
+import { ARCHITECTURE_DDL } from './schema/architecture.js';
 import { PERSIM_SCHEMA_VERSION, verifyDatabaseIdentity } from './database-identity.js';
 import { nowIso } from '../utils/ids.js';
 
@@ -68,6 +69,7 @@ export function initSchema(db: DatabaseSync): void {
 
   db.exec(OPERATIONS_DDL);
   runSchemaMigrations(db);
+  db.exec(ARCHITECTURE_DDL);
   ensureProposalReviewTables(db);
   ensureMaterialsTables(db);
   db.exec(`

@@ -17,7 +17,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type { RequirementItem, ReviewSnapshotRecord, UnconfirmedReleaseItem } from '@persim/shared';
+import type { ArchitectureFinding, RequirementItem, ReviewSnapshotRecord, UnconfirmedReleaseItem } from '@persim/shared';
 import { api, type ChangelogSuggestionResult, type ProjectVersionItem, type ReviewSnapshotDiffSummary, type ReviewSnapshotStatus } from '../../lib/api';
 import { type NotifyFn } from './types';
 import { formatTimestamp } from '../../lib/format';
@@ -28,6 +28,7 @@ import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
 import { errorText } from '@persim/shared';
 import { useMountedRef } from '../../hooks/useMountedRef';
+import { ArchitectureFindingsAlert } from '../../components/architecture/ArchitectureFindingsAlert';
 
 interface SnapshotsTabProps {
   currentUserId: string;
@@ -104,6 +105,7 @@ export function SnapshotsTab({
   const [creating, setCreating] = useState(false);
   // Releases freeze confirmed content only; this is what the next release would leave out.
   const [unconfirmed, setUnconfirmed] = useState<UnconfirmedReleaseItem[] | null>(null);
+  const [architectureFindings, setArchitectureFindings] = useState<ArchitectureFinding[]>([]);
   const [preflightLoading, setPreflightLoading] = useState(false);
   const [showUnconfirmed, setShowUnconfirmed] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
@@ -126,9 +128,13 @@ export function SnapshotsTab({
       const preflight = await api.getReleasePreflight(projectId);
       if (mounted.current) {
         setUnconfirmed(preflight ? preflight.unconfirmed : null);
+        setArchitectureFindings(preflight?.architectureFindings ?? []);
       }
     } catch {
-      if (mounted.current) setUnconfirmed(null);
+      if (mounted.current) {
+        setUnconfirmed(null);
+        setArchitectureFindings([]);
+      }
     } finally {
       if (mounted.current) setPreflightLoading(false);
     }
@@ -171,10 +177,11 @@ export function SnapshotsTab({
       // Reuse fresh zero-unconfirmed preflight to avoid a redundant scan; server still enforces preflight on publish.
       const preflight =
         unconfirmed !== null && unconfirmed.length === 0 && !preflightLoading
-          ? { unconfirmed }
+          ? { unconfirmed, architectureFindings }
           : await api.getReleasePreflight(projectId);
       if (!mounted.current) return;
       setUnconfirmed(preflight.unconfirmed);
+      setArchitectureFindings(preflight.architectureFindings ?? []);
       const blocking = preflight.unconfirmed.filter(i => i.reason === 'milestone_missing' || i.reason === 'package_unavailable');
       if (blocking.length) {
         setShowUnconfirmed(true);
@@ -213,8 +220,10 @@ export function SnapshotsTab({
     let pending: UnconfirmedReleaseItem[] = [];
     if (snap.status === 'candidate') {
       try {
-        pending = (await api.getReleasePreflight(projectId)).unconfirmed;
+        const preflight = await api.getReleasePreflight(projectId);
+        pending = preflight.unconfirmed;
         setUnconfirmed(pending);
+        setArchitectureFindings(preflight.architectureFindings ?? []);
       } catch (err) {
         onNotify(errorText(err, '检查未定稿内容失败'), 'error');
         return;
@@ -622,6 +631,8 @@ export function SnapshotsTab({
                 <p className="text-[11px] text-amber-700">可点击「按需求查看与定稿」逐个需求整包定稿，或直接「一键全部定稿」将历史与本次内容一并定稿。</p>
               </div>
             )}
+
+            <ArchitectureFindingsAlert findings={architectureFindings} title="发布前架构合规预检" compact />
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button variant="primary" icon={Camera} loading={creating} type="submit" disabled={creating || publication.checking || Boolean(publication.storageError)}>

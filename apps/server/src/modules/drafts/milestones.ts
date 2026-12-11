@@ -13,6 +13,7 @@ import { readMilestone, type MilestoneWithContent } from './milestone-history.js
 import { inspectMilestone } from './milestone-preview.js';
 import { missingLocalReferences } from '../prototype-v2/page-source.js';
 import { CommandError } from '../../utils/command.js';
+import { evaluateArchitectureCompliance } from '../architecture/compliance.js';
 
 export interface ConfirmMilestoneInput extends DraftPrecondition {
   expectedFinalizationRevision?: string | null;
@@ -101,6 +102,36 @@ export function confirmMilestoneInTx(
     const missing = missingLocalReferences(db, v2PackageId);
     if (missing.length) {
       throw new CommandError('页面引用的本地文件不在页面包中：' + missing.join('、') + '，请补齐后再定稿', 422);
+    }
+  }
+  if (!options.baseline) {
+    const extraArtifacts = entityType === 'page_html'
+      ? (() => {
+          const pg = db.prepare('SELECT code, title, endpoint_id FROM pages WHERE id = ?').get(entityId) as
+            | { code: string; title: string; endpoint_id: string | null }
+            | undefined;
+          return [{
+            sourceKind: 'page',
+            sourceId: entityId,
+            sourceTitle: pg ? `${pg.code} ${pg.title}` : entityId,
+            text: currentRow.content,
+            endpointIds: pg?.endpoint_id ? [pg.endpoint_id] : [],
+          }];
+        })()
+      : [];
+    const compliance = evaluateArchitectureCompliance(db, projectId, {
+      ...(entityType === 'requirement_prd' ? { requirementIds: [entityId] } : { pageIds: [entityId] }),
+      extraArtifacts,
+      includeStrategyGaps: false,
+    });
+    if (compliance.errorCount > 0) {
+      const first = compliance.findings.find(f => f.severity === 'error') ?? compliance.findings[0];
+      throw new CommandError(
+        `架构合规校验未通过（${compliance.errorCount} 项阻塞）：${first.observed} — ${first.remediation}`,
+        409,
+        'architecture_noncompliant',
+        { findings: compliance.findings }
+      );
     }
   }
   if (latest && decision.action === 'reuse') return { ...readMilestone(db, latest.id), reused: true };

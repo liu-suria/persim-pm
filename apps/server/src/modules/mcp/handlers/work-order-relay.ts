@@ -36,6 +36,8 @@ import { pageLibraryUsage, projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '..
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import { searchDesignReferences } from '../../design-references/service.js';
 import { compileProjectContextPack } from '../../lifecycle/context-pack.js';
+import { compileArchitectureBriefContext } from '../../architecture/brief-context.js';
+import { canAccessInternalArchitecture } from '../tool-scope.js';
 
 function relayRequirement({ db, auth }: ProductToolContext, requirementId: string | null) {
   if (!requirementId) return null;
@@ -452,10 +454,18 @@ export function handleGetWorkOrderRelay(
   const strategicContext = ctx.auth.canViewPrd === false || ctx.auth.allowedRequirementIds
     ? null
     : compileProjectContextPack(db, wo.project_id, wo.requirement_id ?? undefined);
+  const architectureContext = canAccessInternalArchitecture(ctx.auth)
+    ? compileArchitectureBriefContext(db, wo.project_id, {
+        endpointIds: [...deliveryEndpointIds(db, wo)],
+        requirementIds: [wo.requirement_id, ...(mappedWo.linkedRequirementIds ?? [])].filter((id): id is string => Boolean(id)),
+        authorized: true
+      })
+    : null;
 
   return toolResult({
     project,
     ...(strategicContext ? { strategicContext } : {}),
+    ...(architectureContext ? { architectureContext } : {}),
     workOrder: {
       ...mappedWo,
       journey: {

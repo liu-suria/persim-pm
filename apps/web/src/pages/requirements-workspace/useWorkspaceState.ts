@@ -125,6 +125,7 @@ export function useWorkspaceState({
   const [batchConfirming, setBatchConfirming] = useState(false);
   // v2.14.x: what will be confirmed, as the server sees it; the confirm call echoes exactly this list back.
   const [batchChecklist, setBatchChecklist] = useState<import('@persim/shared').FinalizationItem[] | null>(null);
+  const [batchArchitectureFindings, setBatchArchitectureFindings] = useState<import('@persim/shared').ArchitectureFinding[]>([]);
   const [batchChecklistError, setBatchChecklistError] = useState<string | null>(null);
   const [batchChangedIds, setBatchChangedIds] = useState<string[]>([]);
   const [batchPublishBanner, setBatchPublishBanner] = useState<{
@@ -438,7 +439,7 @@ export function useWorkspaceState({
     setConsistencyResult, consistencyError, setConsistencyError, batchConfirmModalOpen,
     setBatchConfirmModalOpen, copyHumanizerOpen,
     setCopyHumanizerOpen, batchConfirmNote, setBatchConfirmNote, batchConfirming, setBatchConfirming,
-    batchChecklist, setBatchChecklist, batchChecklistError, setBatchChecklistError, batchChangedIds, setBatchChangedIds,
+    batchChecklist, setBatchChecklist, batchArchitectureFindings, setBatchArchitectureFindings, batchChecklistError, setBatchChecklistError, batchChangedIds, setBatchChangedIds,
     batchPublishBanner, setBatchPublishBanner, loadError, setLoadError, pageLoading, setPageLoading,
     conflict, setConflict, isMobile, resolveReqStatus, sequence, localEdits, refreshMenuPaths,
     loadList, selectedReq, currentSelection, loadedEditor, loadRequirementWorkspace, loadPageWorkspace,

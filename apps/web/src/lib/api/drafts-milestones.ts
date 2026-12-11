@@ -73,7 +73,10 @@ export const draftsMilestonesApi = {
   },
 
   previewRequirementMilestones(requirementId: string) {
-    return requestJson<{ checklist: import('@persim/shared').FinalizationItem[] }>(
+    return requestJson<{
+      checklist: import('@persim/shared').FinalizationItem[];
+      architectureFindings?: import('@persim/shared').ArchitectureFinding[];
+    }>(
       `/api/requirements/${encodeURIComponent(requirementId)}/confirm-all/preview`
     );
   },

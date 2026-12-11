@@ -8,7 +8,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { logAudit } from '../../utils/crypto.js';
 import { lintPrdMarkdownDraft } from './lint.js';
 
-import { batchConfirmRequirementMilestones, requirementChecklist, ChecklistConflict, type BatchConfirmRequirementResult } from './requirement-finalization.js';
+import { batchConfirmRequirementMilestones, requirementArchitectureFindings, requirementChecklist, ChecklistConflict, type BatchConfirmRequirementResult } from './requirement-finalization.js';
 import { confirmMilestone } from './milestones.js';
 import { readEditableDraft, externalDraftPrecondition, isDraftEntityType, resolveEntityProjectId, restorePreviousDraft, saveWorkingDraft } from './service.js';
 import { listMilestones } from './milestone-history.js';
@@ -161,7 +161,7 @@ export async function registerDraftRoutes(
       return reply.code(201).send(milestone satisfies MilestoneResponse);
     } catch (err) {
       if (err instanceof CommandError) {
-        return reply.code(err.statusCode).send({ error: err.message, code: err.code });
+        return reply.code(err.statusCode).send({ error: err.message, code: err.code, ...(err.details ?? {}) });
       }
       throw err;
     }
@@ -216,7 +216,7 @@ export async function registerDraftRoutes(
       } satisfies DraftSaveResponse;
     } catch (err) {
       if (err instanceof CommandError) {
-        return reply.code(err.statusCode).send({ error: err.message, code: err.code });
+        return reply.code(err.statusCode).send({ error: err.message, code: err.code, ...(err.details ?? {}) });
       }
       throw err;
     }
@@ -291,9 +291,12 @@ export async function registerDraftRoutes(
     return confirmDraft(request, reply, entityType, entityId, body);
   });
 
-  app.get<{ Params: { id: string } }>('/api/requirements/:id/confirm-all/preview', async request => ({
-    checklist: runTransaction(app.db, () => requirementChecklist(app.db, request.params.id))
-  }));
+  app.get<{ Params: { id: string } }>('/api/requirements/:id/confirm-all/preview', async request =>
+    runTransaction(app.db, () => ({
+      checklist: requirementChecklist(app.db, request.params.id),
+      architectureFindings: requirementArchitectureFindings(app.db, request.params.id),
+    }))
+  );
 
   app.post<{
     Params: { id: string };
@@ -344,7 +347,7 @@ export async function registerDraftRoutes(
     } catch (err) {
       if (err instanceof ChecklistConflict) return reply.code(409).send({ error: err.message, changes: err.changes });
       if (err instanceof CommandError) {
-        return reply.code(err.statusCode).send({ error: err.message, code: err.code });
+        return reply.code(err.statusCode).send({ error: err.message, code: err.code, ...(err.details ?? {}) });
       }
       throw err;
     }
