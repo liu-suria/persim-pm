@@ -404,7 +404,7 @@ export function assembleWorkOrderBrief(
     endpoint_name: string | null;
   }>).filter(p => !options?.access?.allowedRequirementIds || options.access.allowedRequirementIds.has(p.requirement_id));
 
-  const showDeliveryIronRules = selectedRules.stage === 'prototype';
+  const showDeliveryIronRules = selectedRules.stage === 'prototype' || wo.status === 'rework';
 
   // Assemble concise, high-signal Markdown brief
   const task = progress.currentTask;
@@ -496,13 +496,14 @@ export function assembleWorkOrderBrief(
       `- **Work Order ID**: \`${wo.id}\``,
       `- **Project**: ${project ? `${project.name} (\`${project.slug}\`)` : wo.project_id}`,
       `- **Workflow**: \`${wo.workflow_type}\` (lane: \`${pipeline.lane}\`) | **Status**: \`${wo.status}\` | **Priority**: \`${wo.priority}\``,
+      '- **协作工单标准 MCP 调用链**：`get_work_order_relay` → 按需 `confirm_work_order_scope`（`quick_fix` 跳过）→ `execute_work_order_step`（获取 `attemptId`）→ `create_or_update_page`（仅元数据与 `specMd`）+ `save_page_draft(content=...)` / `save_prd_draft` → `submit_work_order`',
       showDeliveryIronRules
         ? [
             '',
             '## 核心交付铁律（可交互业务演示系统）',
-            '1. **全状态真实感数据填充**：所有管理后台列表、详情与表单页面必须预置贴合业务的演示数据，完整覆盖当前需求的所有逻辑状态与边界情况（如待支付/已支付/派单中/履约中/已完成/已取消/异常/禁用等），筛选、搜索、Tab 切换、详情抽屉与弹窗均需真实可交互，不得留空表格或占位符。',
-            '2. **跨页面实体关联跳转**：订单号、服务商、师傅、客户、优惠券、结算单等共享实体在多页间保持主数据一致，并在单号/操作按钮上通过 `data-page-code="目标页面编号"` 与 `data-order-no="单号"` 支持一键跨页联动跳转；项目已标记 `isReusable` 的共享页面直接复用跳转，切勿重复新建。',
-            '3. **终端视口规范与零冗余外壳**：App / 小程序 / H5 移动端页面按 该端配置的内容视口**直接输出页面内容**，严禁自建或嵌套 `.phone` / `.screen-phone` 手机边框外壳（平台预览器自动渲染设备画框并执行 Auto-Lint 校验）；管理后台 / PC Web 页面按桌面全宽（>= 1280px）响应式呈现。'
+            '1. **全状态真实感数据填充**：所有列表、详情与表单页面必须预置贴合业务的演示数据，完整覆盖当前需求的所有逻辑状态与边界情况（如待处理/进行中/已完成/已取消/异常/禁用等），筛选、搜索、详情抽屉与弹窗均需真实可交互，不得留空表格或占位符。',
+            '2. **跨页面实体关联跳转**：订单、单据、账户、商品等共享业务实体在多页间保持主数据一致，并在单号/操作按钮上通过 `data-nav="page:<key>"` 与 `data-order-no="单号"` 支持一键跨页联动跳转。',
+            '3. **终端视口规范**：App / 小程序 / H5 移动端页面按该端配置的内容视口直接输出页面主体（设备外壳由平台预览器统一渲染）；管理后台 / PC Web 页面按桌面全宽（>= 1280px）响应式呈现。'
           ].join('\n')
         : '',
       reqRow
@@ -565,13 +566,16 @@ export function assembleWorkOrderBrief(
           specLines.push(`  - 模板 SOP：${summarizeText(ep.template_sop, 320)}`);
         }
       }
-      const styleKits = loadProjectEndpointStyleKits(db, wo.project_id);
+      const targetEndpointIds = deliveryEndpointIds(db, wo);
+      const allStyleKits = loadProjectEndpointStyleKits(db, wo.project_id);
+      const styleKits = targetEndpointIds.size > 0
+        ? allStyleKits.filter(kit => targetEndpointIds.has(kit.endpoint.id))
+        : allStyleKits;
       if (styleKits.length > 0) {
         specLines.push(
           '',
           '### Locked Endpoint Design System & Standard UI Component Kit',
-          SHARED_UI_KIT_GUIDE,
-          '',
+          ...(showDeliveryIronRules ? [SHARED_UI_KIT_GUIDE, ''] : []),
           '#### 各端锁定 Token 规格'
         );
         for (const kit of styleKits) {
@@ -579,9 +583,9 @@ export function assembleWorkOrderBrief(
         }
       }
       // v2.15: published UI template libraries take precedence over the generic kit for their endpoint.
-      const uiLibs = projectUiLibraries(db, wo.project_id, deliveryEndpointIds(db, wo));
+      const uiLibs = projectUiLibraries(db, wo.project_id, targetEndpointIds);
       if (uiLibs.length > 0) {
-        specLines.push('', '### 项目界面模板库', buildUiLibraryPromptBlock(uiLibs));
+        specLines.push('', '### 项目端控件库', buildUiLibraryPromptBlock(uiLibs));
         const briefPageIds = (
           db
             .prepare(
@@ -639,17 +643,18 @@ export function assembleWorkOrderBrief(
         }
       }
     }
-    specLines.push(
+    if (showDeliveryIronRules) {
+      specLines.push(
         '',
         `### 页面粒度、端差异与纯 v2 交付铁律（ProTable ${PROTABLE_CONTRACT_VERSION} 统一口径）`,
-        '- **路由级页面粒度**：1 个独立路由 = 1 个唯一页面编号（`<端前缀>-<三位号>-vN`）；同页不同视觉状态（正常/空态/审核中/弹窗）作为页内多 `<template data-view>` 视图，严禁把同一页面的不同状态拆成多个页面编号；纯 Toast / 校验提示 / 报错文案禁止单独建页，一律写入 `save_page_draft(specMd=...)` 的 `## 校验与文案`。',
+        '- **双端页面粒度与组织铁律**：',
+        `  - **管理后台（Desktop Admin）**：引用 ${DESKTOP_ADMIN_SHARED_ASSETS.length} 个解耦共享模块（${desktopAdminAssetList()}），使用页内语义子视图（\`list / detail / dialogs\`）承载详情与弹窗汇总，列表页无顶部 \`<h1>\` 大标题、独立筛选卡 + \`10px\` 间隔 + 独立列表卡、不透明固定操作列、统一弹窗引擎，**0 页内无关联业务 Tab**；`,
+        '  - **手机端（App / 小程序 / H5）**：坚持**一屏一独立单视图页面**并通过 `requirement_flows`（`list_requirement_flows` / `save_requirement_flow`）平铺串联；**严禁**用页内多视图 `<template data-view>` 隐藏独立业务屏，**严禁**用 `requirement_page_refs` 生成冗余虚线引用列表（复用存量页直接挂入流程节点标 `reused`）；纯 Toast / 校验提示 / 报错文案禁止单独建页，一律写入 `specMd` 的 `## 校验提示与文案`。',
         '- **纯 v2 唯一导航协议（严禁旧写法）**：页内切视图一律使用 `data-nav="view:<view_key>"`（或 `window.persim.nav(\'view:<view_key>\')`），跨页跳转一律使用 `data-nav="page:<page_key>"`，返回使用 `data-nav="back"`；**严禁生成 `?entry=...`、`*.html` 链接或 `location.href` 跳页**。',
-        '- **全端编号一致性**：所有样例数据必须严格遵守 `field_constraint` 统一格式（如 17 位 `ORD` 主单号、15 位 `PKG`/`SPU`、17 位 `SKU`、14 位 `DZ`/`JS`/`WD`），禁止使用历史 `GM2026`/`WX2026`/`SPU-xxxx` 旧号。',
-        '- **双端差异化交付**：',
-        `  - **管理后台（Desktop Admin）**：引用 ${DESKTOP_ADMIN_SHARED_ASSETS.length} 个解耦共享模块（${desktopAdminAssetList()}），列表页无顶部 \`<h1>\` 大标题、独立筛选卡 + \`10px\` 间隔 + 独立列表卡、不透明固定操作列、统一弹窗引擎，重点把字段规则、校验与弹窗文案写清在 \`specMd\` 中；`,
-        '  - **手机端（App / 小程序 / H5）**：按路由页 + 页内多视图 + 跨页流转（`data-nav="page:<base_code>"`）+ 存量公共页复用（`requirement_page_refs`，标明「存量复用 · 无需开发」）+ 页面旁注 `specMd` 交付。',
-        '- **`specMd` 标准五件套**：① `## 校验与文案`（每条 `触发场景：「精确提示文案」`，支持研发一键复制）② `## 交互逻辑与字段规则`（显隐条件、字段长度/脱敏、弹窗/按钮行为）③ 计算公式与精度（含舍入规则）④ 具体业务举例（给具名样例）⑤ 未变更 / 存量复用声明。'
+        '- **全端编号一致性**：所有样例数据必须严格遵守项目 Field Registry（`field_constraint`）定义的编号、金额与脱敏格式，禁止臆造或混用历史旧格式。',
+        '- **`specMd` 4 节标准页面规格**（无对应项可省略，严禁套话）：① `## 字段约束与输入规则`（`字段名 | 必填/选填/规则 | 长度/格式/边界`）② `## 业务与交互规则`（计算公式、精度舍入、显隐联动与业务举例）③ `## 校验提示与文案`（`触发场景：「精确提示文案」`，禁止将 Toast/报错硬编码在默认界面中）④ `## 状态与异常边界`（空态、超区、过期、防连点、降级态及存量复用声明）。'
       );
+    }
     if (reusablePages.length > 0) {
       specLines.push('### Reusable Project Pages (禁止重复造轮子，直接跳转复用)');
       for (const rp of reusablePages) {
@@ -783,15 +788,23 @@ export function assembleWorkOrderBrief(
     if (reqRow.summary) {
       reqLines.push(`- **Summary**: ${reqRow.summary}`);
     }
-    if (prdDraft) {
+    const draftContent = prdDraft?.content.trim() ?? '';
+    const milestoneContent = prdMilestone?.content.trim() ?? '';
+    if (prdDraft && prdMilestone && draftContent === milestoneContent) {
       reqLines.push(
-        `\n### Current PRD Working Draft (updated ${prdDraft.updated_at}${prdDraft.note ? `, note: ${prdDraft.note}` : ''})\n${prdDraft.content.trim()}`
+        `\n### Current PRD (Synced with Confirmed Milestone v${prdMilestone.version} - ${prdMilestone.label}, updated ${prdDraft.updated_at}${prdDraft.note ? `, note: ${prdDraft.note}` : ''})\n${draftContent}`
       );
-    }
-    if (prdMilestone) {
-      reqLines.push(
-        `\n### Latest Confirmed PRD Milestone (v${prdMilestone.version} - ${prdMilestone.label}, ${prdMilestone.confirmed_at})\n${prdMilestone.content.trim()}`
-      );
+    } else {
+      if (prdDraft) {
+        reqLines.push(
+          `\n### Current PRD Working Draft (updated ${prdDraft.updated_at}${prdDraft.note ? `, note: ${prdDraft.note}` : ''})\n${draftContent}`
+        );
+      }
+      if (prdMilestone) {
+        reqLines.push(
+          `\n### Latest Confirmed PRD Milestone (v${prdMilestone.version} - ${prdMilestone.label}, ${prdMilestone.confirmed_at})\n${milestoneContent}`
+        );
+      }
     }
     sections.push(untrustedMaterial(reqLines.join('\n')));
   }

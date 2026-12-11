@@ -11,7 +11,7 @@ import { parseJsonArray } from '../../utils/primitives.js';
  */
 
 export const UI_LIBRARY_AGENT_RULES = [
-  '#### 端级控件库与配色固化（优先复用原子控件，不再死套整页模板）',
+  '#### 端级控件库与配色固化（规则约束 + 原子控件优先）',
   '1. **端级配色锁定**：页面严禁写死主品牌色或覆盖 `:root` Token；所有主色、浅底、文字与圆角统一使用平台按端自动注入的 `var(--ui-*)` / `var(--p-*)` 变量。',
   '2. **优先使用标准原子控件（`data-ctrl`）**：顶栏 `navbar`、下划线标签 `tabs`、独立搜索栏 `search-bar`、按钮 `button`、开关 `switch`、状态徽章 `badge`、卡片 `card`、选项标签 `chips`、底部操作栏 `foot-bar`、底栏 `tabbar` 均已由端样式库固化样式，严禁同端混用实心 Tab、直角主按钮或丢失开关滑块。',
   '3. **项目自定义控件库（`get_ui_library`）**：本端已发布自定义控件库时，先调 `get_ui_library`（projectId + endpoint）查本端目录，按需传入 `codes` 取 HTML 片段；自定义控件保留 `data-ui="控件编号"` 并仅修改 `data-ui-slot` 内容；若本端已发布 `scenes`，仍需按校验要求声明 `<body data-ui-scene="场景编号">` 并在对应 `data-ui-block` 中组合 `data-ctrl` / `data-ui` 控件。',

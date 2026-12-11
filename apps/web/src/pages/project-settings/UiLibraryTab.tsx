@@ -172,7 +172,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
   }, [endpoint, library]);
 
   const dirty = Boolean(draft && JSON.stringify(draft) !== baseline);
-  useUnsavedChangesGuard(`ui-library:${project.id}`, dirty, '界面模板库');
+  useUnsavedChangesGuard(`ui-library:${project.id}`, dirty, '端控件库');
 
   const confirmLeave = async () =>
     !dirty ||
@@ -350,7 +350,7 @@ export function UiLibraryTab({ project, initialEndpointId, onEndpointChange, onN
   }
   if (summaries.length === 0) {
     return (
-      <Card title="界面模板库">
+      <Card title="端控件库">
         <p className="text-xs text-stone-500">先在「产品端配置」里添加端，每个产品端各有一份界面库。</p>
       </Card>
     );

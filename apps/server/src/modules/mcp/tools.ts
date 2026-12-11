@@ -12,7 +12,7 @@ export const PRODUCT_TOOLS = [
     inputSchema:{type:'object',properties:{projectId:{type:'string'},findingId:{type:'string'}},required:['projectId','findingId']}},
   {
     name: 'get_work_order_relay',
-    description: 'Call first: executionInstruction, ownerDecisions, criterionReview, design context.',
+    description: 'Entry point for work-order execution: returns executionInstruction, lane, ownerDecisions, criterionReview, ruleIndex, project specs, and design context.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -44,7 +44,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'confirm_work_order_scope',
-    description: 'Record owner-approved scope and deliverables.',
+    description: 'Record owner-approved scope and deliverables. Required before drafting on standard work orders; skipped on quick_fix.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -63,7 +63,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name:'execute_work_order_step',
-    description:'Read relay.stepExecutions to claim/handoff/deliver. Writes use attemptId. Agent/model self-reported.',
+    description:'Claim, handoff, or deliver a step from relay.stepExecutions. Claim returns attemptId required by write tools. Agent/model self-reported.',
     inputSchema:{type:'object',properties:{
       workOrderId:{type:'string'},taskId:{type:'string'},action:{type:'string',enum:['claim','handoff','deliver']},
       agent:{type:'string'},model:{type:'string'},attemptId:{type:'string'},previousAttemptId:{type:'string'},
@@ -72,7 +72,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'advance_work_order_task',
-    description: 'Start, complete or reset a baseline task (clarify|requirements|business|prototype|prd|verify|apply_fix|self_check|tidy_*).',
+    description: 'Start, complete, or reset a baseline task (clarify|requirements|business|prototype|prd|verify|apply_fix|self_check|tidy_*). Pair with execute_work_order_step when step executions are active.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -199,7 +199,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'get_work_order_brief',
-    description: 'Full or relay brief. get_work_order_relay gives the current step and decisions.',
+    description: 'Full readable brief. Prefer get_work_order_relay during active work-order execution.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -248,26 +248,13 @@ export const PRODUCT_TOOLS = [
         expectedRevision: { type: ['string', 'null'], description: 'get_working_draft; omit on create.' },
         pageId: { type: 'string' },
         content: { type: 'string' },
-        entries: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              code: { type: 'string' },
-              title: { type: 'string' },
-              file: { type: 'string' },
-              html: { type: 'string' }
-            }
-          }
-        },
         assets: { type: 'object', description: 'path → text | data: URL | {encoding:"base64",data} | null (remove). Unsent files carry over.' },
         note: { type: 'string' },
         specMd: { type: 'string' },
         baseSpecMd: { type: 'string', description: 'First save only: the spec you started from, when replacing a spec someone else wrote.' },
         workOrderId: { type: 'string' }
       },
-      required: ['pageId'],
-      anyOf: [{ required: ['content'] }, { required: ['html'] }]
+      required: ['pageId', 'content']
     }
   },
   {
@@ -308,7 +295,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'list_page_flow_rules',
-    description: 'List page flow rules.',
+    description: '[Deprecated — use list_requirement_flows / save_requirement_flow] List legacy page flow rules.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -356,7 +343,7 @@ export const PRODUCT_TOOLS = [
   },
   {
     name: 'upsert_page_flow_rules',
-    description: 'Append same-end rules. Replace removes omitted rules. Parent IDs are batch-local.',
+    description: '[Deprecated — use list_requirement_flows / save_requirement_flow] Append same-end rules. Replace removes omitted rules. Parent IDs are batch-local.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -431,7 +418,7 @@ export const PRODUCT_TOOLS = [
 
 export const ACCEPT_WORK_ORDER_TOOL = {
   name: 'accept_work_order',
-  description: 'Record the responsible workbench user’s acceptance of a submitted work order.',
+  description: 'Record explicit owner confirmation accepting a submitted work order. Preview first, then submit with revision and verbatim ownerConfirmation.',
   inputSchema: {
     type: 'object',
     properties: {

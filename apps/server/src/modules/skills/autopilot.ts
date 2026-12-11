@@ -27,7 +27,7 @@ function computeProjectAutopilotReadiness(db: DatabaseSync, projectId: string) {
   const hasWebhook = Boolean(db.prepare('SELECT 1 FROM outbound_webhooks WHERE enabled=1 LIMIT 1').get());
   const wal = db.prepare('PRAGMA journal_mode').get()?.journal_mode === 'wal';
   const pillars = [
-    pillar('ui_libraries', '端界面模板库发布', active ? `已发布 ${published}/${active} 个产品端界面库` : '尚未配置产品端', active ? Math.round(25*published/active) : 0),
+    pillar('ui_libraries', '端控件库发布', active ? `已发布 ${published}/${active} 个产品端控件库` : '尚未配置产品端', active ? Math.round(25*published/active) : 0),
     pillar('stage_rules', '产品阶段规则', `${covered}/${stages.length} 个阶段有专用规则，通用规则适用于所有阶段`, Math.round(25*covered/stages.length)),
     pillar('quality_guards', '规则与控件缺口', `生效规则 ${rules.length} 条，待补控件 ${gaps} 处`, (active ? 10 : 0) + (rules.length ? 10 : 0) + (active && !gaps ? 5 : 0)),
     pillar('ops_loop', '项目宪章与运行配置', [wal ? 'WAL 已启用' : 'WAL 未启用', hasCharter ? '已配置宪章' : '未填宪章', hasWebhook ? '工作台已配置 Webhook' : '工作台未启用 Webhook'].join(' · '),

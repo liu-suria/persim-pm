@@ -190,7 +190,7 @@ export function EndpointsHubPage({
     { id: 'endpoints', label: '产品端配置', icon: Layers },
     { id: 'consistency', label: '端壳契约与基准页', icon: ShieldCheck },
     { id: 'style-kit', label: '视觉风格套件', icon: Palette },
-    { id: 'ui-library', label: '界面模板库', icon: LayoutTemplate },
+    { id: 'ui-library', label: '端控件库', icon: LayoutTemplate },
   ];
 
   return (
@@ -234,7 +234,7 @@ export function EndpointsHubPage({
               <div className="rounded-2xl border border-dashed border-line bg-white p-8 text-center space-y-2">
                 <div className="text-sm font-semibold text-stone-800">尚未配置产品端</div>
                 <div className="text-xs text-stone-500">
-                  先定义管理后台、小程序或 App 等产品端，再统一配置视觉风格与界面模板库。
+                  先定义管理后台、小程序或 App 等产品端，再统一配置视觉风格与端控件库。
                 </div>
                 <button
                   type="button"
@@ -316,7 +316,7 @@ export function EndpointsHubPage({
                           onClick={() => void handleTabChange('ui-library', endpoint.id)}
                           className="text-stone-600 hover:text-brand-ink transition"
                         >
-                          界面模板库 →
+                          端控件库 →
                         </button>
                       </div>
                     </div>

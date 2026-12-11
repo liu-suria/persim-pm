@@ -216,10 +216,10 @@ export function compileDesignSystemCss(
     tokens.shadowStyle === 'none'
       ? 'none'
       : tokens.shadowStyle === 'elevated'
-        ? '0 4px 14px rgba(15, 23, 42, 0.08)'
-        : '0 1px 3px rgba(15, 23, 42, 0.05)';
+        ? '0 4px 14px rgba(28, 25, 23, 0.08)'
+        : '0 1px 3px rgba(28, 25, 23, 0.05)';
 
-  return `/* Suria Standardized Endpoint Design System */
+  return `/* Persim Standardized Endpoint Design System */
 :root {
 ${uiTokenCssVars(toResolvedSet(tokens)).map(l => `  ${l}`).join('\n')}
   --ui-cell-pad: ${cellPad};
@@ -309,31 +309,36 @@ ${compileAtomicControlsCss()}
 ${customCss.trim() ? `\n/* Project Endpoint Custom CSS */\n${customCss.trim()}\n` : ''}`;
 }
 
-/**
- * Single-copy shared reference of all platform-injected `.ui-*` component classes and `--ui-*` tokens.
- * Injected once per Work Order Brief / MCP Relay payload to avoid N× duplication across endpoints.
- */
-export const SHARED_UI_KIT_GUIDE = [
-  '#### 平台自动注入标准设计系统（`.ui-*` 组件库与 `--ui-*` 变量，全端共享）',
-  '- **端配色变量（全部在端配置里可改，禁止写死颜色）**：' + UI_TOKEN_SPECS.filter(sp => sp.cssVar).map(sp => '`' + sp.cssVar + '`').join(' / ') + ' / `--ui-cell-pad` / `--ui-shadow`；字号阶梯 `--ui-fs-xs|sm|md|lg|xl|xxl`，间距阶梯 `--ui-sp-1…6`',
-  '- **容器与顶栏**：`.ui-page` / `.ui-card` / `.ui-topbar`',
-  '- **标准按钮**：`.ui-btn` / `.ui-btn-primary` / `.ui-btn-secondary` / `.ui-btn-danger` / `.ui-btn-ghost` / `.ui-btn-sm`',
-  '- **表单控件**：`.ui-input` / `.ui-select` / `.ui-textarea` / `.ui-radio` / `.ui-checkbox` / `.ui-switch`',
-  '- **筛选栏（原地展开 SOP）**：`.ui-filter-bar` > `.ui-filter-row` + 可折叠 `.ui-filter-more` + `.ui-filter-field`',
-  '- **标签与数据表**：`.ui-tabs` / `.ui-tab.active` / `.ui-table-wrap` > `.ui-table` / `.ui-num`（表格对齐数字）/ `.ui-code`（编号，等宽字体）/ `.ui-badge`（`.ui-badge-primary|success|warning|danger|neutral`）',
-  '- **指标卡与分页**：`.ui-kpi-grid` > `.ui-kpi-item`（`.ui-kpi-label` / `.ui-kpi-value`）/ `.ui-pagination`',
-  '- **端级原子控件库（`data-ctrl`，同端统一样式，自动跟随端配色）**：\n' +
-    ATOMIC_CONTROLS.map(
-      c =>
-        `  - \`data-ctrl="${c.id}"\`（${c.name}，插槽：${c.slots.map(s => `\`data-slot="${s}"\``).join(' / ')}，变体：${c.variants.join(' | ')}）：\`${c.htmlSnippet.replace(/\s*\n\s*/g, '')}\``
-    ).join('\n'),
-  '- **强制复用约束**：所有原型页面必须优先复用上述 `data-ctrl` 原子控件（含必需的 `data-slot` 子节点）、`.ui-*` Class 与 `--ui-*` 变量，禁止硬编码主品牌色或重复发明冲突的顶栏、Tab、按钮、开关、筛选栏样式。',
+export const PROTOTYPE_VISUAL_DISCIPLINE_GUIDE = [
   '- **原型视觉与交互硬纪律（Color + Typography + Layout + Form + Table，所有生成原型必须遵循）**：',
   '  1. **配色与对比度**：遵守 60-30-10（中性底色 ≥ 85%，单屏最多 1 个实心主 CTA，次级状态胶囊用 `-soft` 软底深字）；禁止 `:root` 覆写 `--ui-*` 与裸写脱离色阶的 hex；正文对比度 ≥ 4.5:1，所有状态/报错必须「颜色 + 图标或文字」双通道表达；阴影用 `var(--ui-shadow-pop)` 随品牌色温自然着色，禁止冷黑 `rgba(15,23,42,...)`。',
   '  2. **排版与数字**：大标题与 KPI 数值用 `var(--lh-tight)`（1.2）并微收 `-0.02em` 字距，正文用 `var(--lh-body)`（1.6），长文阅读区限宽 `≤ 72ch`；金额、数量、计时、ID 列必须启用 `tabular-nums` 且与单位基线（`baseline`）对齐；段落左对齐、禁用 `text-align: justify`；全站锁定 3 档字重（400 / 500-600 / 700），正文阅读底线 ≥ 12px。',
   '  3. **空间与布局**：采用 4/8px 步进网格与「内紧外松」（卡片内边距为外部间距 50%–75%）；全局控件放外缘、局部控件贴近被操作画布；单屏视觉主焦点仅 1 个、首屏主操作 ≤ 3 个。',
   '  4. **表单、表格与空态**：表单标签永远在输入框上方（禁以 placeholder 替代 label）；报错文案必须告知“如何修复”；高危确认按钮用明确动词（如「删除页面 / 保留」）；数据表文本左对齐、数值右对齐，用 1px 细分割线替代斑马纹；严格区分「无数据空态（引导新建/导入）」与「筛选无结果空态（一键清空筛选）」。',
   '  5. **触控与动效**：图标按钮点击热区 ≥ 24px（移动端 ≥ 44px，可挂 `.ui-hit-24 / .ui-hit-44`）；复用 `--spring-snap / --spring-glide / --spring-flow` 与 `--ease-out / --ease-exit`，仅动画合成层属性，高频切换禁用慢速炫技动效。'
+].join('\n');
+
+/**
+ * Single-copy shared reference of all platform-injected `.ui-*` component classes and `--ui-*` tokens.
+ * Injected once per Work Order Brief / MCP Relay payload to avoid N× duplication across endpoints.
+ */
+export const SHARED_UI_KIT_GUIDE = [
+  '#### 平台自动注入标准设计系统（`.ui-*` 组件库与 `--ui-*` 变量）',
+  '- **适用边界（端契约隔离）**：`.ui-*` 组件类与 `data-ctrl` 原子控件适用于**移动端（App / 小程序 / H5）与通用页面**；**PC 管理后台列表页**必须严格遵循 `persim:shared/desktop/admin-*` 与 `.persim-protable-filter` ProTable 契约，**严禁**在桌面管理后台列表页混用 `.ui-filter-bar` 或 `.ui-tabs`。',
+  '- **端配色变量（全部在端配置里可改，禁止写死颜色）**：' + UI_TOKEN_SPECS.filter(sp => sp.cssVar).map(sp => '`' + sp.cssVar + '`').join(' / ') + ' / `--ui-cell-pad` / `--ui-shadow`；字号阶梯 `--ui-fs-xs|sm|md|lg|xl|xxl`，间距阶梯 `--ui-sp-1…6`',
+  '- **容器与顶栏**：`.ui-page` / `.ui-card` / `.ui-topbar`',
+  '- **标准按钮**：`.ui-btn` / `.ui-btn-primary` / `.ui-btn-secondary` / `.ui-btn-danger` / `.ui-btn-ghost` / `.ui-btn-sm`',
+  '- **表单控件**：`.ui-input` / `.ui-select` / `.ui-textarea` / `.ui-radio` / `.ui-checkbox` / `.ui-switch`',
+  '- **筛选栏（仅移动端/通用页）**：`.ui-filter-bar` > `.ui-filter-row` + 可折叠 `.ui-filter-more` + `.ui-filter-field`（PC 管理后台列表页一律使用 `.persim-protable-filter`）',
+  '- **标签与数据表**：`.ui-tabs` / `.ui-tab.active`（仅移动端/通用页）/ `.ui-table-wrap` > `.ui-table` / `.ui-num`（表格对齐数字）/ `.ui-code`（编号，等宽字体）/ `.ui-badge`（`.ui-badge-primary|success|warning|danger|info|neutral`）',
+  '- **指标卡与分页**：`.ui-kpi-grid` > `.ui-kpi-item`（`.ui-kpi-label` / `.ui-kpi-value`）/ `.ui-pagination`',
+  '- **端级原子控件库（`data-ctrl`，适用于移动端/通用页，自动跟随端配色）**：\n' +
+    ATOMIC_CONTROLS.map(
+      c =>
+        `  - \`data-ctrl="${c.id}"\`（${c.name}，插槽：${c.slots.map(s => `\`data-slot="${s}"\``).join(' / ')}，变体：${c.variants.join(' | ')}）：\`${c.htmlSnippet.replace(/\s*\n\s*/g, '')}\``
+    ).join('\n'),
+  '- **强制复用约束**：移动端与通用页面优先复用上述 `data-ctrl` 原子控件（含必需的 `data-slot` 子节点）、`.ui-*` Class 与 `--ui-*` 变量；PC 管理后台列表页严格复用 `persim:shared/desktop/admin-*` 与 `.persim-protable-filter`，禁止硬编码主品牌色或重复发明冲突样式。',
+  PROTOTYPE_VISUAL_DISCIPLINE_GUIDE
 ].join('\n');
 
 export interface EndpointStyleSummaryInput {
@@ -368,14 +373,15 @@ export function buildDesignSystemMcpGuide(
     `#### [${endpointCode}] ${endpointName} · 固化样式库与标准组件规范（已由平台自动注入 CSS）`,
     `- **锁定配色**：主色 \`${tokens.primary}\` (\`var(--ui-primary)\`) | 悬停 \`${tokens.primaryHover}\` | 浅底 \`${tokens.primarySoft}\` | 页面背景 \`${tokens.bg}\` | 卡片底 \`${tokens.cardBg}\` | 边框 \`${tokens.border}\` | 主文字 \`${tokens.textPrimary}\``,
     `- **锁定规格**：圆角 \`${tokens.radius}\` | 控件高度 \`${tokens.controlHeight}\` | 表格密度 \`${tokens.tableDensity}\` | 阴影 \`${tokens.shadowStyle}\``,
-    `- **强制复用标准组件 Class（禁止重复发明不同样式）**：`,
+    `- **适用边界**：\`.ui-*\` 与 \`data-ctrl\` 适用于移动端（App / 小程序 / H5）与通用页面；PC 管理后台列表页必须遵循 \`persim:shared/desktop/admin-*\` 与 \`.persim-protable-filter\` ProTable 契约，禁止混用 \`.ui-filter-bar\` 或 \`.ui-tabs\``,
+    `- **强制复用标准组件 Class（移动端/通用页，禁止重复发明不同样式）**：`,
     `  - 按钮：\`.ui-btn\` / \`.ui-btn-primary\` / \`.ui-btn-secondary\` / \`.ui-btn-danger\` / \`.ui-btn-ghost\` / \`.ui-btn-sm\``,
     `  - 表单：\`.ui-input\` / \`.ui-select\` / \`.ui-textarea\` / \`.ui-radio\` / \`.ui-checkbox\` / \`.ui-switch\``,
-    `  - 筛选栏（原地展开 SOP）：\`.ui-filter-bar\` > \`.ui-filter-row\` + 可折叠 \`.ui-filter-more\``,
-    `  - 列表与标签：\`.ui-tabs\` / \`.ui-tab.active\` / \`.ui-table-wrap\` > \`.ui-table\` / \`.ui-num\` / \`.ui-badge-primary|success|warning|danger|neutral\``,
+    `  - 筛选栏（仅移动端/通用页）：\`.ui-filter-bar\` > \`.ui-filter-row\` + 可折叠 \`.ui-filter-more\``,
+    `  - 列表与标签：\`.ui-tabs\` / \`.ui-tab.active\`（仅移动端/通用页）/ \`.ui-table-wrap\` > \`.ui-table\` / \`.ui-num\` / \`.ui-badge-primary|success|warning|danger|info|neutral\``,
     `  - 卡片与指标：\`.ui-card\` / \`.ui-kpi-grid\` > \`.ui-kpi-item\``,
-    `  - 端级原子控件（\`data-ctrl\`）：${ATOMIC_CONTROLS.map(c => `\`${c.id}\``).join(' / ')}`,
-    '- **原型视觉与交互硬纪律**：60-30-10 降饱和（单屏最多 1 个主 CTA，禁用冷黑阴影与 `:root` 覆写 `--ui-*`）；正文对比度 ≥ 4.5:1 且状态双通道表达；标题 `var(--lh-tight)` / 正文 `var(--lh-body)` / 金额 `tabular-nums` + 基线对齐、禁 `justify`；4/8px 网格内紧外松；表单标签置顶 + 可修复报错 + 动词确认钮；表格 1px 分割线无斑马纹 + 区分无数据/无结果两类空态；热区 ≥ 24px（移动端 ≥ 44px）。',
+    `  - 端级原子控件（\`data-ctrl\`，适用于移动端/通用页）：${ATOMIC_CONTROLS.map(c => `\`${c.id}\``).join(' / ')}`,
+    PROTOTYPE_VISUAL_DISCIPLINE_GUIDE,
     componentNotes.trim() ? `- **本端专属组件补充约定**：${componentNotes.trim()}` : ''
   ]
     .filter(Boolean)

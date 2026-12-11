@@ -27,7 +27,7 @@ export function PrototypeTemplatesTab({
     <div className="space-y-4">
       <div className="rounded-2xl border border-brand-border bg-brand-soft/60 px-4 py-3 text-xs text-[#9A3412] leading-relaxed">
         <strong>端级原子控件库（移动端 + PC 管理后台共 14 类标准控件）：</strong>
-        所有控件规则与样式已在端级固化（<code>data-ctrl</code>），配色由各端主题锁定注入，彻底取代死板的整页模板。在「项目配置 → 产品端与视觉 → 视觉风格套件」调整端主色即可实时联动全端。
+        基于「规则约束 + 原子控件库」架构（<code>data-ctrl</code>），所有控件规范与样式已在端级固化，配色由各端主题锁定注入。在「产品端与视觉 → 视觉风格套件」调整端主色即可实时联动全端。
       </div>
 
       <div className="rounded-2xl border border-line bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">

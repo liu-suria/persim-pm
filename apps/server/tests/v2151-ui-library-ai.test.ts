@@ -204,7 +204,7 @@ describe('v2.15 UI library for AI: MCP, checks, rendering, briefs', () => {
     assert.ok(specs.data.uiLibraryRules);
     const brief = await app.inject({ url: `/api/work-orders/${woId}/brief` });
     const text = brief.statusCode === 200 ? brief.json().fullBrief : '';
-    assert.match(String(text), /项目界面模板库/);
+    assert.match(String(text), /项目端控件库/);
     assert.match(String(text), /界面库 v1 · 场景 `admin.list`/);
   });
 

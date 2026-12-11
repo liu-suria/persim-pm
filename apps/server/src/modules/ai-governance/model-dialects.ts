@@ -252,7 +252,7 @@ export function buildWorkOrderExecutionHeader(options: {
       : [
           '',
           '### 🎨 当前处于「2~3 版主视觉小样探针阶段」',
-          '- **先小样后全量**：在铺开全套页面前，请先针对核心首屏产出 2~3 个差异化视觉方向子屏（如 `style-a.html`、`style-b.html`、`style-c.html`）并提交负责人挑选，避免风格不符导致整批返工。'
+          '- **先小样后全量**：在铺开全套页面前，请先针对核心首屏通过端主题预设（`update_endpoint_theme`）或单文件原型内的风格切换视图（`data-nav="view:..."`）产出 2~3 个差异化视觉方向供负责人挑选，严禁拆分为多个独立 `.html` 文件，避免风格不符导致整批返工。'
         ]
     : [];
 

@@ -272,11 +272,11 @@ export function ensureBaselineRuleVersion(
 export function buildWorkbenchSkillMarkdown(origin: string): string {
   const mcpUrl = `${origin}/mcp`;
   return `---
-name: shishi-workbench
-description: 柿柿 AI 产品工作台（Suria PM v${workbenchVersion}）Product MCP 协同技能：遵循「1 路由 = 1 唯一编号、移动端页内多态 entries、纯 Toast/文案落入 specMd、管理后台重字段弹窗免流转连线、prd / quick_spec 双轨文档模式」完成高信噪比需求与可交互 HTML 原型交付。
+name: persim-pm
+description: Persim（persim-pm v${workbenchVersion}）Product MCP 协同技能：遵循 Pure-v2 单文件原子页交付（create_or_update_page 管元数据与 specMd，save_page_draft 提交单文件 HTML；移动端单视图页 + requirement_flows 串联，管理后台 list/detail/dialogs 子视图；prd / quick_spec 双轨文档模式）。
 ---
 
-# 柿柿 AI 产品工作台 · Product MCP 协同技能（格式版本 2，软件 v${workbenchVersion}）
+# Persim（persim-pm）· Product MCP 协同技能（格式版本 2，软件 v${workbenchVersion}）
 
 > 已自动绑定工作台实例：\`${origin}\`  
 > Product MCP Endpoint：\`${mcpUrl}\`
@@ -286,24 +286,24 @@ description: 柿柿 AI 产品工作台（Suria PM v${workbenchVersion}）Product
 ### 方式一：设备短码配对（推荐 · 零明文令牌）
 - **下载本地连接器**（macOS / Node.js 20+）：
   \`\`\`sh
-  curl -fsSL ${origin}/api/workbench/mcp-connector.mjs -o shishi-mcp.mjs
+  curl -fsSL ${origin}/api/workbench/mcp-connector.mjs -o persim-mcp.mjs
   \`\`\`
 - **发起 5 分钟短码配对**：
   \`\`\`sh
-  node ./shishi-mcp.mjs pair --origin ${origin} --name "我的开发机"
+  node ./persim-mcp.mjs pair --origin ${origin} --name "我的开发机"
   \`\`\`
 - 在已登录的工作台打开 \`${origin}/?connect=device\`（或点击顶栏「连接 Agent」），输入终端展示的 8 位短码核对账号与项目范围后点击「允许连接」，设备凭据将自动保存到 macOS 钥匙串。
 - **在客户端注册本地 stdio MCP**：
   \`\`\`sh
-  codex mcp add shishi-workbench -- node "$PWD/shishi-mcp.mjs" serve --origin ${origin}
+  codex mcp add persim-pm -- node "$PWD/persim-mcp.mjs" serve --origin ${origin}
   \`\`\`
   或在 Cursor / Claude Code / Antigravity 的 \`mcp.json\` 中配置：
   \`\`\`json
   {
     "mcpServers": {
-      "shishi-workbench": {
+      "persim-pm": {
         "command": "node",
-        "args": ["/绝对路径/shishi-mcp.mjs", "serve", "--origin", "${origin}"]
+        "args": ["/绝对路径/persim-mcp.mjs", "serve", "--origin", "${origin}"]
       }
     }
   }
@@ -314,7 +314,7 @@ description: 柿柿 AI 产品工作台（Suria PM v${workbenchVersion}）Product
 \`\`\`json
 {
   "mcpServers": {
-    "shishi-workbench": {
+    "persim-pm": {
       "url": "${mcpUrl}",
       "headers": {
         "Authorization": "Bearer <PROJECT_PRODUCT_OR_FULLSTACK_TOKEN>"
@@ -324,15 +324,16 @@ description: 柿柿 AI 产品工作台（Suria PM v${workbenchVersion}）Product
 }
 \`\`\`
 
-## 2. 核心交付铁律（页面粒度 · 双端差异 · 双轨文档）
+## 2. 核心交付铁律（Pure-v2 原子页 · 双端规范 · 双轨文档）
 
-1. **路由级页面粒度（1 路由 = 1 唯一编号）**
-   - 每个独立路由固定分配 1 个唯一页面编号（\`<端前缀>-<三位号>-vN\`）。
-   - 同一路由页的正常态、空态、审核中、弹窗/抽屉等视觉状态一律收敛进该页的 \`entries\` 页内多态清单，**严禁把同页不同状态拆成多个页面编号**。
-   - 纯 Toast 轻提示、表单校验报错、二次确认文案**严禁单独建页**，统一写入页面旁注 \`create_or_update_page(pageId, specMd)\` 的 \`## 校验与文案\`（格式：\`触发场景：「精确提示文案」\`）。
+1. **工具职责严格分离（Pure-v2 单文件原子页）**
+   - \`create_or_update_page\` **只管理页面元数据与 \`specMd\`**（标题、编号、\`menuPath\`、\`canonicalKey\`、\`sourcePageId\` 等），不接收 HTML。
+   - \`save_page_draft(pageId, content, assets?, specMd?)\` **专门提交单文件 \`index.html\` 原型**，并附带可选静态资源与 \`specMd\`；严禁使用已废弃的多文件 \`entries\`、\`?entry=\` 或 \`*.html\` 链接。
+   - 跨页导航统一使用 \`data-nav="page:<key>"\`，页内子视图切换使用 \`data-nav="view:<key>"\`，返回使用 \`data-nav="back"\`。
+   - 纯 Toast 轻提示、表单校验报错、二次确认文案**严禁单独建页**，统一写入页面旁注 \`specMd\` 的 \`## 校验提示与文案\`（格式：\`- **触发场景**：精确提示文案\`）。
 2. **双端差异化组织规范**
-   - **管理后台（Desktop Admin）**：按 \`menuPath\`（\`一级菜单/二级菜单\`）组织列表、详情、新增/编辑与弹窗汇总，**无需维护繁琐跨页跳转连线**，聚焦把字段口径、筛选规则、权限边界与弹窗文案写清在 \`specMd\`。
-   - **移动端（App / 小程序 / H5）**：按端配置的内容视口制作路由页 + 页内多态 \`entries\` + 当前需求作用域内的 \`data-page-code\` 跨页流转 + 存量公共页引用（\`link_requirement_context_pages\` 标注「存量复用 · 无需开发」）闭环交付。
+   - **移动端（App / 小程序 / H5）**：坚持「每屏独立原子单视图页」，主流程与跨页流转通过 \`list_requirement_flows\` / \`save_requirement_flow\` 串联为画板（单条控制在 1~12 屏黄金宽度，重履约按阶段拆分），完整继承存量节点并标注 \`new / modified / reused\` 角色；严禁手写假手机外壳（\`.preview-stage/.device/.device-status/.phone/.screen-phone/.recruit-phone\`），设备外框、灵动岛状态栏与底部指示条由平台渲染层统一注入。
+   - **管理后台（Desktop Admin）**：按 \`menuPath\`（\`一级菜单 / 二级菜单\`）组织业务模块，单文件内采用 \`list\` / \`detail\` / \`dialogs\` 子视图配合 \`persim:shared/desktop/admin-*\` 共享组件套件交付，无需维护繁琐跨页连线，聚焦将字段口径、筛选规则、权限边界与弹窗文案写清在 \`specMd\`。
 3. **双轨需求文档模式（\`prd\` vs \`quick_spec\`）**
    - **\`prd\`（完整需求文档模式）**：适用于新模块或复杂流程，同步维护结构化需求级唯一 PRD Markdown 与页面 \`specMd\`。
    - **\`quick_spec\`（轻量变更单模式）**：适用于局部字段、筛选、弹窗或文案迭代，免写冗长 PRD，直接将变更规则、校验文案与未变更声明完整沉淀到对应页面的 \`specMd\`。
@@ -347,40 +348,42 @@ description: 柿柿 AI 产品工作台（Suria PM v${workbenchVersion}）Product
 基线任务：\`clarify\` → \`requirements\` → \`business\` → \`prototype\` → \`prd\` → \`verify\`
 
 1. **① 明确目标（拉取上下文与范围确认）**
-   - 调用 \`list_work_orders\` / \`get_work_order_relay\` 定位目标工单并读取阶段上下文、工作台通用规范（\`projectSpecs.workbenchStandards\`，全项目默认遵守，项目 \`specs\` 为其补充特例）、端级锁定配色（\`projectSpecs.endpointStyleKits\`）、10 类标准原子控件契约（\`atomicControls\`）与 **Field Registry**；如本端已发布自定义控件库，再按需调用 \`get_ui_library\` 获取自定义片段（不再使用已淘汰的整页模板骨架）。
-   - 制作或改版原型时严格遵循「端级配色固化 + 端级原子控件库（\`data-ctrl\` + \`data-slot\`）」：严禁写死与端主色冲突的历史色值或覆盖 \`:root\` 端 Token，严禁写 \`!important\`、假手机外壳/状态栏/跨端胶囊或旧壳层类名；顶栏统一单行居中 \`16px/600\`、Tab 统一透明底下划线式、主按钮统一圆角留白、开关保留 \`::after\` 白色滑块，且改版存量页严禁丢失原有业务字段、状态徽章（如可购买/当前不支持/订单状态）与多视图。
-   - 调用 \`advance_work_order_task(action="start_task")\` 认领当前任务；每轮业务澄清调用 \`record_work_order_conversation\` 留痕；负责人明确同意制作后，用 ownerConfirmation 转录答复并调用 \`confirm_work_order_scope\` 锁定交付清单并进入制作完善阶段。
+   - 调用 \`list_work_orders\` / \`get_work_order_relay\` 定位目标工单并读取阶段上下文、工作台通用规范（\`projectSpecs.workbenchStandards\`，全项目默认遵守，项目 \`specs\` 为其补充特例）、端级锁定配色（\`projectSpecs.endpointStyleKits\`）、10 类标准原子控件契约（\`atomicControls\`）与 **Field Registry**；如本端已发布自定义界面库，再按需调用 \`get_ui_library\` 获取场景与组件。
+   - 制作或改版原型时严格遵循「端级配色固化 + 端级原子控件库（\`data-ctrl\` + \`data-slot\`）」：严禁写死与端主色冲突的历史色值或覆盖 \`:root\` 端 Token，严禁写 \`!important\` 或旧壳层类名；顶栏统一单行居中 \`16px/600\`、Tab 统一透明底下划线式、主按钮统一圆角留白、开关保留 \`::after\` 白色滑块，且改版存量页严禁丢失原有业务字段、状态徽章与子视图。
+   - 若 \`relay.stepExecutions\` 处于激活状态，先调用 \`execute_work_order_step(action="claim")\` 认领当前步骤并获取 \`attemptId\`（后续所有写工具须携带该 \`attemptId\`），并配合 \`advance_work_order_task(action="start_task")\` 推进任务；每轮业务澄清调用 \`record_work_order_conversation\` 留痕；负责人明确同意制作后，用 \`ownerConfirmation\` 转录答复并调用 \`confirm_work_order_scope\` 锁定交付清单并进入制作完善阶段。
 
 2. **② 制作完善（原型、页面旁注 \`specMd\` 与按需 PRD 交付）**
-   - 先用 \`get_working_draft\` 读取当前稿，带回 revision 作为 expectedRevision 并绑定 workOrderId；409 时重读合并。使用 \`create_or_update_requirement\`（按体量设置 \`docMode: "prd" | "quick_spec"\`）与 \`save_prd_draft\` 维护需求说明。
-   - 使用 \`create_or_update_page\` / \`save_page_draft\` 交付可交互 HTML 原型、页内多态 \`entries\` 与 5 维零废话 \`specMd\` 旁注。\`specMd\` 统一按四节编写（无内容可省略）：\`## 字段约束与输入规则\`（\`- **字段名** | 必填/选填/规则 | 长度/格式/边界\`）、\`## 业务与交互规则\`（计算公式、状态联动与流转）、\`## 校验提示与文案\`（\`- **触发场景**：精确提示文案\`，供评审站一键复制）与 \`## 状态与异常边界\`（空态/超区/防连点/降级态）。严禁在默认原型 HTML 写死静态报错 Toast 浮层或「测试专用」脏文案，严禁写「上下游跳转见左右流转卡片」等废话，改版说明统一写于 \`changeNote\` 不与 \`specMd\` 重复。
-   - **移动端主流程画板（\`list_requirement_flows\` / \`save_requirement_flow\`）**：小程序/App/H5 端对外以固定主流程串联展示（单条控制在 1~12 屏黄金宽度，重履约按阶段拆分）、对内保持每屏独立原子页面；交付或改版移动端页面后，先调 \`list_requirement_flows\` 查看已有主流程，再调 \`save_requirement_flow\` 传入 \`projectFlowId\` 或 \`projectFlowCode\` 绑定主流程编号，完整继承存量节点并标注 \`new / modified / reused\` 角色；严禁手写假手机外壳（\`.preview-stage/.device/.device-status/.phone\`），灵动岛状态栏与底部指示条由平台渲染层统一注入。
+   - 修改存量草稿前先用 \`get_working_draft\` 读取当前稿，带回 \`revision\` 作为 \`expectedRevision\` 并绑定 \`workOrderId\`（409 冲突时重读合并）。使用 \`create_or_update_requirement\`（按体量设置 \`docMode: "prd" | "quick_spec"\`）与 \`save_prd_draft\` 维护需求说明。
+   - 使用 \`create_or_update_page\` 维护页面元数据与 \`specMd\`，使用 \`save_page_draft(pageId, content, ...)\` 提交单文件可交互 HTML 原型。\`specMd\` 统一按标准四节编写（无内容可省略）：
+     - \`## 字段约束与输入规则\`（\`- **字段名** | 必填/选填/规则 | 长度/格式/边界\`）
+     - \`## 业务与交互规则\`（计算公式、状态联动与流转）
+     - \`## 校验提示与文案\`（\`- **触发场景**：精确提示文案\`，供评审站一键复制）
+     - \`## 状态与异常边界\`（空态/超区/防连点/降级态）
+     严禁在默认原型 HTML 写死静态报错 Toast 浮层或「测试专用」脏文案，改版说明统一写于 \`changeNote\` 不与 \`specMd\` 重复。
    - **业务菜单路径（\`menuPath\`）**：每个页面设置 \`menuPath\`，优先复用 \`pageGraphContext.menuPathsByEndpoint\` 中产品端预设标准目录（PC 端按 \`一级菜单 / 二级菜单\`，移动端按 \`底部 Tab / 业务模块\` 两级归属）。
-   - **存量复用优先与写时复制（Copy-on-Update）**：迭代已有业务能力时，能复用或基于存量页面改版（或收入页内多态 \`entries\`）的严禁额外创建重复新页；改版已有页面时严禁覆盖旧需求页面，在当前需求下传入 \`sourcePageId\` 与共享 \`canonicalKey\` 继承谱系并升级版本。
-   - **可复用共享页面（\`isReusable\` / \`link_requirement_context_pages\`）**：公共页直接复用跳转或挂载为上下文引用，严禁重复新建。
+   - **存量复用优先与写时复制（Copy-on-Update）**：迭代已有业务能力时，优先复用或基于存量页面改版，严禁覆盖旧需求页面；改版时在当前需求下传入 \`sourcePageId\` 与共享 \`canonicalKey\` 继承谱系并升级版本；移动端主流程通过 \`save_requirement_flow\` 绑定 \`projectFlowId\` / \`projectFlowCode\` 串联。
    - **Auto-Lint 实时检查**：每次保存均须确保 \`lint.passed === true\`；修复 4D 画布批注后逐条调用 \`resolve_work_order_annotation\` 核销。
 
 3. **③ 确认交付（推进清单与页面防丢保护）**
-   - 逐项调用 \`advance_work_order_task(action="complete_task")\` 推进基线任务，全部通过后调用 \`submit_work_order\` 提交 PM 验收（提交后可能返回 pageDropWarning，另行核对本需求历史页面清单。重开或改变范围须由负责人确认）。
+   - 逐项调用 \`execute_work_order_step(action="deliver")\` / \`advance_work_order_task(action="complete_task")\` 完成基线任务，全部通过后调用 \`submit_work_order\` 提交 PM 验收（提交后可能返回 \`pageDropWarning\`，另行核对本需求历史页面清单。重开或改变范围须由负责人确认）。
 
 ### 3.2 极速修补泳道（\`quick_fix\`，2 步直达交付）
 基线任务：\`apply_fix\` → \`self_check\`（跳过发现/范围确认阶段，直接进入制作完善）
 
-1. 调用 \`get_work_order_relay\` 读取目标工单、批注锚点与待改页面，调用 \`advance_work_order_task(taskId="apply_fix", action="start_task")\`。
-2. 直接调用 \`create_or_update_page\` / \`save_page_draft\`（同步更新 \`specMd\` 或 \`save_prd_draft\`）完成修补，确保 \`lint.passed === true\` 并核销关联批注（\`resolve_work_order_annotation\`），完成后标记 \`apply_fix\` 为 \`completed\`。
+1. 调用 \`get_work_order_relay\` 读取目标工单、批注锚点与待改页面；如启用步骤执行则先调用 \`execute_work_order_step(taskId="apply_fix", action="claim")\` 获取 \`attemptId\`，并调用 \`advance_work_order_task(taskId="apply_fix", action="start_task")\`。
+2. 直接调用 \`create_or_update_page\`（元数据/\`specMd\`）、\`save_page_draft\`（HTML 原型）或 \`save_prd_draft\` 完成修补，确保 \`lint.passed === true\` 并核销关联批注（\`resolve_work_order_annotation\`），完成后交付/标记 \`apply_fix\` 为 \`completed\`。
 3. 执行回归自检并完成 \`self_check\`，最后调用 \`submit_work_order\` 提交快速验收。
 
-### 3.3 项目整理泳道（project_tidy）
-依次完成 tidy_audit、tidy_calibrate、tidy_report。先核对现状，在确认范围内整理，最后提交报告。
-移动端主流程使用 list_requirement_flows / save_requirement_flow 维护（旧版 list_page_flow_rules / upsert_page_flow_rules 仅用于历史兼容）。已发布界面库优先于通用控件，使用 get_ui_library 获取场景与组件。当前凭据可调用的完整工具和参数以 tools/list 为准。
+### 3.3 项目整理泳道（\`project_tidy\`）
+依次完成 \`tidy_audit\`、\`tidy_calibrate\`、\`tidy_report\`。先核对现状，在确认范围内整理，最后提交报告。已发布界面库优先于通用控件，使用 \`get_ui_library\` 获取场景与组件。当前凭据可调用的完整工具和参数以 \`tools/list\` 为准。
 
 正式发布只冻结已定稿的 PRD 和同一次定稿的页面入口、分屏、依赖。请在发布预检中核对未定稿清单；负责人确认排除后，草稿继续保留在工作台。
 
 ## 4. Auto-Lint 保存回执与交付自检
 
-### 页面 HTML 原型（\`save_page_draft\` / \`create_or_update_page\`）
+### 页面 HTML 原型（\`save_page_draft\`）
 - **禁止 AI / 预览元文案**：Error 级报告 \`待核验\`、\`当前预览尚未接入\`；Warning 级避免 \`演示状态\`、\`Agent 备注\`、\`AI 生成占位\`、\`TODO:\`、\`Lorem ipsum\`。
-- **禁止嵌套手机壳容器（\`NESTED_PHONE_SHELL\`）**：平台预览外壳按端配置提供设备外框与内容视口，严禁自建或嵌套 \`.phone\`、\`.screen-phone\`、\`.recruit-phone\` 边框容器。
+- **禁止嵌套手机壳容器（\`NESTED_PHONE_SHELL\`）**：严禁自建或嵌套手机壳边框/状态栏容器。
 - **禁止纯文字图片占位框（\`EMPTY_IMAGE_PLACEHOLDER\`）**：禁止仅写「占位图 / 图片占位」而无真实 \`<img>\` 或内联 \`<svg>\`。
 - **端类型视口匹配（\`VIEWPORT_MISMATCH\`）**：\`desktop\` 桌面端严禁硬编码 \`max-width: 390px\`，须采用全宽响应式桌面布局（\`>= 1280px\`）。
 

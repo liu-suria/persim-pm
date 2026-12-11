@@ -184,7 +184,7 @@ export function ProjectSettingsPage({
         <div className="rounded-xl border border-line bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 text-stone-600">
             <Layers className="w-4 h-4 text-brand shrink-0" />
-            <span>产品端配置、视觉风格套件与界面模板库已升级至独立「产品端与视觉」中心。</span>
+            <span>产品端配置、视觉风格套件与端控件库已升级至独立「产品端与视觉」中心。</span>
           </div>
           <button
             type="button"

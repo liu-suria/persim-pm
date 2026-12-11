@@ -64,8 +64,8 @@ export const DEFAULT_WORKBENCH_STANDARDS: Array<{
 - **防重复提交**：所有提交/支付/保存按钮点击后立即进入 \`loading\` 置灰态，接口返回前禁止重复触发。
 - **下单防回退重复提交**：提交订单进入收银台/支付确认页时统一采用路由栈替换（\`redirectTo\`），返回跳过确认页。
 
-## 单屏 5 维规格交付标准
-- 每个页面需在 \`specMd\` 中按需提供四节结构化规则（无对应项可省略，严禁套话）：\`## 字段约束与输入规则\`（\`字段名 | 必填/选填/规则 | 长度格式边界\`）、\`## 业务与交互规则\`（计算公式、联动与流转）、\`## 校验提示与文案\`（\`触发场景：精确文案\`）、\`## 状态与异常边界\`（空态、超区、过期、防连点、降级态）。
+## 4 节标准页面规格（\`specMd\`）
+- 每个页面需在 \`specMd\` 中按需提供以下 4 节结构化规则（无对应项可省略，严禁套话）：\`## 字段约束与输入规则\`（\`字段名 | 必填/选填/规则 | 长度格式边界\`）、\`## 业务与交互规则\`（计算公式、联动与流转）、\`## 校验提示与文案\`（\`触发场景：精确文案\`）、\`## 状态与异常边界\`（空态、超区、过期、防连点、降级态）。
 
 ## 弹窗与异常兜底
 - **高危操作二次确认**：删除、取消订单、退出登录必须弹出确认弹窗，主操作与取消按钮语义明确。
@@ -103,7 +103,7 @@ export const DEFAULT_WORKBENCH_STANDARDS: Array<{
     summary: '页面跳转红线、版本改版标注要求及 AI 生成 PRD/原型的硬性守卫。',
     markdown: `## 页面跳转红线（纯 Atomic Prototype v2 唯一协议）
 - **唯一声明式导航协议**：全端（小程序 / APP / H5 / 管理后台）所有页内与跨页跳转**唯一允许使用 \`data-nav="view:<view_key>"\`、\`data-nav="page:<page_key>"\`、\`data-nav="back"\` 或 \`window.persim.nav(...)\`**；**严禁编写 \`?entry=...\`、\`*.html\` 外链、\`location.href\` 直接跳页或旧版 v1 \`postMessage\`**。
-- **严格同端跳转**：跳转关系（\`page_flow_rules\`）与页面图谱（\`page_links\`）**仅允许同端页面之间互联**，禁止跨端直接跳页（跨端数据流转请在接口契约或 PRD 说明）。
+- **严格同端跳转**：流程画板（\`requirement_flows\`，通过 \`list_requirement_flows\` / \`save_requirement_flow\` 维护）与页面图谱（\`page_links\`）**仅允许同端页面之间互联**，禁止跨端直接跳页（跨端数据流转请在接口契约或 PRD 说明）。
 - **复用页原路返回**：地址管理、选择城市、选择时间等被多入口复用的子页，选完后必须配置 \`return_to_source\` 原路返回并回传参数。
 
 ## 存量复用与双端组织红线
@@ -162,7 +162,8 @@ export const SHIPPED_STANDARD_HASHES: Record<string, readonly string[]> = {
   ],
   interaction_rules: [
     '9d63432d4bdaf83643a0d5768a66215423613732ca606a63c3fa9d32ebace628',
-    'cfb5581b3f3c3ef9982ef991419844949547615a1d983da979fea8ff0095e316'
+    'cfb5581b3f3c3ef9982ef991419844949547615a1d983da979fea8ff0095e316',
+    '799418854fbf3ae00320e88d2e868077f754a5fda645d59bcfaa8e8efff00e5b'
   ],
   visual_components: [
     'f1da8365040689427d34349f57380b6fac8e03aae10bb3b23d67289fea753a9f',
@@ -179,7 +180,8 @@ export const SHIPPED_STANDARD_HASHES: Record<string, readonly string[]> = {
     '8fa018733ee546fa231cc3aedf12eaeadcc581ad26894e10ab9abdc9dfccf7fe',
     '670f0f01fe81e1a7fb05fae02ccb5a96623ff42d14c71872423c0b87b333f511',
     '59c3e62f6dc0179dead03cc89452f2d66ec4933376891be9e7fb880c0082f34a',
-    '8828e9f1ec06e44cd0241bc6cbf9b4b3aae43a724be3e0b81ce72221e79fdfcc'
+    '8828e9f1ec06e44cd0241bc6cbf9b4b3aae43a724be3e0b81ce72221e79fdfcc',
+    'aac5e6b824a080a4f3f3f2bf5be890c30cdf41f1c55b5c9f4788b889783b7e85'
   ]
 };
 
