@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
-  Code2,
   Copy,
   Layers,
   Loader2,
@@ -10,6 +9,7 @@ import {
 } from 'lucide-react';
 import {
   UI_DERIVED_KEYS,
+  errorText,
   getStylePresetById,
   resolveUiTokens,
   type ProjectSummary,
@@ -18,7 +18,6 @@ import {
 import { TokenPalette } from './TokenPalette';
 import { StylePresetPicker } from './StylePresetPicker';
 import { DesignMdBar } from './DesignMdBar';
-import { AtomicControlGallery } from '../../components/AtomicControlGallery';
 import {
   api,
   type EndpointDesignTokens,
@@ -30,7 +29,8 @@ import { confirmMessage } from '../../components/ui/feedback';
 import { useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { copyText } from '../../lib/clipboard';
 import { useFlash } from '../../hooks/useFlash';
-import { errorText } from '@persim/shared';
+import { GeometryNotesCard } from './style-kit/GeometryNotesCard';
+import { StyleKitPreviewPanel } from './style-kit/StyleKitPreviewPanel';
 
 interface StyleKitTabProps {
   project: ProjectSummary;
@@ -55,14 +55,6 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
   const [manualKeys, setManualKeys] = useState<string[]>([]);
   const [customCss, setCustomCss] = useState('');
   const [componentNotes, setComponentNotes] = useState('');
-  const [showAdvancedCss, setShowAdvancedCss] = useState(false);
-
-  // Live preview sandbox interactive states
-  const [previewMoreFilters, setPreviewMoreFilters] = useState(false);
-  const [previewTab, setPreviewTab] = useState<'all' | 'pending' | 'done'>('all');
-  const [previewRadio, setPreviewRadio] = useState<'a' | 'b'>('a');
-  const [previewSwitch, setPreviewSwitch] = useState(true);
-  const [previewMode, setPreviewMode] = useState<'controls' | 'sandbox'>('controls');
 
   useEffect(() => {
     let live = true;
@@ -224,13 +216,6 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
   });
   const t = resolvedSet.tokens as unknown as EndpointDesignTokens;
 
-  const cellPad =
-    t.tableDensity === 'compact'
-      ? '6px 10px'
-      : t.tableDensity === 'comfortable'
-        ? '12px 14px'
-        : '9px 12px';
-
   return (
     <fieldset disabled={saving} className="min-w-0 space-y-5">
       {/* Top Banner + Endpoint Switcher */}
@@ -298,13 +283,11 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Left: Controls (5 cols) */}
         <div className="xl:col-span-5 space-y-4">
-          {/* 12 Whole-Site Style Presets */}
           <StylePresetPicker
             activePresetId={presetKey}
             onApplyPreset={handleApplyStylePreset}
           />
 
-          {/* Color Palette Tokens */}
           <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3">
             <div className="flex items-baseline justify-between gap-2">
               <div className="text-xs font-bold text-stone-900">端配色</div>
@@ -333,521 +316,22 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
             />
           </div>
 
-          {/* Layout & Control Geometry */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3">
-            <div className="text-xs font-bold text-stone-900">控件圆角、高度与列表密度</div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <div className="mb-1 text-[11px] text-stone-500">圆角风格</div>
-                <select
-                  value={t.radius}
-                  onChange={(e) =>
-                    setTokens((prev) => (prev ? { ...prev, radius: e.target.value } : prev))
-                  }
-                  className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
-                >
-                  <option value="4px">4px · 利落紧凑</option>
-                  <option value="6px">6px · 经典后台</option>
-                  <option value="8px">8px · 现代柔和</option>
-                  <option value="12px">12px · 亲和圆润</option>
-                </select>
-              </div>
-              <div>
-                <div className="mb-1 text-[11px] text-stone-500">按钮 / 输入框高度</div>
-                <select
-                  value={t.controlHeight}
-                  onChange={(e) =>
-                    setTokens((prev) => (prev ? { ...prev, controlHeight: e.target.value } : prev))
-                  }
-                  className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
-                >
-                  <option value="30px">30px · 紧凑型</option>
-                  <option value="34px">34px · 标准型</option>
-                  <option value="38px">38px · 宽松/移动端</option>
-                </select>
-              </div>
-              <div>
-                <div className="mb-1 text-[11px] text-stone-500">列表 / 表格密度</div>
-                <select
-                  value={t.tableDensity}
-                  onChange={(e) =>
-                    setTokens((prev) => (prev ? { ...prev, tableDensity: e.target.value } : prev))
-                  }
-                  className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
-                >
-                  <option value="compact">紧凑（高信息密度）</option>
-                  <option value="normal">标准（均衡留白）</option>
-                  <option value="comfortable">宽松（易点击阅读）</option>
-                </select>
-              </div>
-              <div>
-                <div className="mb-1 text-[11px] text-stone-500">卡片阴影</div>
-                <select
-                  value={t.shadowStyle}
-                  onChange={(e) =>
-                    setTokens((prev) => (prev ? { ...prev, shadowStyle: e.target.value } : prev))
-                  }
-                  className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
-                >
-                  <option value="none">无阴影（纯描边）</option>
-                  <option value="subtle">轻阴影（推荐）</option>
-                  <option value="elevated">立体阴影（卡片感）</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="pt-1">
-              <label className="mb-1 block text-[11px] font-medium text-stone-600">
-                本端专属组件约定（自动注入协作工单）
-              </label>
-              <textarea
-                rows={2}
-                value={componentNotes}
-                onChange={(e) => setComponentNotes(e.target.value)}
-                placeholder="例如：所有金额统一右对齐保留两位小数；删除操作必须使用二次确认弹窗；列表操作列最多放 3 个按钮..."
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-xs text-stone-800 focus:border-brand focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <button
-                type="button"
-                onClick={() => setShowAdvancedCss((v) => !v)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 hover:text-stone-800"
-              >
-                <Code2 className="h-3.5 w-3.5" />
-                {showAdvancedCss ? '收起高级自定义 CSS' : '展开高级自定义补充 CSS（可选）'}
-              </button>
-              {showAdvancedCss && (
-                <textarea
-                  rows={4}
-                  value={customCss}
-                  onChange={(e) => setCustomCss(e.target.value)}
-                  placeholder="/* 可补充本项目专属组件样式类，将自动注入本产品端所有页面 */"
-                  className="mt-2 w-full rounded-xl border border-stone-200 bg-stone-950 px-3 py-2 font-mono text-[11px] text-emerald-300 focus:outline-none"
-                />
-              )}
-            </div>
-          </div>
+          <GeometryNotesCard
+            tokens={t}
+            componentNotes={componentNotes}
+            customCss={customCss}
+            onPatchToken={(patch) => setTokens((prev) => (prev ? { ...prev, ...patch } : prev))}
+            onChangeComponentNotes={setComponentNotes}
+            onChangeCustomCss={setCustomCss}
+          />
         </div>
 
-        {/* Right: Live Interactive Atomic Control Library & Component Sandbox (7 cols) */}
-        <div className="xl:col-span-7 rounded-2xl border border-stone-200 bg-white overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-4 py-3 bg-stone-50/70">
-            <div className="text-xs font-bold text-stone-800">
-              端级控件库与实时预览 · {activeItem.endpoint.name}
-            </div>
-            <div className="flex items-center gap-1 rounded-lg bg-stone-200/70 p-0.5">
-              <button
-                type="button"
-                onClick={() => setPreviewMode('controls')}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                  previewMode === 'controls'
-                    ? 'bg-white text-stone-900 shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                原子控件库 (18 类)
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewMode('sandbox')}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                  previewMode === 'sandbox'
-                    ? 'bg-white text-stone-900 shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                表单/表格沙盒
-              </button>
-            </div>
-          </div>
-
-          {previewMode === 'controls' ? (
-            <div className="p-4">
-              <AtomicControlGallery
-                palette={{
-                  primary: t.primary,
-                  primarySoft: t.primarySoft,
-                  onPrimary: String(t.onPrimary ?? '#ffffff'),
-                  bg: t.bg,
-                  cardBg: t.cardBg,
-                  headerBg: typeof t.headerBg === 'string' ? t.headerBg : undefined,
-                  border: t.border,
-                  textPrimary: t.textPrimary,
-                  textSecondary: t.textSecondary,
-                  success: t.success,
-                  successSoft: typeof t.successSoft === 'string' ? t.successSoft : undefined,
-                  warning: t.warning,
-                  warningSoft: typeof t.warningSoft === 'string' ? t.warningSoft : undefined,
-                  danger: t.danger,
-                  dangerSoft: typeof t.dangerSoft === 'string' ? t.dangerSoft : undefined,
-                  radius: t.radius,
-                }}
-                endpointKind={activeItem.endpoint.kind}
-                endpointName={activeItem.endpoint.name}
-                onNotify={onNotify}
-              />
-            </div>
-          ) : (
-          <div
-            className="design-token-preview p-5 space-y-4 transition-colors"
-            style={{
-              backgroundColor: t.bg,
-              color: t.textPrimary,
-              fontSize: '13px',
-            }}
-          >
-            {/* 1. Buttons & Badges Preview */}
-            <div
-              className="p-4 space-y-3"
-              style={{
-                backgroundColor: t.cardBg,
-                border: `1px solid ${t.border}`,
-                borderRadius: t.radius,
-                boxShadow:
-                  t.shadowStyle === 'none'
-                    ? 'none'
-                    : t.shadowStyle === 'elevated'
-                      ? '0 4px 14px rgba(28,25,23,0.08)'
-                      : '0 1px 3px rgba(28,25,23,0.05)',
-              }}
-            >
-              <div className="text-xs font-semibold" style={{ color: t.textSecondary }}>
-                标准按钮 & 状态徽章（.ui-btn / .ui-badge）
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  style={{
-                    height: t.controlHeight,
-                    borderRadius: t.radius,
-                    backgroundColor: t.primary,
-                    color: String(t.onPrimary ?? '#ffffff'),
-                    padding: '0 14px',
-                    fontWeight: 600,
-                    fontSize: '12px',
-                  }}
-                >
-                  主操作按钮
-                </button>
-                <button
-                  type="button"
-                  style={{
-                    height: t.controlHeight,
-                    borderRadius: t.radius,
-                    backgroundColor: t.primarySoft,
-                    color: t.primary,
-                    padding: '0 14px',
-                    fontWeight: 600,
-                    fontSize: '12px',
-                  }}
-                >
-                  次级强调按钮
-                </button>
-                <button
-                  type="button"
-                  style={{
-                    height: t.controlHeight,
-                    borderRadius: t.radius,
-                    backgroundColor: t.cardBg,
-                    color: t.textPrimary,
-                    border: `1px solid ${t.border}`,
-                    padding: '0 14px',
-                    fontSize: '12px',
-                  }}
-                >
-                  默认线框按钮
-                </button>
-                <button
-                  type="button"
-                  style={{
-                    height: t.controlHeight,
-                    borderRadius: t.radius,
-                    backgroundColor: '#FEF2F2',
-                    color: t.danger,
-                    border: '1px solid #FECACA',
-                    padding: '0 14px',
-                    fontSize: '12px',
-                  }}
-                >
-                  危险删除
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span
-                  className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
-                  style={{ backgroundColor: t.primarySoft, color: t.primary }}
-                >
-                  品牌高亮
-                </span>
-                <span
-                  className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
-                  style={{ backgroundColor: '#ECFDF5', color: t.success }}
-                >
-                  已完成
-                </span>
-                <span
-                  className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
-                  style={{ backgroundColor: '#FFFBEB', color: t.warning }}
-                >
-                  待审核
-                </span>
-                <span
-                  className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
-                  style={{ backgroundColor: '#FEF2F2', color: t.danger }}
-                >
-                  异常预警
-                </span>
-              </div>
-            </div>
-
-            {/* 2. Filter Bar (Inline Expandable SOP) + Radio/Checkbox/Switch */}
-            <div
-              className="p-4 space-y-3"
-              style={{
-                backgroundColor: t.cardBg,
-                border: `1px solid ${t.border}`,
-                borderRadius: t.radius,
-              }}
-            >
-              <div className="text-xs font-semibold" style={{ color: t.textSecondary }}>
-                标准筛选栏（原地展开更多条件 SOP）& 单选 / 多选 / 开关
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  placeholder="搜索单号 / 关键词..."
-                  style={{
-                    height: t.controlHeight,
-                    borderRadius: t.radius,
-                    border: `1px solid ${t.border}`,
-                    backgroundColor: t.cardBg,
-                    padding: '0 10px',
-                    fontSize: '12px',
-                    width: '170px',
-                  }}
-                />
-                <select
-                  style={{
-                    height: t.controlHeight,
-                    borderRadius: t.radius,
-                    border: `1px solid ${t.border}`,
-                    backgroundColor: t.cardBg,
-                    padding: '0 10px',
-                    fontSize: '12px',
-                  }}
-                >
-                  <option>全部业务状态</option>
-                  <option>待派单</option>
-                  <option>履约中</option>
-                </select>
-                <button
-                  type="button"
-                  style={{
-                    height: t.controlHeight,
-                    borderRadius: t.radius,
-                    backgroundColor: t.primary,
-                    color: String(t.onPrimary ?? '#ffffff'),
-                    padding: '0 12px',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                  }}
-                >
-                  查询
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewMoreFilters((v) => !v)}
-                  style={{
-                    height: t.controlHeight,
-                    borderRadius: t.radius,
-                    backgroundColor: previewMoreFilters ? t.primarySoft : t.cardBg,
-                    color: previewMoreFilters ? t.primary : t.textSecondary,
-                    border: `1px solid ${previewMoreFilters ? t.primary : t.border}`,
-                    padding: '0 10px',
-                    fontSize: '12px',
-                  }}
-                >
-                  {previewMoreFilters ? '收起条件 ▴' : '更多条件 ▾'}
-                </button>
-              </div>
-
-              {previewMoreFilters && (
-                <div
-                  className="flex flex-wrap items-center gap-2 pt-2.5"
-                  style={{ borderTop: `1px dashed ${t.border}` }}
-                >
-                  <select
-                    style={{
-                      height: t.controlHeight,
-                      borderRadius: t.radius,
-                      border: `1px solid ${t.border}`,
-                      padding: '0 10px',
-                      fontSize: '12px',
-                    }}
-                  >
-                    <option>全部来源渠道</option>
-                    <option>小程序</option>
-                    <option>人工录单</option>
-                  </select>
-                  <input
-                    type="text"
-                    placeholder="金额区间（元）"
-                    style={{
-                      height: t.controlHeight,
-                      borderRadius: t.radius,
-                      border: `1px solid ${t.border}`,
-                      padding: '0 10px',
-                      fontSize: '12px',
-                      width: '130px',
-                    }}
-                  />
-                </div>
-              )}
-
-              <div
-                className="flex flex-wrap items-center gap-5 pt-2 text-xs"
-                style={{ borderTop: `1px solid ${t.border}` }}
-              >
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    checked={previewRadio === 'a'}
-                    onChange={() => setPreviewRadio('a')}
-                    style={{ accentColor: t.primary }}
-                  />
-                  <span>单选：即时生效</span>
-                </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    checked={previewRadio === 'b'}
-                    onChange={() => setPreviewRadio('b')}
-                    style={{ accentColor: t.primary }}
-                  />
-                  <span>定时生效</span>
-                </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" defaultChecked style={{ accentColor: t.primary }} />
-                  <span>多选：同步通知客户</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setPreviewSwitch((v) => !v)}
-                  className="inline-flex items-center gap-2"
-                >
-                  <span
-                    className="relative inline-block h-4 w-8 rounded-full transition-colors"
-                    style={{ backgroundColor: previewSwitch ? t.primary : '#CBD5E1' }}
-                  >
-                    <span
-                      className={`absolute left-0.5 top-0.5 h-3 w-3 rounded-full bg-white transition-transform duration-[var(--dur-fast)] ease-[var(--ease-spring)] ${
-                        previewSwitch ? 'translate-x-3.5' : 'translate-x-0'
-                      }`}
-                    />
-                  </span>
-                  <span>开关：{previewSwitch ? '开启' : '关闭'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* 3. Standard Tabs + Data Table */}
-            <div
-              className="overflow-hidden"
-              style={{
-                backgroundColor: t.cardBg,
-                border: `1px solid ${t.border}`,
-                borderRadius: t.radius,
-              }}
-            >
-              <div
-                className="flex items-center gap-1 px-3"
-                style={{ borderBottom: `1px solid ${t.border}` }}
-              >
-                {(
-                  [
-                    { id: 'all', label: '全部工单 (128)' },
-                    { id: 'pending', label: '待处理 (16)' },
-                    { id: 'done', label: '已完成 (112)' },
-                  ] as const
-                ).map((tab) => {
-                  const active = previewTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setPreviewTab(tab.id)}
-                      className="px-3 py-2.5 text-xs font-medium transition"
-                      style={{
-                        color: active ? t.primary : t.textSecondary,
-                        borderBottom: `2px solid ${active ? t.primary : 'transparent'}`,
-                        fontWeight: active ? 600 : 500,
-                      }}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-xs">
-                  <thead>
-                    <tr style={{ backgroundColor: t.bg, color: t.textSecondary }}>
-                      <th style={{ padding: cellPad, textAlign: 'left', borderBottom: `1px solid ${t.border}` }}>
-                        单号
-                      </th>
-                      <th style={{ padding: cellPad, textAlign: 'left', borderBottom: `1px solid ${t.border}` }}>
-                        服务项目
-                      </th>
-                      <th style={{ padding: cellPad, textAlign: 'right', borderBottom: `1px solid ${t.border}` }}>
-                        实付金额
-                      </th>
-                      <th style={{ padding: cellPad, textAlign: 'left', borderBottom: `1px solid ${t.border}` }}>
-                        状态
-                      </th>
-                      <th style={{ padding: cellPad, textAlign: 'right', borderBottom: `1px solid ${t.border}` }}>
-                        操作
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[
-                      { no: 'ORD-2026112301', name: '空调深度清洗（立式）', amt: '¥ 189.00', st: '履约中', color: t.primary, bg: t.primarySoft },
-                      { no: 'ORD-2026112302', name: '油烟机拆洗保养', amt: '¥ 248.50', st: '已完成', color: t.success, bg: '#ECFDF5' },
-                      { no: 'ORD-2026112303', name: '洗衣机排水异常检修', amt: '¥ 120.00', st: '待核销', color: t.warning, bg: '#FFFBEB' },
-                    ].map((row, idx) => (
-                      <tr key={row.no} style={{ borderBottom: idx < 2 ? `1px solid ${t.border}` : 'none' }}>
-                        <td style={{ padding: cellPad, fontFamily: 'monospace', color: t.primary, fontWeight: 600 }}>
-                          {row.no}
-                        </td>
-                        <td style={{ padding: cellPad }}>{row.name}</td>
-                        <td style={{ padding: cellPad, textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>
-                          {row.amt}
-                        </td>
-                        <td style={{ padding: cellPad }}>
-                          <span
-                            className="px-2 py-0.5 rounded-full text-[10px] font-semibold"
-                            style={{ backgroundColor: row.bg, color: row.color }}
-                          >
-                            {row.st}
-                          </span>
-                        </td>
-                        <td style={{ padding: cellPad, textAlign: 'right' }}>
-                          <span style={{ color: t.primary, fontWeight: 600, cursor: 'pointer' }}>
-                            详情
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-          )}
-        </div>
+        <StyleKitPreviewPanel
+          endpointName={activeItem.endpoint.name}
+          endpointKind={activeItem.endpoint.kind}
+          tokens={t}
+          onNotify={onNotify}
+        />
       </div>
     </fieldset>
   );

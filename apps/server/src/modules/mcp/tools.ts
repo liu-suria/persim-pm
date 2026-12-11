@@ -470,6 +470,55 @@ export const PRODUCT_TOOLS = [
       required: ['kind', 'key']
     }
   },
+  {
+    name: 'propose_architecture_adr',
+    description: 'Create or update a draft Architecture Decision Record (ADR) strictly with status="proposed" for human PM sign-off in the workbench UI. Never auto-accepts.',
+    annotations: { readOnlyHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Project ID or slug (optional only when token is pinned to one project).' },
+        adrId: { type: 'string', description: 'ADR identifier (e.g. ADR-002).' },
+        title: { type: 'string', description: 'Concise ADR title.' },
+        context: { type: 'string', description: 'Architectural background and problem statement.' },
+        decision: { type: 'string', description: 'Proposed architectural decision.' },
+        rejectedAlternatives: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              option: { type: 'string' },
+              reason: { type: 'string' }
+            },
+            required: ['option', 'reason']
+          }
+        },
+        affectedScope: {
+          type: 'object',
+          properties: {
+            entityKeys: { type: 'array', items: { type: 'string' } },
+            endpointIds: { type: 'array', items: { type: 'string' } },
+            requirementIds: { type: 'array', items: { type: 'string' } },
+            constraints: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  entityKey: { type: 'string' },
+                  field: { type: 'string' },
+                  op: { type: 'string', enum: ['eq', 'neq', 'in', 'not_in'] },
+                  value: {}
+                },
+                required: ['field', 'op', 'value']
+              }
+            }
+          }
+        },
+        expectedRevision: { type: 'integer', minimum: 0, description: '0 when creating a new ADR (default); current revision when updating an existing proposed ADR.' }
+      },
+      required: ['adrId', 'title', 'context', 'decision']
+    }
+  },
   ENDPOINT_THEME_TOOL,
   ...UI_LIBRARY_TOOLS,
   ...DESIGN_REFERENCE_TOOLS

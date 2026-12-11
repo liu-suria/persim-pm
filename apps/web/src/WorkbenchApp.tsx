@@ -1,89 +1,39 @@
-import { browserSiteSettings } from './lib/review-links';
 import { useWorkbenchInbox } from './hooks/useWorkbenchInbox';
 import { ProjectReadonly, WorkbenchAccess } from './components/workbench-access';
 import { toast } from './components/ui/feedback';
 import { createPortal } from 'react-dom';
 import { PageErrorBoundary, ReadError } from './components/ui/ReadError';
 import { pageMotionKey } from './types/nav';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { NotificationRecord, ProjectSummary, SearchMilestoneRow, SiteMode, WorkbenchSessionUser } from '@persim/shared';
-import { api, ApiError, type SystemSettings, type TodoInboxItem } from './lib/api';
-import { applySiteBrowserChrome } from './lib/favicon';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  buildWorkbenchUrl,
-  normalizeProjectRoute,
-  parseWorkbenchLocationFromUrl,
-} from './lib/workbench-router';
+  errorText,
+  type NotificationRecord,
+  type ProjectSummary,
+  type SearchMilestoneRow,
+  type SiteMode,
+  type WorkbenchSessionUser,
+} from '@persim/shared';
+import { api, ApiError, type SystemSettings, type TodoInboxItem } from './lib/api';
+import { parseWorkbenchLocationFromUrl } from './lib/workbench-router';
 import { useUnsavedChanges } from './components/UnsavedChangesProvider';
 import { useViewport } from './hooks/useViewport';
 import { DesktopShell } from './layouts/DesktopShell';
 import { MobileShell } from './layouts/MobileShell';
 import type { AppLocation, CentralRoute, ProjectRoute } from './types/nav';
-import { errorText } from '@persim/shared';
-
-const DEFAULT_SYSTEM_SETTINGS: SystemSettings = browserSiteSettings();
-
-function PageLoadingFallback() {
-  return (
-    <div className="flex items-center justify-center py-20 text-xs text-stone-400">
-      正在加载页面模块…
-    </div>
-  );
-}
-
-const CentralHomePage = lazy(() => import('./pages/CentralHomePage').then((m) => ({ default: m.CentralHomePage })));
-const ProjectsListPage = lazy(() => import('./pages/ProjectsListPage').then((m) => ({ default: m.ProjectsListPage })));
-const ProjectOverviewPage = lazy(() => import('./pages/ProjectOverviewPage').then((m) => ({ default: m.ProjectOverviewPage })));
-const ProjectPickerDialog = lazy(() => import('./components/ProjectPickerDialog').then((m) => ({ default: m.ProjectPickerDialog })));
-const MaterialsPage=lazy(()=>import('./pages/materials/MaterialsPage').then(m=>({default:m.MaterialsPage})));
-const CommandPalette = lazy(() => import('./components/CommandPalette').then(m => ({ default: m.CommandPalette })));
-const ConnectAgentModal = lazy(() => import('./components/ConnectAgentModal').then(m => ({ default: m.ConnectAgentModal })));
-const NewProjectModal = lazy(() => import('./components/NewProjectModal').then(m => ({ default: m.NewProjectModal })));
-const ProjectSettingsPage = lazy(() =>
-  import('./pages/ProjectSettingsPage').then((m) => ({ default: m.ProjectSettingsPage }))
-);
-const EndpointsHubPage = lazy(() =>
-  import('./pages/EndpointsHubPage').then((m) => ({ default: m.EndpointsHubPage }))
-);
-const RequirementsWorkspacePage = lazy(() =>
-  import('./pages/RequirementsWorkspacePage').then((m) => ({ default: m.RequirementsWorkspacePage }))
-);
-const PageGraphPage = lazy(() =>
-  import('./pages/PageGraphPage').then((m) => ({ default: m.PageGraphPage }))
-);
-const ProjectFlowsPage = lazy(() =>
-  import('./pages/ProjectFlowsPage').then((m) => ({ default: m.ProjectFlowsPage }))
-);
-const SkillsLibraryPage = lazy(() =>
-  import('./pages/SkillsLibraryPage').then((m) => ({ default: m.SkillsLibraryPage }))
-);
-const WorkbenchStandardsPage = lazy(() =>
-  import('./pages/WorkbenchStandardsPage').then((m) => ({ default: m.WorkbenchStandardsPage }))
-);
-const TriSiteBrandPage = lazy(() =>
-  import('./pages/TriSiteBrandPage').then((m) => ({ default: m.TriSiteBrandPage }))
-);
-const WorkOrdersPage = lazy(() =>
-  import('./pages/WorkOrdersPage').then((m) => ({ default: m.WorkOrdersPage }))
-);
-const ReviewDeliveryPage = lazy(() =>
-  import('./pages/ReviewDeliveryPage').then((m) => ({ default: m.ReviewDeliveryPage }))
-);
-const DevCollabPage = lazy(() =>
-  import('./pages/DevCollabPage').then((m) => ({ default: m.DevCollabPage }))
-);
+import { editorIdentityKey, useWorkbenchHistorySync } from './workbench-shell/useWorkbenchHistorySync';
+import { WorkbenchRouteContent } from './workbench-shell/WorkbenchRouteContent';
+import { WorkbenchModals } from './workbench-shell/WorkbenchModals';
+import {
+  resolveMilestoneRoute,
+  resolveNotificationLocation,
+  resolveTodoNavigation,
+} from './workbench-shell/navigation-helpers';
 
 interface WorkbenchAppProps {
   user: WorkbenchSessionUser | null;
   onLogout: () => Promise<void>;
   systemSettings: SystemSettings;
   onSystemSettingsUpdated: (settings: SystemSettings) => void;
-}
-
-function editorIdentityKey(loc: AppLocation): string {
-  if (loc.scope === 'central') return `central:${loc.route}`;
-  return JSON.stringify([loc.projectId, loc.route, loc.subTab, loc.flowId, loc.requirementId, loc.pageId, loc.devIssueId,
-    loc.materialId, loc.materialVersion, loc.findingId, loc.workOrderId, loc.annotationId]);
 }
 
 export function WorkbenchApp({
@@ -100,13 +50,6 @@ export function WorkbenchApp({
   const locationRef = useRef(location);
   locationRef.current = location;
   const [siteMode] = useState<SiteMode>('workbench');
-  const skipNextHistoryPushRef = useRef(true);
-  const historyIdxRef = useRef<number>(
-    typeof window !== 'undefined' && typeof window.history.state?.persimIdx === 'number'
-      ? window.history.state.persimIdx
-      : 0
-  );
-  const suppressNextPopStateRef = useRef(false);
   const navSeqRef = useRef(0);
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -135,6 +78,7 @@ export function WorkbenchApp({
     window.addEventListener('suria:open-connect-agent', onOpenConnect);
     return () => window.removeEventListener('suria:open-connect-agent', onOpenConnect);
   }, []);
+
   const notify = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'info') => {
     toast(message, { tone });
   }, []);
@@ -185,83 +129,18 @@ export function WorkbenchApp({
     );
   }, [location, projects]);
 
-  // Resolve ?project=<slug> to project.id once projects list loads
-  useEffect(() => {
-    if (location.scope === 'project' && activeProject && location.projectId !== activeProject.id) {
-      skipNextHistoryPushRef.current = true;
-      setLocation((prev) =>
-        prev.scope === 'project' ? { ...prev, projectId: activeProject.id } : prev
-      );
-    }
-  }, [activeProject, location]);
-
-  // Sync location state -> browser URL (F5 refresh & shareable deep links)
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (loadingProjects && location.scope === 'project' && !activeProject) return;
-    const nextUrl = buildWorkbenchUrl(location, projects);
-    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    if (nextUrl !== currentUrl) {
-      if (skipNextHistoryPushRef.current) {
-        window.history.replaceState({ persimIdx: historyIdxRef.current }, '', nextUrl);
-      } else {
-        historyIdxRef.current += 1;
-        window.history.pushState({ persimIdx: historyIdxRef.current }, '', nextUrl);
-      }
-    } else if (typeof window.history.state?.persimIdx !== 'number') {
-      window.history.replaceState({ persimIdx: historyIdxRef.current }, '', nextUrl);
-    }
-    skipNextHistoryPushRef.current = false;
-  }, [location, projects, loadingProjects, activeProject]);
-
-  // Support browser Back / Forward buttons (preserving forward history on cancel via history.go)
-  useEffect(() => {
-    const onPopState = (event: PopStateEvent) => {
-      if (suppressNextPopStateRef.current) {
-        suppressNextPopStateRef.current = false;
-        return;
-      }
-      const poppedIdx =
-        typeof event.state?.persimIdx === 'number' ? event.state.persimIdx : historyIdxRef.current - 1;
-      const next = parseWorkbenchLocationFromUrl(projects);
-      const current = locationRef.current;
-      if (editorIdentityKey(next) === editorIdentityKey(current)) {
-        historyIdxRef.current = poppedIdx;
-        skipNextHistoryPushRef.current = true;
-        setLocation(next);
-        return;
-      }
-      const seq = ++navSeqRef.current;
-      void confirmLeaveIfDirty('切换页面').then((ok) => {
-        if (seq !== navSeqRef.current) return;
-        if (ok) {
-          historyIdxRef.current = poppedIdx;
-          skipNextHistoryPushRef.current = true;
-          setLocation(next);
-        } else {
-          const delta = historyIdxRef.current - poppedIdx;
-          if (delta !== 0) {
-            suppressNextPopStateRef.current = true;
-            window.history.go(delta);
-          }
-        }
-      });
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [projects, confirmLeaveIfDirty]);
-
-  // Sync browser tab favicon & title with tri-site mode
-  useEffect(() => {
-    const targetProject = activeProject ?? projects[0] ?? null;
-    const baseSiteName = systemSettings.siteName || DEFAULT_SYSTEM_SETTINGS.siteName;
-    applySiteBrowserChrome(siteMode, {
-      brandColor: targetProject?.brandColor,
-      monogram: targetProject ? [...targetProject.name][0] : '柿',
-      logoUrl: targetProject?.logoUrl,
-      pageTitle: activeProject ? `${activeProject.name} · 柿柿 AI` : baseSiteName,
-    });
-  }, [siteMode, activeProject, projects, systemSettings.siteName]);
+  useWorkbenchHistorySync({
+    location,
+    setLocation,
+    locationRef,
+    navSeqRef,
+    projects,
+    loadingProjects,
+    activeProject,
+    siteMode,
+    systemSettings,
+    confirmLeaveIfDirty,
+  });
 
   const [pendingShareDraft, setPendingShareDraft] = useState<{
     projectId: string;
@@ -308,7 +187,7 @@ export function WorkbenchApp({
   );
 
   const navigateProject = useCallback(
-    (projectId: string, route: ProjectRoute, requirementId?: string, pageId?: string, subTab?: string, flowId?:string) => {
+    (projectId: string, route: ProjectRoute, requirementId?: string, pageId?: string, subTab?: string, flowId?: string) => {
       void safeSetLocation({ scope: 'project', projectId, route, requirementId, pageId, subTab, flowId });
     },
     [safeSetLocation]
@@ -316,29 +195,13 @@ export function WorkbenchApp({
 
   const handleSelectNotification = useCallback(
     async (item: NotificationRecord) => {
-      if (item.projectId) {
-        const normalized = normalizeProjectRoute(item.targetTab);
-        const route =
-          item.type === 'release_published' && (!normalized.route || normalized.route === 'versions')
-            ? 'delivery'
-            : (normalized.route ?? 'overview');
-        const subTab =
-          item.type === 'release_published' && route === 'delivery'
-            ? 'release-logs'
-            : normalized.subTab;
-        if (!projects.some(p => p.id === item.projectId || p.slug === item.projectId)) {
-          notify('目标项目不可用，通知仍可在列表中查看', 'info');
-          return;
-        }
-        await safeSetLocation({
-          scope: 'project',
-          projectId: item.projectId,
-          route,
-          subTab,
-          requirementId: route === 'requirements' ? (item.targetId ?? undefined) : undefined,
-          workOrderId: route === 'work-orders' ? (item.targetId ?? undefined) : undefined,
-          devIssueId: route === 'engineering' ? (item.targetId ?? undefined) : undefined,
-        }, item.isRead ? undefined : item.id);
+      const resolved = resolveNotificationLocation(item, projects);
+      if (resolved.kind === 'unavailable') {
+        notify('目标项目不可用，通知仍可在列表中查看', 'info');
+        return;
+      }
+      if (resolved.kind === 'navigate') {
+        await safeSetLocation(resolved.location, item.isRead ? undefined : item.id);
         return;
       }
       if (!item.isRead) await markRead(item.id);
@@ -372,52 +235,14 @@ export function WorkbenchApp({
   );
 
   const handleNavigateTodo = useCallback((item: TodoInboxItem) => {
-    if (!item.projectId) return;
-    const normalized = normalizeProjectRoute(item.targetTab);
-    let route: ProjectRoute = normalized.route ?? 'overview';
-    let subTab = normalized.subTab;
-    const isAnnotation = item.kind === 'annotation' || item.type === 'open_annotation';
-    if (isAnnotation) {
-      // v2.14.1: a review comment is handled where it can be answered — its work order if it has one,
-      // otherwise the live preview on that page with the comments drawer open.
-      if (item.workOrderId) {
-        route = 'work-orders';
-        subTab = undefined;
-      } else {
-        const slug = projects.find((p) => p.id === item.projectId)?.slug;
-        if (slug) {
-          const params = new URLSearchParams();
-          if (item.pageId) params.set('page', item.pageId);
-          else if (item.requirementId) params.set('req', item.requirementId);
-          params.set('comments', '1');
-          params.set('annotation', item.targetId || item.id);
-          window.open(`/preview/${encodeURIComponent(slug)}?${params.toString()}`, '_blank', 'noopener');
-          return;
-        }
-        notify('批注所属项目已失效或不在当前可见范围', 'info');
-        return;
-      }
+    const resolved = resolveTodoNavigation(item, projects);
+    if (resolved.kind === 'preview') {
+      window.open(resolved.url, '_blank', 'noopener');
+    } else if (resolved.kind === 'unavailable') {
+      notify('批注所属项目已失效或不在当前可见范围', 'info');
+    } else if (resolved.kind === 'navigate') {
+      void safeSetLocation(resolved.location);
     }
-    void safeSetLocation({
-      scope: 'project',
-      projectId: item.projectId,
-      route,
-      subTab,
-      requirementId:
-        route === 'requirements'
-          ? (item.requirementId ?? item.targetId ?? undefined)
-          : (item.requirementId ?? undefined),
-      annotationId: isAnnotation ? item.targetId || item.id : undefined,
-      pageId: item.pageId ?? undefined,
-      workOrderId:
-        route === 'work-orders'
-          ? (item.workOrderId ?? item.targetId ?? undefined)
-          : (item.workOrderId ?? undefined),
-      devIssueId:
-        route === 'engineering'
-          ? (item.targetId ?? item.id ?? undefined)
-          : undefined,
-    });
   }, [notify, projects, safeSetLocation]);
 
   const handleProjectDeleted = useCallback(
@@ -426,11 +251,14 @@ export function WorkbenchApp({
       navigateCentral('projects');
       const name = projects.find(project => project.id === projectId)?.name;
       toast(name ? `「${name}」已移入回收站` : '项目已移入回收站', {
-        action: { label: '撤销', onClick: async () => {
-          const restored = await api.restoreProject(projectId);
-          handleProjectRestored(restored);
-          notify(`已恢复项目「${restored.name}」`, 'success');
-        } },
+        action: {
+          label: '撤销',
+          onClick: async () => {
+            const restored = await api.restoreProject(projectId);
+            handleProjectRestored(restored);
+            notify(`已恢复项目「${restored.name}」`, 'success');
+          },
+        },
       });
     },
     [projects, navigateCentral, notify, handleProjectRestored]
@@ -461,251 +289,11 @@ export function WorkbenchApp({
 
   const handleSelectMilestone = useCallback(
     (projectId: string, milestone: SearchMilestoneRow) => {
-      if (milestone.entityType === 'requirement_prd') {
-        navigateProject(projectId, 'requirements', milestone.entityId);
-      } else if (milestone.entityType === 'page_html' && milestone.requirementId) {
-        // v2.14.1: a page milestone opens that page, not the release list.
-        navigateProject(projectId, 'requirements', milestone.requirementId, milestone.entityId);
-      } else {
-        navigateProject(projectId, 'delivery', undefined, undefined, 'snapshots');
-      }
+      const target = resolveMilestoneRoute(milestone);
+      navigateProject(projectId, target.route, target.requirementId, target.pageId, target.subTab);
     },
     [navigateProject]
   );
-
-  const renderPage = () => {
-    if (location.scope === 'central') {
-      switch (location.route) {
-        case 'home':
-          return (
-            <CentralHomePage
-              projects={projects}
-              loading={loadingProjects}
-              user={user}
-              onOpenProject={(projectId) => navigateProject(projectId, 'overview')}
-              onOpenProjectRequirements={(projectId) => navigateProject(projectId, 'requirements')}
-              onOpenProjectRoute={(projectId, route) => navigateProject(projectId, route)}
-              onNavigateTodo={handleNavigateTodo}
-              onOpenNewProject={openNewProject}
-              onViewAllProjects={() => navigateCentral('projects')}
-            />
-          );
-        case 'projects':
-          return (
-            <ProjectsListPage
-              loading={loadingProjects}
-              projects={projects}
-              onOpenProject={(projectId) => navigateProject(projectId, 'overview')}
-              onOpenNewProject={openNewProject}
-              onProjectUpdated={handleProjectUpdated}
-              onProjectRestored={handleProjectRestored}
-              onNotify={notify}
-            />
-          );
-        case 'standards':
-          return <WorkbenchStandardsPage onNotify={notify} />;
-        case 'skills':
-          return (
-            <SkillsLibraryPage
-              key={JSON.stringify([user?.id, user?.role, user?.projectScopeMode])}
-              projectOnly={Boolean(user && user.role !== 'admin' && user.projectScopeMode !== 'all')}
-              projects={projects}
-              target={location.target}
-              onOpenIdeaWizard={startCreateWorkOrder}
-              onNotify={notify}
-            />
-          );
-        case 'system':
-          return (
-            <TriSiteBrandPage
-              projects={projects}
-              activeProject={null}
-              systemSettings={systemSettings}
-              onSystemSettingsUpdated={onSystemSettingsUpdated}
-              onNotify={notify}
-            />
-          );
-      }
-    }
-
-    if (!activeProject) {
-      if (loadingProjects) {
-        return <PageLoadingFallback />;
-      }
-      return (
-        <div className="max-w-xl mx-auto px-6 py-16 text-center space-y-3">
-          <div className="text-sm font-semibold text-stone-800">未找到该项目空间</div>
-          <button
-            type="button"
-            onClick={() => navigateCentral('home')}
-            className="rounded-xl bg-brand-ink hover:bg-brand-deep text-white px-4 py-2 text-xs font-semibold transition"
-          >
-            返回工作台首页
-          </button>
-        </div>
-      );
-    }
-
-    switch (location.route) {
-      case 'materials': return <MaterialsPage key={[activeProject.id,location.materialId,location.materialVersion,location.findingId].join('/')} projectId={activeProject.id} initialId={location.materialId} initialVersion={location.materialVersion} findingId={location.findingId} onOpenFinding={(source,version,finding)=>void safeSetLocation({...location,materialId:source,materialVersion:version,findingId:finding})}/>;
-      case 'overview':
-        return (
-          <ProjectOverviewPage
-            project={activeProject}
-            onOpenRequirements={(reqId) => navigateProject(activeProject.id, 'requirements', reqId)}
-            onOpenSettings={() => navigateProject(activeProject.id, 'settings')}
-            onOpenIdeaWizard={() => openCreateWorkOrder(activeProject.id)}
-            onOpenWorkOrders={() => navigateProject(activeProject.id, 'work-orders')}
-            onOpenPageGraph={() => navigateProject(activeProject.id, 'page-graph')}
-            onOpenVersions={() => navigateProject(activeProject.id, 'versions')}
-            onOpenEndpoints={(subTab) => navigateProject(activeProject.id, 'endpoints', undefined, undefined, subTab)}
-            onOpenSnapshots={() => navigateProject(activeProject.id, 'delivery', undefined, undefined, 'snapshots')}
-            onOpenEngineering={() => navigateProject(activeProject.id, 'engineering')}
-            onNavigateTodo={handleNavigateTodo}
-            onNotify={notify}
-          />
-        );
-      case 'endpoints':
-        return (
-          <EndpointsHubPage
-            project={activeProject}
-            initialSubTab={location.subTab}
-            initialEndpointId={location.endpointId}
-            onSubTabChange={(subTab, endpointId) =>
-              setLocation((prev) =>
-                prev.scope === 'project' ? { ...prev, subTab, endpointId } : prev
-              )
-            }
-            onEndpointChange={(endpointId) =>
-              setLocation((prev) => (prev.scope === 'project' ? { ...prev, endpointId } : prev))
-            }
-            onNavigateRequirement={(reqId, pageId) =>
-              navigateProject(activeProject.id, 'requirements', reqId, pageId)
-            }
-            onNotify={notify}
-          />
-        );
-      case 'requirements':
-        return (
-          <RequirementsWorkspacePage
-            project={activeProject}
-            onSelect={(reqId, pageId, section, flowId) => navigateProject(activeProject.id, 'requirements', reqId, pageId, section,flowId)}
-            initialFlowId={location.flowId}
-            initialFlowsTab={location.subTab==='flows' || Boolean(location.flowId)}
-            initialRequirementId={location.requirementId}
-            initialPageId={location.pageId}
-            onOpenIdeaWizard={() => openCreateWorkOrder(activeProject.id)}
-            onCreateWorkOrderForRequirement={(reqId, pageId) =>
-              openCreateWorkOrder(activeProject.id, reqId, pageId)
-            }
-            onOpenPublish={() => navigateProject(activeProject.id, 'delivery', undefined, undefined, 'snapshots')}
-            onNotify={notify}
-            onProjectStatsChanged={() => void refreshProjects()}
-          />
-        );
-      case 'flows':
-        return (
-          <ProjectFlowsPage key={activeProject.id}
-            project={activeProject}
-            onNotify={notify}
-            onOpenRequirement={(reqId, flowId) => navigateProject(activeProject.id, 'requirements', reqId, undefined, 'flows',flowId)}
-          />
-        );
-      case 'page-graph':
-        return (
-          <PageGraphPage key={activeProject.id}
-            project={activeProject}
-            onNotify={notify}
-            onNavigateRequirement={(reqId, pageId) =>
-              navigateProject(activeProject.id, 'requirements', reqId, pageId)
-            }
-          />
-        );
-      case 'work-orders':
-        return (
-          <WorkOrdersPage
-            project={activeProject}
-            initialWorkOrderId={location.workOrderId}
-            onSelectWorkOrder={selection => setLocation(prev => {
-              if (prev.scope !== 'project' || prev.route !== 'work-orders' || prev.projectId !== activeProject.id) return prev;
-              const id = typeof selection === 'function' ? selection(prev.workOrderId ?? null) : selection;
-              if (id === (prev.workOrderId ?? null)) return prev;
-              return { ...prev, workOrderId: id ?? undefined, annotationId: undefined };
-            })}
-            onCloseCreate={() => setLocation(prev => {
-              if (prev.scope !== 'project' || prev.route !== 'work-orders' || prev.projectId !== activeProject.id) return prev;
-              if (!prev.openCreateWorkOrder && !prev.createWorkOrderReqId && !prev.createWorkOrderPageId) return prev;
-              return { ...prev, openCreateWorkOrder: undefined, createWorkOrderReqId: undefined, createWorkOrderPageId: undefined };
-            })}
-            annotationId={location.annotationId}
-            openCreateOnMount={location.openCreateWorkOrder}
-            createForRequirementId={location.createWorkOrderReqId}
-            createForPageId={location.createWorkOrderPageId}
-            onOpenRequirementWorkspace={(reqId, pageId, flowId) =>
-              navigateProject(activeProject.id, 'requirements', reqId, pageId, flowId ? 'flows' : undefined, flowId)
-            }
-            onNotify={notify}
-            onProjectStatsChanged={() => void refreshProjects()}
-            currentUserName={user ? user.displayName || user.username : null}
-          />
-        );
-      case 'versions':
-      case 'delivery':
-        return (
-          <ReviewDeliveryPage
-            currentUserId={user?.id ?? 'local'}
-            project={activeProject}
-            section={location.route}
-            initialSubTab={location.subTab}
-            onSubTabChange={(subTab) =>
-              setLocation((prev) => (prev.scope === 'project' ? { ...prev, subTab } : prev))
-            }
-            onGoToBrandSettings={() => navigateProject(activeProject.id, 'settings')}
-            onGoToPageGraph={() => navigateProject(activeProject.id, 'page-graph')}
-            onNavigateRequirement={(reqId, pageId) =>
-              navigateProject(activeProject.id, 'requirements', reqId, pageId)
-            }
-            initialShareDraft={
-              location.route === 'delivery' && pendingShareDraft?.projectId === activeProject.id
-                ? { versionId: pendingShareDraft.versionId, label: pendingShareDraft.label }
-                : null
-            }
-            onConsumeInitialShareDraft={() => setPendingShareDraft(null)}
-            onShareVersionToGuestLinks={(draft) => {
-              setPendingShareDraft({ projectId: activeProject.id, ...draft });
-              navigateProject(activeProject.id, 'delivery', undefined, undefined, 'guest-links');
-            }}
-            onNotify={notify}
-          />
-        );
-      case 'engineering':
-        return (
-          <DevCollabPage
-            navigation={location}
-            project={activeProject}
-            onGoToWorkOrders={(workOrderId) =>
-              void safeSetLocation({ scope: 'project', projectId: activeProject.id, route: 'work-orders', workOrderId })
-            }
-            onNotify={notify}
-            onProjectStatsChanged={() => void refreshProjects()}
-          />
-        );
-      case 'settings':
-        return (
-          <ProjectSettingsPage
-            target={location.target}
-            project={activeProject}
-            systemSettings={systemSettings}
-            onOpenEndpointsHub={(subTab) =>
-              navigateProject(activeProject.id, 'endpoints', undefined, undefined, subTab)
-            }
-            onProjectUpdated={handleProjectUpdated}
-            onProjectDeleted={handleProjectDeleted}
-            onNotify={notify}
-          />
-        );
-    }
-  };
 
   // Both shells provide a slot for the same portal host. Moving it keeps editors mounted.
   const [pageHost] = useState(() => {
@@ -745,85 +333,68 @@ export function WorkbenchApp({
       </Shell>
       {createPortal(
         <WorkbenchAccess.Provider value={user?.role ?? 'local'}>
-        <ProjectReadonly.Provider value={location.scope === 'project' && activeProject?.status === 'archived'}>
-        <PageErrorBoundary key={pageMotionKey(location)}>
-          {location.scope === 'project' && activeProject?.status === 'archived' && <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">此项目已只读归档。需要编辑时，请负责人到项目设置解除归档。</div>}
-          {projectsError && <ReadError message={projectsError} retry={refreshProjects} />}
-          {(!requiresProjectList || !projectsError || projects.length > 0) && <Suspense fallback={<PageLoadingFallback />}>{renderPage()}</Suspense>}
-        </PageErrorBoundary>
-        </ProjectReadonly.Provider>
-        </WorkbenchAccess.Provider>, pageHost
+          <ProjectReadonly.Provider value={location.scope === 'project' && activeProject?.status === 'archived'}>
+            <PageErrorBoundary key={pageMotionKey(location)}>
+              {location.scope === 'project' && activeProject?.status === 'archived' && (
+                <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+                  此项目已只读归档。需要编辑时，请负责人到项目设置解除归档。
+                </div>
+              )}
+              {projectsError && <ReadError message={projectsError} retry={refreshProjects} />}
+              {(!requiresProjectList || !projectsError || projects.length > 0) && (
+                <WorkbenchRouteContent
+                  location={location}
+                  setLocation={setLocation}
+                  projects={projects}
+                  loadingProjects={loadingProjects}
+                  activeProject={activeProject}
+                  user={user}
+                  systemSettings={systemSettings}
+                  pendingShareDraft={pendingShareDraft}
+                  onSetPendingShareDraft={setPendingShareDraft}
+                  onSystemSettingsUpdated={onSystemSettingsUpdated}
+                  onSafeSetLocation={safeSetLocation}
+                  onNavigateCentral={navigateCentral}
+                  onNavigateProject={navigateProject}
+                  onNavigateTodo={handleNavigateTodo}
+                  onOpenNewProject={openNewProject}
+                  onOpenCreateWorkOrder={openCreateWorkOrder}
+                  onStartCreateWorkOrder={startCreateWorkOrder}
+                  onProjectUpdated={handleProjectUpdated}
+                  onProjectRestored={handleProjectRestored}
+                  onProjectDeleted={handleProjectDeleted}
+                  onRefreshProjects={refreshProjects}
+                  onNotify={notify}
+                />
+              )}
+            </PageErrorBoundary>
+          </ProjectReadonly.Provider>
+        </WorkbenchAccess.Provider>,
+        pageHost
       )}
 
-      {searchOpen && (
-        <Suspense fallback={null}>
-      <CommandPalette
-        open={searchOpen}
-        actions={[
-          ...(openNewProject ? [{title:'新建项目',run:openNewProject}] : []),
-          {title:'打开产品方法库',run:() => navigateCentral('skills')},
-          {title:'打开系统与站点设置',run:() => navigateCentral('system')},
-          {title:'连接 Agent（MCP）',run:() => setConnectAgentOpen(true)}
-        ]}
-        onSelectRule={id => void safeSetLocation({scope:'central',route:'skills',target:{kind:'rule',id}})}
-        onClose={() => setSearchOpen(false)}
-        onSelectProject={(projectId) => navigateProject(projectId, 'overview')}
-        onSelectRequirement={(projectId, requirementId) =>
-          navigateProject(projectId, 'requirements', requirementId)
-        }
-        onSelectPage={(projectId, requirementId, pageId) =>
-          navigateProject(projectId, 'requirements', requirementId, pageId)
-        }
+      <WorkbenchModals
+        projects={projects}
+        user={user}
+        systemSettings={systemSettings}
+        searchOpen={searchOpen}
+        pickProjectForWorkOrder={pickProjectForWorkOrder}
+        newProjectOpen={newProjectOpen}
+        connectAgentOpen={connectAgentOpen}
+        openNewProject={openNewProject}
+        onCloseSearch={() => setSearchOpen(false)}
+        onClosePickProject={() => setPickProjectForWorkOrder(false)}
+        onCloseNewProject={() => setNewProjectOpen(false)}
+        onOpenConnectAgent={() => setConnectAgentOpen(true)}
+        onCloseConnectAgent={closeConnectAgent}
+        onNavigateCentral={navigateCentral}
+        onNavigateProject={navigateProject}
+        onSafeSetLocation={safeSetLocation}
         onSelectMilestone={handleSelectMilestone}
-        onSelectWorkOrder={(projectId, workOrderId) =>
-          void safeSetLocation({ scope: 'project', projectId, route: 'work-orders', workOrderId })
-        }
-        onSelectDevIssue={(projectId, devIssueId) =>
-          void safeSetLocation({ scope: 'project', projectId, route: 'engineering', devIssueId })
-        }
-        onSelectField={(projectId, field) => void safeSetLocation({ scope: 'project', projectId, route: 'settings', target: { kind: 'field', id: field.id } })}
-        onSelectContract={(projectId, contract) => void safeSetLocation({ scope: 'project', projectId, route: 'engineering', target: { kind: 'contract', id: contract.id } })}
-        onSelectKnowledge={hit=>void safeSetLocation({scope:'project',projectId:hit.projectId,route:'materials',materialId:hit.sourceId,materialVersion:hit.versionId,findingId:hit.id})}
-        onSelectPrompt={id => void safeSetLocation({ scope: 'central', route: 'skills', target: { kind: 'prompt', id } })}
+        onPickProjectForWorkOrder={openCreateWorkOrder}
+        onProjectCreated={handleProjectCreated}
+        onNotify={notify}
       />
-        </Suspense>
-      )}
-
-      {pickProjectForWorkOrder && (
-        <Suspense fallback={null}>
-          <ProjectPickerDialog
-            projects={projects}
-            onClose={() => setPickProjectForWorkOrder(false)}
-            onPick={(pid) => {
-              setPickProjectForWorkOrder(false);
-              openCreateWorkOrder(pid);
-            }}
-          />
-        </Suspense>
-      )}
-
-      {newProjectOpen && (
-        <Suspense fallback={null}>
-      <NewProjectModal
-        open={newProjectOpen}
-        onClose={() => setNewProjectOpen(false)}
-        onCreated={handleProjectCreated}
-      />
-        </Suspense>
-      )}
-
-      {connectAgentOpen && (
-        <Suspense fallback={null}>
-          <ConnectAgentModal
-            open={connectAgentOpen}
-            workbenchOrigin={systemSettings.workbenchUrl}
-            currentUserId={user?.id ?? null}
-            onClose={closeConnectAgent}
-            onNotify={notify}
-          />
-        </Suspense>
-      )}
-
     </>
   );
 }

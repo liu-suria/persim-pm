@@ -5,6 +5,8 @@ import { createSessionCookieForUser } from '../src/modules/auth/workbench-sessio
 import { upsertDomainEntity } from '../src/modules/architecture/registry.js';
 import { acceptProjectAdr, upsertActorCapability, upsertProjectAdr } from '../src/modules/architecture/registry-mutations.js';
 import { executeProductTool } from '../src/modules/mcp/server.js';
+import { executeSnapshotWorkerOp } from '../src/modules/review/snapshot-worker-task.js';
+import { CommandError } from '../src/utils/command.js';
 import { hashPassword } from '../src/utils/crypto.js';
 import { createId, nowIso, sha256 } from '../src/utils/ids.js';
 
@@ -595,6 +597,252 @@ describe('Phase C Wave 2A: Closed-Loop MCP, Brief/Relay, Compliance Gates & Serv
       assert.ok(skillRes.body.includes('get_project_context_pack'));
       assert.ok(skillRes.body.includes('get_project_architecture'));
       assert.ok(skillRes.body.includes('check_architecture_impact'));
+      assert.ok(skillRes.body.includes('propose_architecture_adr'));
+    } finally {
+      await fx.app.close();
+    }
+  });
+
+  it('enforces architecture compliance in snapshot worker (preflight, prepare_publish, activate_check) and allows warnings', async () => {
+    const fx = await setupAcceptanceFixture();
+    try {
+      // Create an initial candidate snapshot while confirmed req1 is compliant (with an advisory P0 strategy_gap warning)
+      fx.app.db.prepare('UPDATE requirements SET appetite_days = NULL WHERE id = ?').run(fx.req1);
+      const warnPreflight = executeSnapshotWorkerOp(fx.app.db, {
+        op: 'preflight',
+        dbPath: ':memory:',
+        projectId: fx.projA,
+      }) as { unconfirmed: unknown[]; architectureFindings: Array<{ code: string; severity: string }> };
+      assert.ok(
+        warnPreflight.architectureFindings.some(f => f.code === 'strategy_gap' && f.severity === 'warning'),
+        'preflight should surface advisory warning findings'
+      );
+
+      // Advisory warning MUST NOT block publish (acknowledgeUnconfirmed: true because req2 is draft-only)
+      const createCandidate = await fx.app.inject({
+        method: 'POST',
+        url: `/api/projects/${fx.projA}/snapshots`,
+        headers: { cookie: fx.adminCookie },
+        payload: { versionLabel: 'R1', activate: false, acknowledgeUnconfirmed: true },
+      });
+      assert.equal(createCandidate.statusCode, 201, createCandidate.body);
+      const snapId = createCandidate.json().snapshot.id as string;
+
+      // Introduce an error-level violation into confirmed milestone of req1
+      fx.app.db
+        .prepare("UPDATE milestones SET content = ? WHERE project_id = ? AND entity_type = 'requirement_prd' AND entity_id = ?")
+        .run('Order.state: created -> done\nRORD-000101', fx.projA, fx.req1);
+
+      // 1. preflight returns architectureFindings with error
+      const errPreflight = executeSnapshotWorkerOp(fx.app.db, {
+        op: 'preflight',
+        dbPath: ':memory:',
+        projectId: fx.projA,
+      }) as { unconfirmed: unknown[]; architectureFindings: Array<{ code: string; severity: string }> };
+      assert.ok(
+        errPreflight.architectureFindings.some(f => f.code === 'illegal_state_transition' && f.severity === 'error'),
+        'worker preflight must report confirmed error-level violation'
+      );
+
+      // 2. prepare_publish blocks with 409 architecture_noncompliant even when acknowledgeUnconfirmed: true
+      assert.throws(
+        () =>
+          executeSnapshotWorkerOp(fx.app.db, {
+            op: 'prepare_publish',
+            dbPath: ':memory:',
+            projectId: fx.projA,
+            activate: true,
+            acknowledgeUnconfirmed: true,
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof CommandError);
+          assert.equal(err.statusCode, 409);
+          assert.equal(err.code, 'architecture_noncompliant');
+          assert.ok(Array.isArray(err.details?.findings) && err.details.findings.length > 0);
+          return true;
+        }
+      );
+
+      const blockedPublish = await fx.app.inject({
+        method: 'POST',
+        url: `/api/projects/${fx.projA}/snapshots`,
+        headers: { cookie: fx.adminCookie },
+        payload: { versionLabel: 'R2', activate: true, acknowledgeUnconfirmed: true },
+      });
+      assert.equal(blockedPublish.statusCode, 409, blockedPublish.body);
+      assert.equal(blockedPublish.json().code, 'architecture_noncompliant');
+      assert.ok(Array.isArray(blockedPublish.json().findings) && blockedPublish.json().findings.length > 0);
+
+      // 3. activate_check blocks with 409 architecture_noncompliant even when acknowledgeUnconfirmed: true
+      assert.throws(
+        () =>
+          executeSnapshotWorkerOp(fx.app.db, {
+            op: 'activate_check',
+            dbPath: ':memory:',
+            projectId: fx.projA,
+            snapId,
+            acknowledgeUnconfirmed: true,
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof CommandError);
+          assert.equal(err.statusCode, 409);
+          assert.equal(err.code, 'architecture_noncompliant');
+          assert.ok(Array.isArray(err.details?.findings) && err.details.findings.length > 0);
+          return true;
+        }
+      );
+
+      const blockedActivate = await fx.app.inject({
+        method: 'POST',
+        url: `/api/projects/${fx.projA}/snapshots/${snapId}/activate`,
+        headers: { cookie: fx.adminCookie },
+        payload: { acknowledgeUnconfirmed: true },
+      });
+      assert.equal(blockedActivate.statusCode, 409, blockedActivate.body);
+      assert.equal(blockedActivate.json().code, 'architecture_noncompliant');
+      assert.ok(Array.isArray(blockedActivate.json().findings) && blockedActivate.json().findings.length > 0);
+
+      // 4. Fix confirmed milestone violation -> activate_check & prepare_publish succeed
+      fx.app.db
+        .prepare("UPDATE milestones SET content = ? WHERE project_id = ? AND entity_type = 'requirement_prd' AND entity_id = ?")
+        .run('Order.state: created -> paid\nRORD-000101', fx.projA, fx.req1);
+
+      const okActivate = await fx.app.inject({
+        method: 'POST',
+        url: `/api/projects/${fx.projA}/snapshots/${snapId}/activate`,
+        headers: { cookie: fx.adminCookie },
+        payload: { acknowledgeUnconfirmed: true },
+      });
+      assert.equal(okActivate.statusCode, 200, okActivate.body);
+
+      const okPublish = await fx.app.inject({
+        method: 'POST',
+        url: `/api/projects/${fx.projA}/snapshots`,
+        headers: { cookie: fx.adminCookie },
+        payload: { versionLabel: 'R2', activate: true, acknowledgeUnconfirmed: true },
+      });
+      assert.equal(okPublish.statusCode, 201, okPublish.body);
+    } finally {
+      await fx.app.close();
+    }
+  });
+
+  it('exposes propose_architecture_adr on /mcp as draft-only proposed ADR, denies scoped/member/reviewer tokens, and hides from /dev-mcp', async () => {
+    const fx = await setupAcceptanceFixture();
+    try {
+      const rpc = (
+        url: '/mcp' | '/dev-mcp',
+        authHeader: Record<string, string>,
+        method: string,
+        params?: Record<string, unknown>
+      ) =>
+        fx.app.inject({
+          method: 'POST',
+          url,
+          headers: authHeader,
+          payload: { jsonrpc: '2.0', id: 1, method, params },
+        });
+
+      // 1. /mcp tools/list exposes propose_architecture_adr with readOnlyHint: false
+      const prodList = (await rpc('/mcp', { authorization: `Bearer ${fx.fullProductToken}` }, 'tools/list')).json();
+      const proposeTool = prodList.result.tools.find((t: { name: string }) => t.name === 'propose_architecture_adr');
+      assert.ok(proposeTool, '/mcp should expose propose_architecture_adr to full product token');
+      assert.equal(proposeTool.annotations?.readOnlyHint, false);
+
+      // 2. Calling propose_architecture_adr creates a strictly 'proposed' ADR (never 'accepted')
+      const createdRes = (
+        await rpc('/mcp', { authorization: `Bearer ${fx.fullProductToken}` }, 'tools/call', {
+          name: 'propose_architecture_adr',
+          arguments: {
+            adrId: 'ADR-002',
+            title: '统一异步支付回调幂等键',
+            context: '支付回调存在重试导致重复入账风险',
+            decision: '所有回调请求按 gatewayEventId 幂等去重',
+            rejectedAlternatives: [{ option: '仅靠数据库唯一订单号', reason: '无法区分部分退款事件' }],
+            affectedScope: { entityKeys: ['Order'], endpointIds: [fx.epWeb], requirementIds: [fx.req1] },
+          },
+        })
+      ).json();
+      assert.ok(!createdRes.result.isError, createdRes.result.content[0].text);
+      const created = JSON.parse(createdRes.result.content[0].text);
+      assert.equal(created.adr.id, 'ADR-002');
+      assert.equal(created.adr.status, 'proposed');
+      assert.equal(created.adr.revision, 1);
+
+      // Updating draft with expectedRevision: 1 keeps status = 'proposed'
+      const updatedRes = (
+        await rpc('/mcp', { authorization: `Bearer ${fx.fullProductToken}` }, 'tools/call', {
+          name: 'propose_architecture_adr',
+          arguments: {
+            adrId: 'ADR-002',
+            title: '统一异步支付回调幂等键（修订）',
+            context: '支付回调存在重试导致重复入账风险',
+            decision: '所有回调请求按 gatewayEventId + channel 幂等去重',
+            expectedRevision: 1,
+          },
+        })
+      ).json();
+      assert.ok(!updatedRes.result.isError, updatedRes.result.content[0].text);
+      const updated = JSON.parse(updatedRes.result.content[0].text);
+      assert.equal(updated.adr.status, 'proposed');
+      assert.equal(updated.adr.revision, 2);
+
+      // Cannot overwrite already accepted ADR-001
+      const immutableRes = (
+        await rpc('/mcp', { authorization: `Bearer ${fx.fullProductToken}` }, 'tools/call', {
+          name: 'propose_architecture_adr',
+          arguments: {
+            adrId: 'ADR-001',
+            title: '篡改已生效 ADR',
+            context: 'ctx',
+            decision: 'dec',
+            expectedRevision: 2,
+          },
+        })
+      ).json();
+      assert.equal(immutableRes.result.isError, true);
+
+      // 3. Denied for scoped member token, external customer token, and workbench reviewer
+      for (const tok of [fx.scopedToken, fx.extToken]) {
+        const listRes = await rpc('/mcp', { authorization: `Bearer ${tok}` }, 'tools/list');
+        assert.ok(
+          listRes.statusCode === 401 ||
+            !listRes.json().result.tools.some((t: { name: string }) => t.name === 'propose_architecture_adr')
+        );
+        const callRes = await rpc('/mcp', { authorization: `Bearer ${tok}` }, 'tools/call', {
+          name: 'propose_architecture_adr',
+          arguments: { adrId: 'ADR-003', title: 't', context: 'c', decision: 'd' },
+        });
+        assert.ok(callRes.statusCode === 401 || callRes.json().result?.isError === true);
+      }
+
+      fx.app.db
+        .prepare('INSERT INTO users(id, username, display_name, role, password_hash, created_at) VALUES(?,?,?,?,?,?)')
+        .run('rev-u', 'rev-u', 'Reviewer', 'reviewer', PASSWORD_HASH, fx.ts);
+      const reviewerCookie = 'suria_v2_session=' + createSessionCookieForUser(fx.app.db, 'rev-u');
+      const revList = (await rpc('/mcp', { cookie: reviewerCookie }, 'tools/list')).json();
+      assert.ok(!revList.result.tools.some((t: { name: string }) => t.name === 'propose_architecture_adr'));
+      const revCall = (
+        await rpc('/mcp', { cookie: reviewerCookie }, 'tools/call', {
+          name: 'propose_architecture_adr',
+          arguments: { projectId: fx.projA, adrId: 'ADR-003', title: 't', context: 'c', decision: 'd' },
+        })
+      ).json();
+      assert.equal(revCall.result.isError, true);
+
+      // 4. Hidden from /dev-mcp tools/list and denied on /dev-mcp tools/call
+      const devList = (await rpc('/dev-mcp', { authorization: `Bearer ${fx.fullDevToken}` }, 'tools/list')).json();
+      assert.ok(
+        !devList.result.tools.some((t: { name: string }) => t.name === 'propose_architecture_adr'),
+        'propose_architecture_adr must NOT be exposed on /dev-mcp'
+      );
+      const devCall = (
+        await rpc('/dev-mcp', { authorization: `Bearer ${fx.fullDevToken}` }, 'tools/call', {
+          name: 'propose_architecture_adr',
+          arguments: { adrId: 'ADR-003', title: 't', context: 'c', decision: 'd' },
+        })
+      ).json();
+      assert.equal(devCall.result.isError, true);
     } finally {
       await fx.app.close();
     }

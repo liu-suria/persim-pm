@@ -3,6 +3,7 @@ import { ARCHIVED_MESSAGE, projectArchived, projectInTrash } from '../../utils/p
 import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
 import { handleGetProjectContextPack } from '../lifecycle/context-pack.js';
 import { readProjectArchitecture } from '../architecture/registry.js';
+import { upsertProjectAdr } from '../architecture/registry-mutations.js';
 import { readStrategyDelivery } from '../architecture/delivery.js';
 import { analyzeArchitectureImpact } from '../architecture/impact.js';
 import type { ArchitectureImpactKind, ArchitectureSection } from '@persim/shared';
@@ -332,7 +333,8 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
       return toolResult(handleGetProjectContextPack(ctx.db, project.id));
     }
     case 'get_project_architecture':
-    case 'check_architecture_impact': {
+    case 'check_architecture_impact':
+    case 'propose_architecture_adr': {
       const pinnedId = ctx.auth.tokenProjectId ?? (ctx.auth.projectScope?.size === 1 ? [...ctx.auth.projectScope][0] : '');
       const ref = typeof args.projectId === 'string' && args.projectId.trim() ? args.projectId.trim() : pinnedId;
       if (!ref) return toolResult({ error: '请提供 projectId' }, true);
@@ -344,6 +346,31 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
       const strArg = (k: string) => (typeof args[k] === 'string' && args[k].trim() ? args[k].trim() : undefined);
       const numArg = (k: string) => (typeof args[k] === 'number' && Number.isFinite(args[k]) ? args[k] : undefined);
       try {
+        if (name === 'propose_architecture_adr') {
+          if (projectArchived(ctx.db, project.id)) {
+            return toolResult({ error: ARCHIVED_MESSAGE }, true);
+          }
+          const adrId = strArg('adrId');
+          if (!adrId) return toolResult({ error: '请提供 adrId' }, true);
+          const adr = upsertProjectAdr(
+            ctx.db,
+            project.id,
+            adrId,
+            {
+              title: args.title,
+              context: args.context,
+              decision: args.decision,
+              rejectedAlternatives: args.rejectedAlternatives,
+              affectedScope: args.affectedScope,
+              expectedRevision: args.expectedRevision ?? 0,
+            },
+            ctx.auth.actor
+          );
+          return toolResult({
+            adr,
+            message: 'ADR 提案已保存为 proposed 草稿，等待项目负责人在工作台人工采纳。',
+          });
+        }
         if (name === 'get_project_architecture') {
           const sec = strArg('section') ?? 'summary';
           if (sec === 'delivery') {
@@ -377,7 +404,7 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
           canViewContracts: ctx.auth.canViewContracts !== false,
         }));
       } catch (err) {
-        if (err instanceof CommandError) return toolResult({ error: err.message, code: err.code }, true);
+        if (err instanceof CommandError) return toolResult({ error: err.message, code: err.code, ...err.details }, true);
         throw err;
       }
     }
@@ -529,7 +556,7 @@ export async function registerProductMcpServer(
             current.canViewPrd = reader.memberPermissions?.canViewPrd;
           }
         }
-        if (current.source === 'session' && ['search_project_knowledge','get_project_evidence','get_project_context_pack','get_project_architecture','check_architecture_impact'].includes(toolName) && typeof toolArgs.projectId === 'string') {
+        if (current.source === 'session' && ['search_project_knowledge','get_project_evidence','get_project_context_pack','get_project_architecture','check_architecture_impact','propose_architecture_adr'].includes(toolName) && typeof toolArgs.projectId === 'string') {
           const resolvedProj = resolveActiveProject(app.db, toolArgs.projectId)?.id ?? toolArgs.projectId;
           const reader = resolveReviewActor(app.db, request, resolvedProj);
           current.allowedRequirementIds = reader.allowedRequirementIds;
@@ -580,7 +607,8 @@ export async function registerProductMcpServer(
           toolName === 'update_endpoint_theme' ||
           toolName === 'report_missing_ui_component' ||
           toolName === 'import_or_update_ui_library' ||
-          toolName === 'publish_ui_library'
+          toolName === 'publish_ui_library' ||
+          toolName === 'propose_architecture_adr'
         ) {
           result = runTransaction(app.db, () => call());
         } else {

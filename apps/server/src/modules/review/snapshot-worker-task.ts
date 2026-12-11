@@ -2,9 +2,10 @@ import { parseJsonOr } from '../../utils/json.js';
 import { resolveActiveProject } from '../../utils/primitives.js';
 import { DatabaseSync } from 'node:sqlite';
 import { parentPort, workerData } from 'node:worker_threads';
-import type { ChangelogSuggestionsResponse, UnconfirmedReleaseItem } from '@persim/shared';
+import type { ArchitectureFinding, ChangelogSuggestionsResponse, UnconfirmedReleaseItem } from '@persim/shared';
 import { snapshotListDiff } from '../../db/snapshot-summaries.js';
 import { nowIso } from '../../utils/ids.js';
+import { evaluateArchitectureCompliance } from '../architecture/compliance.js';
 import { selectConfirmedRelease } from './confirmed-release.js';
 import { prepareReviewContent } from './snapshot-content.js';
 import { diffManifests, endpointStyleHashes, type SnapshotManifest, type SnapshotRow } from './snapshot-manifest.js';
@@ -59,6 +60,19 @@ export interface SnapshotWorkerErrorPayload {
   message: string;
   unconfirmed?: UnconfirmedReleaseItem[];
   pageCodes?: string[];
+  findings?: ArchitectureFinding[];
+}
+
+function assertConfirmedArchitectureCompliance(db: DatabaseSync, projectId: string, actionLabel: string): void {
+  const compliance = evaluateArchitectureCompliance(db, projectId, { confirmedOnly: true });
+  if (compliance.errorCount > 0) {
+    throw new CommandError(
+      `存在 ${compliance.errorCount} 项架构合规阻塞项，无法${actionLabel}`,
+      409,
+      'architecture_noncompliant',
+      { findings: compliance.findings }
+    );
+  }
 }
 
 function emptyFrozenPageCodes(db: DatabaseSync, snapshotId: string, pages: SnapshotManifest['pages']) {
@@ -85,8 +99,10 @@ export function executeSnapshotWorkerOp(
   if (input.op === 'preflight') {
     onProgress?.(30, '扫描页面与定稿指纹');
     const { unconfirmed } = selectConfirmedRelease(db, project.id);
+    onProgress?.(70, '校验架构合规性');
+    const compliance = evaluateArchitectureCompliance(db, project.id, { confirmedOnly: true });
     onProgress?.(100, '预检完成');
-    return { unconfirmed };
+    return { unconfirmed, architectureFindings: compliance.findings };
   }
 
   if (input.op === 'changelog') {
@@ -188,6 +204,9 @@ export function executeSnapshotWorkerOp(
       .get(input.snapId, project.id) as unknown as SnapshotRow | undefined;
     if (!existing) throw new CommandError('快照不存在', 404);
 
+    onProgress?.(20, '校验架构合规性');
+    assertConfirmedArchitectureCompliance(db, project.id, '激活发布快照');
+
     const manifest = parseJsonOr<Partial<SnapshotManifest> & { catalog?: unknown; confirmedOnly?: boolean }>(
       existing.manifest_json,
       {}
@@ -226,6 +245,9 @@ export function executeSnapshotWorkerOp(
   }
 
   // op === 'prepare_publish'
+  onProgress?.(10, '校验架构合规性');
+  assertConfirmedArchitectureCompliance(db, project.id, '发布快照');
+
   onProgress?.(15, '读取生效快照与定稿清单');
   const prevActive = db
     .prepare(
@@ -322,13 +344,21 @@ export function serializeWorkerError(err: unknown): SnapshotWorkerErrorPayload {
       code?: string;
       unconfirmed?: UnconfirmedReleaseItem[];
       pageCodes?: string[];
+      findings?: ArchitectureFinding[];
+      details?: { findings?: ArchitectureFinding[] };
     };
+    const findings = Array.isArray(e.findings)
+      ? e.findings
+      : Array.isArray(e.details?.findings)
+        ? e.details.findings
+        : undefined;
     return {
       statusCode: typeof e.statusCode === 'number' ? e.statusCode : 500,
       code: e.code,
       message: e.message,
       unconfirmed: e.unconfirmed,
       pageCodes: e.pageCodes,
+      findings,
     };
   }
   return { statusCode: 500, message: String(err) };

@@ -7,7 +7,7 @@ import { refinalizeReleaseItem } from './refinalize-item.js';
 import { createNotification } from '../notifications/delivery.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { selectConfirmedRelease } from './confirmed-release.js';
-import type { ChangelogSuggestionsResponse, ConfirmPendingReleaseResponse, OkIdResponse, RefreezeChangedSnapshotsResponse, ReviewSnapshotResponse, ReviewSnapshotsListResponse } from '@persim/shared';
+import type { ArchitectureFinding, ChangelogSuggestionsResponse, ConfirmPendingReleaseResponse, OkIdResponse, RefreezeChangedSnapshotsResponse, ReviewSnapshotResponse, ReviewSnapshotsListResponse, UnconfirmedReleaseItem } from '@persim/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { runTransaction } from '../../db/connection.js';
 import { queueTransactionalWebhook } from '../system/webhooks-and-updates.js';
@@ -28,7 +28,6 @@ import type { ActivateCheckResult, PreparedPublishResult } from './snapshot-work
 import { claimPublication, publicationReceipt } from './publish-requests.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 import { CommandError } from '../../utils/command.js';
-import { evaluateArchitectureCompliance } from '../architecture/compliance.js';
 
 class EmptyReleasePages extends Error {
   constructor(readonly pageCodes: string[]) { super('页面主入口为空：' + pageCodes.join('、')); }
@@ -59,6 +58,9 @@ function sendWorkerError(reply: FastifyReply, error: unknown) {
     }
     if (error.code === 'empty_release_pages') {
       return reply.code(409).send({ error: error.message, code: error.code, pageCodes: error.pageCodes ?? [] });
+    }
+    if (error.code === 'architecture_noncompliant') {
+      return reply.code(409).send({ error: error.message, code: error.code, findings: error.findings ?? [] });
     }
     if (error.statusCode >= 400 && error.statusCode < 500) {
       return reply.code(error.statusCode).send({ error: error.message, ...(error.code ? { code: error.code } : {}) });
@@ -254,9 +256,13 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance): void {
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
     try {
-      const { unconfirmed } = selectConfirmedRelease(app.db, project.id);
-      const compliance = evaluateArchitectureCompliance(app.db, project.id, { confirmedOnly: true });
-      return { unconfirmed, architectureFindings: compliance.findings };
+      return await runSnapshotWorker<{
+        unconfirmed: UnconfirmedReleaseItem[];
+        architectureFindings: ArchitectureFinding[];
+      }>(app.db, {
+        op: 'preflight',
+        projectId: project.id,
+      });
     } catch (error) {
       return sendWorkerError(reply, error);
     }
@@ -514,7 +520,13 @@ export function registerReviewSnapshotRoutes(app: FastifyInstance): void {
               markJobFailed(app.db, job.id, {
                 code: err.code ?? (err.statusCode === 409 ? 'release_conflict' : 'publish_failed'),
                 message: err.message,
-                details: err.unconfirmed ? { unconfirmed: err.unconfirmed } : err.pageCodes ? { pageCodes: err.pageCodes } : undefined,
+                details: err.findings
+                  ? { findings: err.findings }
+                  : err.unconfirmed
+                    ? { unconfirmed: err.unconfirmed }
+                    : err.pageCodes
+                      ? { pageCodes: err.pageCodes }
+                      : undefined,
               });
             } else if (err instanceof Error) {
               markJobFailed(app.db, job.id, {

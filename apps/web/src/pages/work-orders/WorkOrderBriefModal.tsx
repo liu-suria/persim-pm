@@ -4,6 +4,7 @@ import type { WorkOrderBriefResult } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
 import { Overlay } from '../../components/ui/Overlay';
+import { BriefBudgetBar } from './detail/BriefBudgetBar';
 
 interface WorkOrderBriefModalProps {
   open: boolean;
@@ -27,6 +28,8 @@ export function WorkOrderBriefModal({
   briefData: incomingBrief,
   briefBusy,
   briefCopied,
+  briefPreviewMode,
+  onChangeMode,
   onRefresh,
   onCopied,
   onNotify,
@@ -36,7 +39,9 @@ export function WorkOrderBriefModal({
   const briefData = incomingBrief?.workOrderId === workOrderId ? incomingBrief : null;
   if (!open) return null;
 
-  const activeRelay = briefData?.relayPrompt ?? '';
+  const hasFullBrief = Boolean(briefData?.brief);
+  const showFull = briefPreviewMode === 'full' && hasFullBrief;
+  const activeText = showFull ? (briefData?.brief ?? '') : (briefData?.relayPrompt ?? '');
 
   return (
     <Overlay onDismiss={onClose}>
@@ -45,10 +50,32 @@ export function WorkOrderBriefModal({
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="w-4 h-4 text-brand shrink-0" />
             <h3 className="text-sm font-bold text-stone-900 truncate">
-              接力指令 · {orderTitle}
+              {showFull ? '完整简报' : '接力指令'} · {orderTitle}
             </h3>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {hasFullBrief && (
+              <div className="inline-flex rounded-lg border border-line bg-white p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => onChangeMode('relay')}
+                  className={`px-2 py-0.5 rounded-md font-medium transition ${
+                    !showFull ? 'bg-stone-900 text-white' : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  接力指令
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeMode('full')}
+                  className={`px-2 py-0.5 rounded-md font-medium transition ${
+                    showFull ? 'bg-stone-900 text-white' : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  完整简报
+                </button>
+              </div>
+            )}
             {briefData?.version && briefData.versions && briefData.versions.length > 1 && (
               <select
                 aria-label="查看简报版本"
@@ -77,43 +104,47 @@ export function WorkOrderBriefModal({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 bg-canvas/40">
+        <div className="flex-1 overflow-y-auto p-5 bg-canvas/40 space-y-3">
           {briefBusy && !briefData ? (
             <div className="py-12 text-center text-xs text-stone-500 flex flex-col items-center gap-2">
               <Loader2 className="w-5 h-5 animate-spin text-brand" />
               <span>正在生成接力指令...</span>
             </div>
           ) : (
-            <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-stone-800 bg-white rounded-xl border border-line p-4 select-all">
-              {activeRelay || '暂无可展示的接力指令'}
-            </pre>
+            <>
+              <BriefBudgetBar displayedText={activeText} briefText={briefData?.brief} />
+              <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-stone-800 bg-white rounded-xl border border-line p-4 select-all">
+                {activeText || '暂无可展示的接力指令'}
+              </pre>
+            </>
           )}
         </div>
 
         <div className="px-5 py-3 border-t border-line/80 bg-canvas flex items-center justify-between gap-3">
           <span className="text-[11px] text-stone-400 tabular-nums">
-            {activeRelay ? `${activeRelay.length} 字符` : ''}
+            {activeText ? `${activeText.length} 字符` : ''}
           </span>
           <div className="flex items-center gap-2">
             <Button onClick={onClose}>关闭</Button>
             <Button
               variant="primary"
-              disabled={briefBusy || !activeRelay}
+              disabled={briefBusy || !activeText}
               onClick={async () => {
                 if (!briefData) return;
                 const fresh = await onRefresh(selectedVersion.current);
                 if (!fresh) return;
+                const payload = showFull ? fresh.brief : fresh.relayPrompt;
                 try {
-                  if (!(await copyText(fresh.relayPrompt))) throw new Error('复制失败');
+                  if (!(await copyText(payload))) throw new Error('复制失败');
                   onCopied();
-                  onNotify('已复制接力指令', 'success');
+                  onNotify(showFull ? '已复制完整简报' : '已复制接力指令', 'success');
                 } catch {
                   onNotify('复制失败，请手动全选复制', 'error');
                 }
               }}
             >
               {briefCopied ? <Check className="ui-check w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{briefCopied ? '已复制' : '复制接力指令'}</span>
+              <span>{briefCopied ? '已复制' : showFull ? '复制完整简报' : '复制接力指令'}</span>
             </Button>
           </div>
         </div>

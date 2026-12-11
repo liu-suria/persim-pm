@@ -12,6 +12,7 @@ export class SnapshotWorkerError extends Error {
   readonly code?: string;
   readonly unconfirmed?: SnapshotWorkerErrorPayload['unconfirmed'];
   readonly pageCodes?: string[];
+  readonly findings?: SnapshotWorkerErrorPayload['findings'];
 
   constructor(payload: SnapshotWorkerErrorPayload) {
     super(payload.message);
@@ -19,6 +20,7 @@ export class SnapshotWorkerError extends Error {
     this.code = payload.code;
     this.unconfirmed = payload.unconfirmed;
     this.pageCodes = payload.pageCodes;
+    this.findings = payload.findings;
   }
 }
 

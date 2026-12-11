@@ -1,22 +1,21 @@
 import { useConfigAccess } from '../../components/workbench-access';
 import { confirmMessage, promptAction } from '../../components/ui/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Loader2, Lock, Plus, RotateCcw, Save, Sliders, Trash2 } from 'lucide-react';
-import type { ProjectStatusConfigs, ProjectSummary, StatusItemConfig } from '@persim/shared';
+import { Loader2 } from 'lucide-react';
+import { errorText, type ProjectStatusConfigs, type ProjectSummary, type StatusItemConfig, type StatusScope } from '@persim/shared';
 import { api } from '../../lib/api';
-import { Button } from '../../components/ui/Button';
-
-import { StatusItemFineTuningDrawer } from './StatusItemFineTuningDrawer';
 import {
   BUILTIN_KEYS,
   PRESET_PALETTES,
-  QUICK_MARKS,
   SCOPE_META,
   cloneConfigs,
   type ColorPalettePreset,
   type StatusUsage,
 } from './status-config-presets';
-import { errorText, type StatusScope } from '@persim/shared';
+import { StatusScopeHeader } from './status-config/StatusScopeHeader';
+import { StatusPreviewBars } from './status-config/StatusPreviewBars';
+import { OrphanStatusMigrationCard } from './status-config/OrphanStatusMigrationCard';
+import { StatusRowCard } from './status-config/StatusRowCard';
 
 interface StatusConfigTabProps {
   project: ProjectSummary;
@@ -350,512 +349,77 @@ export function StatusConfigTab({ project, onNotify }: StatusConfigTabProps) {
     );
   }
 
-  const activeScopeMeta = SCOPE_META.find(s => s.id === activeScope)!;
   const builtinSet = BUILTIN_KEYS[activeScope];
 
   return (
     <div className="space-y-5">
       {!config && <p className="text-xs text-stone-500">仅管理员或产品经理可修改状态配置。</p>}
-      {/* Top Action & Scope Switcher Card */}
-      <div className="rounded-2xl border border-line bg-white p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-bold text-stone-900">
-              项目自定义状态与视觉样式引擎
-            </h2>
-            <p className="text-xs text-stone-500 mt-0.5">
-              按项目独立定制「版本 / 需求 / 页面」三套流转状态、胶囊配色、符号图标与排序，保存后评审站实时同步渲染。
-            </p>
-          </div>
 
-          <fieldset disabled={!config} className="flex flex-wrap items-center gap-2">
-            {activeScope === 'page' && (
-              <Button onClick={handleSyncPageFromRequirement}>
-                <Copy className="w-3.5 h-3.5 text-brand" />
-                <span>同步复用需求状态配置</span>
-              </Button>
-            )}
-            <Button icon={RotateCcw} disabled={saving} onClick={() => void handleResetScopeDefault()}>
-              <span>恢复系统默认</span>
-            </Button>
-            <Button variant="soft" icon={Plus} onClick={handleAddCustomStatus}>
-              <span>新增自定义状态</span>
-            </Button>
-            <Button
-              variant="primary"
-              icon={Save}
-              loading={saving}
-              disabled={saving}
-              onClick={() => void handleSaveAll()}
-            >
-              <span>{isDirty ? '保存修改 *' : '保存状态配置'}</span>
-            </Button>
-          </fieldset>
-        </div>
+      <StatusScopeHeader
+        canEdit={config}
+        activeScope={activeScope}
+        configs={configs}
+        saving={saving}
+        isDirty={isDirty}
+        onSelectScope={scope => {
+          setActiveScope(scope);
+          setExpandedRowIdx(null);
+          setMarkPickerRowIdx(null);
+        }}
+        onSyncPageFromRequirement={handleSyncPageFromRequirement}
+        onResetScopeDefault={() => void handleResetScopeDefault()}
+        onAddCustomStatus={handleAddCustomStatus}
+        onSaveAll={() => void handleSaveAll()}
+      />
 
-        {/* 3 Sub-Tabs */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3.5">
-          {SCOPE_META.map(sc => {
-            const active = activeScope === sc.id;
-            const totalCount = configs[sc.id].length;
-            const enabledCount = configs[sc.id].filter(x => x.enabled !== false).length;
-            return (
-              <button
-                key={sc.id}
-                type="button"
-                onClick={() => {
-                  setActiveScope(sc.id);
-                  setExpandedRowIdx(null);
-                  setMarkPickerRowIdx(null);
-                }}
-                className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-                  active
-                    ? 'border-brand bg-brand-soft text-brand-ink'
-                    : 'border-stone-200 bg-canvas/60 text-stone-600 hover:bg-stone-100'
-                }`}
-              >
-                <span>{sc.label}</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10.5px] ${
-                    active ? 'bg-white text-brand-ink' : 'bg-white text-stone-500'
-                  }`}
-                >
-                  {enabledCount}/{totalCount}
-                </span>
-              </button>
-            );
-          })}
-          <span className="text-[11px] text-stone-500 ml-1">{activeScopeMeta.desc}</span>
-          {isDirty && <span className="text-xs text-amber-700">保存当前修改后可批量迁移或修改编码。</span>}
-        </div>
-      </div>
+      <StatusPreviewBars activeScope={activeScope} enabledItems={enabledItems} />
 
-      {/* Live Dual Preview Bar: Light Topbar Style + Dark Sidebar Style */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Light Topbar Preview */}
-        <div className="rounded-2xl border border-line bg-white p-4 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-              实时预览 · 明亮顶栏样式
-            </span>
-            <span className="text-[11px] text-stone-400">
-              启用 {enabledItems.length} 项
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 min-h-[34px] rounded-xl border border-stone-100 bg-canvas/60 p-2.5">
-            {enabledItems.map((st, idx) => (
-              <span key={`${st.key}-${idx}`} className="inline-flex items-center gap-1.5">
-                {st.separatorBefore && idx > 0 && (
-                  <span className="h-4 w-px border-l border-dashed border-stone-300 mx-0.5" />
-                )}
-                {activeScope === 'page' ? (
-                  <span
-                    style={{ color: st.textColor }}
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-xs font-medium ${
-                      st.isStrikethrough ? 'line-through' : ''
-                    }`}
-                  >
-                    <span className="font-bold">{st.mark || '○'}</span>
-                    <span>{st.label}</span>
-                  </span>
-                ) : (
-                  <span
-                    style={{
-                      backgroundColor: st.bgColor,
-                      color: st.textColor,
-                      borderColor: st.borderColor,
-                    }}
-                    className={`inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 text-xs font-semibold leading-none ${
-                      st.isStrikethrough ? 'border-dashed line-through' : ''
-                    }`}
-                  >
-                    <span className="font-bold">{st.mark || '○'}</span>
-                    <span>{st.label}</span>
-                  </span>
-                )}
-              </span>
-            ))}
-          </div>
-          {/* Segmented Bar Preview */}
-          <div className="space-y-1">
-            <div className="flex h-2 w-full overflow-hidden rounded-full bg-stone-100">
-              {enabledItems.map((st, idx) => (
-                <div
-                  key={`${st.key}-bar-${idx}`}
-                  style={{
-                    width: `${100 / Math.max(1, enabledItems.length)}%`,
-                    backgroundColor: st.barColor || st.bgColor,
-                  }}
-                  title={`${st.label} 进度条色: ${st.barColor}`}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
+      <OrphanStatusMigrationCard
+        canEdit={config}
+        orphanUsage={orphanUsage}
+        enabledItems={enabledItems}
+        migrateTargets={migrateTargets}
+        migratingKey={migratingKey}
+        isDirty={isDirty}
+        onChangeTarget={(fromKey, targetKey) =>
+          setMigrateTargets(prev => ({ ...prev, [fromKey]: targetKey }))
+        }
+        onMigrate={fromKey => void handleMigrate(fromKey)}
+      />
 
-        {/* Dark Sidebar Preview */}
-        <div className="rounded-2xl border border-[#2f3d4a] bg-[#26313b] p-4 space-y-2.5 text-white">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-              实时预览 · 深色侧边栏样式
-            </span>
-            <span className="text-[11px] text-slate-400">
-              {activeScope === 'page' ? '无底色紧凑文字徽章' : '深底高对比胶囊'}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 min-h-[34px] rounded-xl border border-white/10 bg-[#1e2831] p-2.5">
-            {enabledItems.map((st, idx) => (
-              <span key={`${st.key}-dark-${idx}`} className="inline-flex items-center gap-1.5">
-                {st.separatorBefore && idx > 0 && (
-                  <span className="h-4 w-px border-l border-dashed border-slate-600 mx-0.5" />
-                )}
-                {activeScope === 'page' ? (
-                  <span
-                    style={{ color: st.darkTextColor || st.textColor }}
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-xs font-medium ${
-                      st.isStrikethrough ? 'line-through' : ''
-                    }`}
-                  >
-                    <span className="font-bold">{st.mark || '○'}</span>
-                    <span>{st.label}</span>
-                  </span>
-                ) : (
-                  <span
-                    style={{
-                      backgroundColor: st.bgColor,
-                      color: st.textColor,
-                      borderColor:
-                        st.isFilled && st.borderColor === st.bgColor
-                          ? 'rgba(255,255,255,0.32)'
-                          : st.borderColor,
-                    }}
-                    className={`inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 text-xs font-semibold leading-none ${
-                      st.isStrikethrough ? 'border-dashed line-through' : ''
-                    }`}
-                  >
-                    <span className="font-bold">{st.mark || '○'}</span>
-                    <span>{st.label}</span>
-                  </span>
-                )}
-              </span>
-            ))}
-          </div>
-          <p className="text-[11px] text-slate-400">
-            点击下方任意状态行的「12 色预设调色盘」可一键配齐底色、文字色、深色栏高对比文字色与进度条色。
-          </p>
-        </div>
-      </div>
-
-      {orphanUsage.length > 0 && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2">
-          <div className="text-[12px] font-semibold text-amber-900">存量状态迁移</div>
-          <p className="text-[11px] text-amber-800">
-            以下状态已删除或停用，但仍有数据处于该状态（显示为兜底灰色徽标）。可一键迁移到当前启用的状态。
-          </p>
-          {orphanUsage.map(u => (
-            <div key={u.key} className="flex flex-wrap items-center gap-2 text-[12px]">
-              <code className="rounded bg-white px-1.5 py-0.5 border border-amber-200">{u.key}</code>
-              <span className="text-amber-900">{u.count} 条</span>
-              <span className="text-amber-700">→</span>
-              <select disabled={!config}
-                value={migrateTargets[u.key] ?? ''}
-                onChange={e => setMigrateTargets(prev => ({ ...prev, [u.key]: e.target.value }))}
-                className="rounded-lg border border-amber-200 bg-white px-2 py-1"
-              >
-                <option value="">默认状态</option>
-                {enabledItems.map(it => (
-                  <option key={it.key} value={it.key}>
-                    {it.label}（{it.key}）
-                  </option>
-                ))}
-              </select>
-              <Button
-                variant="warning"
-                disabled={!config || migratingKey !== null || isDirty}
-                title={isDirty ? '请先保存当前配置' : undefined}
-                onClick={() => void handleMigrate(u.key)}
-              >
-                {migratingKey === u.key ? '迁移中…' : '批量迁移'}
-              </Button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Status Rows Editor */}
       <div className="space-y-2.5">
-        {currentItems.map((item, idx) => {
-          const isBuiltin = builtinSet.has(item.key);
-          const isEnabled = item.enabled !== false;
-          const isExpanded = expandedRowIdx === idx;
-          const isMarkPickerOpen = markPickerRowIdx === idx;
-
-          return (
-            <div
-              key={`${activeScope}-${idx}`}
-              className={`rounded-2xl border bg-white transition ${
-                !isEnabled
-                  ? 'border-stone-200 bg-stone-50/70 opacity-65'
-                  : item.isDefault
-                    ? 'border-brand/50 shadow-2xs'
-                    : 'border-line'
-              }`}
-            >
-              {item.separatorBefore && (
-                <div className="px-4 py-1 bg-amber-50/60 border-b border-dashed border-amber-200 text-[10.5px] font-medium text-amber-800 rounded-t-2xl">
-                  ── 分组分隔线（菜单中在此状态上方显示虚线分隔） ──
-                </div>
-              )}
-
-              <div className="p-3.5 sm:p-4 space-y-3">
-                {/* Main Row Controls */}
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {/* Reorder Up/Down */}
-                  <div className="inline-flex flex-col rounded-lg border border-stone-200 bg-canvas overflow-hidden shrink-0">
-                    <button aria-label="上移"
-                      type="button"
-                      disabled={!config || idx === 0}
-                      onClick={() => handleMoveRow(idx, -1)}
-                      title="上移"
-                      className="px-1.5 py-0.5 text-stone-500 hover:bg-stone-200/70 hover:text-stone-900 disabled:opacity-30"
-                    >
-                      <ArrowUp className="w-3 h-3" />
-                    </button>
-                    <button aria-label="下移"
-                      type="button"
-                      disabled={!config || idx === currentItems.length - 1}
-                      onClick={() => handleMoveRow(idx, 1)}
-                      title="下移"
-                      className="px-1.5 py-0.5 border-t border-stone-200 text-stone-500 hover:bg-stone-200/70 hover:text-stone-900 disabled:opacity-30"
-                    >
-                      <ArrowDown className="w-3 h-3" />
-                    </button>
-                  </div>
-
-                  {/* Enable / Disable Toggle */}
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer select-none shrink-0">
-                    <input disabled={!config}
-                      type="checkbox"
-                      checked={isEnabled}
-                      onChange={() => handleToggleEnabled(idx)}
-                      className="rounded border-stone-300 text-brand focus:ring-brand"
-                    />
-                    <span className="text-[11px] font-semibold text-stone-600">启用</span>
-                  </label>
-
-                  {/* Default Radio */}
-                  <label
-                    className="inline-flex items-center gap-1 cursor-pointer select-none rounded-lg border border-stone-200 bg-canvas px-2 py-1 shrink-0"
-                    title="新建版本/需求/页面时的默认初始状态"
-                  >
-                    <input disabled={!config}
-                      type="radio"
-                      name={`default-status-${activeScope}`}
-                      checked={Boolean(item.isDefault)}
-                      onChange={() => handleSetDefault(idx)}
-                      className="border-stone-300 text-brand focus:ring-brand"
-                    />
-                    <span className="text-[11px] font-semibold text-stone-700">默认初始态</span>
-                  </label>
-
-                  {usageCount(item.key) > 0 && (
-                    <span
-                      className="inline-flex items-center rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10.5px] font-medium text-sky-800 shrink-0"
-                      title="当前处于该状态的数据条数"
-                    >
-                      {usageCount(item.key)} 条在用
-                    </span>
-                  )}
-                  {item.allowedRoles && item.allowedRoles.length > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2 py-0.5 text-[10.5px] font-medium text-violet-800 shrink-0">
-                      <Lock className="w-3 h-3" />
-                      限 {item.allowedRoles.length} 个角色
-                    </span>
-                  )}
-
-                  {/* Symbol Mark Picker */}
-                  <div className="relative shrink-0">
-                    <Button
-                      disabled={!config}
-                      onClick={() => setMarkPickerRowIdx(isMarkPickerOpen ? null : idx)}
-                      title="点击选择符号图标"
-                    >
-                      <span className="text-sm leading-none">{item.mark || '○'}</span>
-                      <ChevronDown className="w-3 h-3 text-stone-400" />
-                    </Button>
-
-                    {isMarkPickerOpen && (
-                      <div className="ui-pop origin-top-left absolute left-0 top-full mt-1.5 z-30 w-60 rounded-xl border border-line bg-white p-2.5 shadow-xl space-y-2">
-                        <div className="text-[11px] font-semibold text-stone-500">快捷选择符号图标</div>
-                        <div className="grid grid-cols-5 gap-1">
-                          {QUICK_MARKS.map(mk => (
-                            <button
-                              key={mk}
-                              type="button"
-                              onClick={() => {
-                                updateItemAt(idx, { mark: mk });
-                                setMarkPickerRowIdx(null);
-                              }}
-                              className={`h-8 rounded-lg border text-sm font-bold transition ${
-                                item.mark === mk
-                                  ? 'border-brand bg-brand-soft text-brand-ink'
-                                  : 'border-stone-200 bg-white hover:bg-stone-50 text-stone-800'
-                              }`}
-                            >
-                              {mk}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="pt-1 border-t border-stone-100">
-                          <input disabled={!config}
-                            type="text"
-                            value={item.mark ?? ''}
-                            maxLength={4}
-                            onChange={e => updateItemAt(idx, { mark: e.target.value })}
-                            placeholder="自定义符号（如 ★）"
-                            className="w-full rounded-lg border border-stone-200 px-2 py-1 text-xs text-stone-800 focus:border-brand focus:outline-none"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Label Input */}
-                  <div className="flex items-center gap-1.5">
-                    <input disabled={!config}
-                      type="text"
-                      value={item.label}
-                      onChange={e => updateItemAt(idx, { label: e.target.value })}
-                      placeholder="状态名称（如：UI走查中）"
-                      className="w-32 sm:w-36 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-900 focus:border-brand focus:outline-none"
-                    />
-                    <input disabled={!config}
-                      type="text"
-                      value={item.shortLabel ?? ''}
-                      onChange={e => updateItemAt(idx, { shortLabel: e.target.value })}
-                      placeholder="简写（可选）"
-                      title="窄屏简写名称"
-                      className="w-24 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-stone-700 focus:border-brand focus:outline-none"
-                    />
-                  </div>
-
-                  {/* Key Input */}
-                  <div className="relative flex items-center">
-                    {isBuiltin ? (
-                      <span
-                        title="系统内置状态编码已锁定，保证历史数据与跨端协同兼容；可自由修改中文名称、图标和颜色，或取消勾选「启用」隐藏此状态"
-                        className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-stone-100 px-2.5 py-1.5 font-mono text-[11px] text-stone-500"
-                      >
-                        <Lock className="w-3 h-3 text-stone-400" />
-                        <span>{item.key}</span>
-                      </span>
-                    ) : (
-                      <input disabled={!config}
-                        type="text"
-                        value={item.key}
-                        onChange={e =>
-                          updateItemAt(idx, {
-                            key: e.target.value.replace(/[^a-zA-Z0-9_-]/g, ''),
-                          })
-                        }
-                        placeholder="状态编码（如 ui_walkthrough）"
-                        title="状态英文编码（仅限字母、数字、下划线或连字符）"
-                        className="w-36 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 font-mono text-[11px] text-stone-800 focus:border-brand focus:outline-none"
-                      />
-                    )}
-                  </div>
-
-                  {/* Live Single Row Pill Preview */}
-                  <div className="ml-auto flex items-center gap-2">
-                    <span
-                      style={{
-                        backgroundColor: item.bgColor,
-                        color: item.textColor,
-                        borderColor: item.borderColor,
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 text-xs font-semibold leading-none ${
-                        item.isStrikethrough ? 'border-dashed line-through' : ''
-                      }`}
-                    >
-                      <span className="font-bold">{item.mark || '○'}</span>
-                      <span>{item.label || item.key}</span>
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => setExpandedRowIdx(isExpanded ? null : idx)}
-                      className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
-                        isExpanded
-                          ? 'border-brand bg-brand-soft text-brand-ink'
-                          : 'border-stone-200 bg-white text-stone-600 hover:bg-canvas'
-                      }`}
-                    >
-                      <Sliders className="w-3 h-3" />
-                      <span>微调</span>
-                      <ChevronDown data-open={isExpanded} className="ui-chevron ui-chevron-down w-3 h-3" />
-                    </button>
-
-                    {currentItems.length > 1 && (
-                      <Button
-                        variant="danger"
-                        icon={Trash2}
-                        iconOnly
-                        disabled={!config}
-                      onClick={() => handleDeleteRow(idx)}
-                        title="移除此状态项"
-                      />
-                    )}
-                  </div>
-                </div>
-
-                {/* 12 Curated Color Palettes Strip */}
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="text-[11px] font-medium text-stone-400 mr-1">快捷配色：</span>
-                  {PRESET_PALETTES.map(pal => {
-                    const selected =
-                      item.bgColor.toLowerCase() === pal.bgColor.toLowerCase() &&
-                      item.textColor.toLowerCase() === pal.textColor.toLowerCase();
-                    return (
-                      <button
-                        key={pal.id}
-                        type="button"
-                        disabled={!config}
-                      onClick={() => handleApplyPalette(idx, pal)}
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium transition ${
-                          selected
-                            ? 'border-stone-900 bg-stone-900 text-white shadow-2xs'
-                            : 'border-stone-200 bg-canvas/70 text-stone-700 hover:bg-stone-100'
-                        }`}
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
-                          style={{ backgroundColor: pal.swatch }}
-                        />
-                        <span>{pal.name}</span>
-                        {selected && <Check className="w-2.5 h-2.5" />}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Expandable Fine-Tuning Drawer */}
-                <StatusItemFineTuningDrawer
-                  open={isExpanded}
-                  disabled={!config}
-                  item={item}
-                  isBuiltin={isBuiltin}
-                  isSavedKey={savedKeys.has(item.key)}
-                  usageCount={usageCount(item.key)}
-                  isDirty={isDirty}
-                  saving={saving}
-                  memberRoles={memberRoles}
-                  onPatch={patch => updateItemAt(idx, patch)}
-                  onRenameKey={key => void handleRenameKey(key)}
-                />
-              </div>
-            </div>
-          );
-        })}
+        {currentItems.map((item, idx) => (
+          <StatusRowCard
+            key={`${activeScope}-${idx}`}
+            activeScope={activeScope}
+            item={item}
+            idx={idx}
+            totalCount={currentItems.length}
+            canEdit={config}
+            isBuiltin={builtinSet.has(item.key)}
+            isSavedKey={savedKeys.has(item.key)}
+            usageCount={usageCount(item.key)}
+            isDirty={isDirty}
+            saving={saving}
+            isExpanded={expandedRowIdx === idx}
+            isMarkPickerOpen={markPickerRowIdx === idx}
+            memberRoles={memberRoles}
+            onMoveRow={handleMoveRow}
+            onToggleEnabled={handleToggleEnabled}
+            onSetDefault={handleSetDefault}
+            onToggleMarkPicker={rowIdx =>
+              setMarkPickerRowIdx(markPickerRowIdx === rowIdx ? null : rowIdx)
+            }
+            onCloseMarkPicker={() => setMarkPickerRowIdx(null)}
+            onToggleExpanded={rowIdx =>
+              setExpandedRowIdx(expandedRowIdx === rowIdx ? null : rowIdx)
+            }
+            onPatchItem={updateItemAt}
+            onApplyPalette={handleApplyPalette}
+            onDeleteRow={handleDeleteRow}
+            onRenameKey={key => void handleRenameKey(key)}
+          />
+        ))}
       </div>
     </div>
   );

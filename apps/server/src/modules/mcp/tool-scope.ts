@@ -124,6 +124,7 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
   get_project_context_pack: 'read',
   get_project_architecture: 'read',
   check_architecture_impact: 'read',
+  propose_architecture_adr: 'product',
   search_project_knowledge: 'read',
   get_workbench_skill: 'read',
   get_project_evidence: 'read',
@@ -167,7 +168,8 @@ const INTERNAL_MEMBER_ROLES: ReadonlySet<string> = new Set([
 
 const INTERNAL_ARCHITECTURE_TOOLS: ReadonlySet<string> = new Set([
   'get_project_architecture',
-  'check_architecture_impact'
+  'check_architecture_impact',
+  'propose_architecture_adr'
 ]);
 
 /**
