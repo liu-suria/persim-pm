@@ -1,10 +1,14 @@
 import { useMemo } from 'react';
-import { defaultShellProfile, familyKey, type EndpointKind, type NavContext } from '@persim/shared';
+import { defaultShellProfile, familyKey, resolveViewTarget, type EndpointKind, type NavContext } from '@persim/shared';
 import { DeviceShell } from '../../components/DeviceShell';
 import { FrameContent } from './FrameContent';
 import { useNavigateBridge } from './useNavigateBridge';
 import { MobilePageSpecPanel } from '../MobilePageSpecPanel';
 import type { PrototypeStageModel } from './usePrototypeStageModel';
+
+/** Module-level back stack for click-through navigation across single-screen mobile pages. */
+const mobileNavHistory: Array<{ pageId: string; entryFile?: string }> = [];
+const MAX_MOBILE_NAV_HISTORY = 50;
 
 export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
   const {
@@ -19,6 +23,12 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
     canEditSpec,
     onSpecSaved,
     onSelectPage,
+    pageEntries,
+    activeEntryFile,
+    setActiveEntryFile,
+    syncEntryParamInUrl,
+    openSingleScreen,
+    prevFlowScreen,
     frameMode,
     rawOuterW,
     rawOuterH,
@@ -58,10 +68,46 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
   useNavigateBridge({
     pageId: page.id,
     context: navCatalog.context,
-    onResolved: res => {
-      if (res.ok && res.pageId !== page.id) {
-        onSelectPage(res.pageId);
+    onBack: () => {
+      const fallback = pageEntries[0];
+      if (fallback && activeEntryFile && activeEntryFile !== fallback.file) {
+        setActiveEntryFile(fallback.file);
+        syncEntryParamInUrl(fallback.file);
+        return;
       }
+      const prev = mobileNavHistory.pop();
+      if (prev) {
+        openSingleScreen(prev.pageId, prev.entryFile ?? null);
+        return;
+      }
+      if (prevFlowScreen) {
+        openSingleScreen(prevFlowScreen.pageId);
+        return;
+      }
+      if (fallback) {
+        setActiveEntryFile(fallback.file);
+        syncEntryParamInUrl(fallback.file);
+      }
+    },
+    onResolved: res => {
+      if (!res.ok) return;
+      if (res.pageId === page.id) {
+        if (!res.viewKey) return;
+        const matched = resolveViewTarget(
+          pageEntries.map(e => ({ key: e.file.replace(/\.html$/i, ''), code: e.code, entry: e })),
+          res.viewKey
+        )?.entry;
+        if (matched) {
+          setActiveEntryFile(matched.file);
+          syncEntryParamInUrl(matched.file);
+        }
+        return;
+      }
+      mobileNavHistory.push({ pageId: page.id, entryFile: activeEntryFile || undefined });
+      if (mobileNavHistory.length > MAX_MOBILE_NAV_HISTORY) {
+        mobileNavHistory.splice(0, mobileNavHistory.length - MAX_MOBILE_NAV_HISTORY);
+      }
+      openSingleScreen(res.pageId, res.viewKey);
     },
   });
 

@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import { Maximize2 } from 'lucide-react';
 import type { EndpointKind, FlowNodeRole } from '@persim/shared';
 import type { PendingPin, ReviewAnnotation } from '../types';
@@ -99,6 +99,18 @@ export function FlowCanvasPageCard({
       entryFile: entry,
     });
   };
+  const handlePhonePinKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!pinMode || !onCapturePin) return;
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    e.stopPropagation();
+    onCapturePin({
+      xPct: 50,
+      yPct: 50,
+      pageId: displayPageId,
+      entryFile: entry,
+    });
+  };
 
   const hasProminentRoleFrame = !assetMapMode && (isPreviewingNewer || role === 'new' || role === 'modified');
   const roleShellBezel = hasProminentRoleFrame
@@ -164,7 +176,7 @@ export function FlowCanvasPageCard({
             type="button"
             onClick={e => {
               e.stopPropagation();
-              onOpenSingle(pageId);
+              onOpenSingle(displayPageId);
             }}
             title="双击或点击进入全屏单屏精审"
             className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-800"
@@ -252,7 +264,9 @@ export function FlowCanvasPageCard({
             <div
               role="button"
               tabIndex={0}
+              aria-label={`在 ${displayCode} ${page.title} 上打点评论`}
               onClick={handlePhonePinClick}
+              onKeyDown={handlePhonePinKeyDown}
               title={`点击在 ${displayCode} ${page.title} 上打点`}
               className="absolute inset-0 z-30 cursor-crosshair bg-amber-400/[0.06] transition hover:bg-amber-400/[0.15]"
             />

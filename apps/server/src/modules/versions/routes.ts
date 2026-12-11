@@ -10,6 +10,7 @@ import {
   isValidProjectStatus
 } from '../project-config/status-config.js';
 import { CommandError } from '../../utils/command.js';
+import { runTransaction } from '../../db/connection.js';
 
 
 function requestedBindings(app: FastifyInstance, projectId: string, input: unknown): string[] {
@@ -87,8 +88,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
     const sortOrder = typeof body.sortOrder === 'number' ? body.sortOrder : Number(maxSort.m ?? 0) + 1;
     const reqIds = requestedBindings(app, project.id, body.requirementIds ?? []);
 
-    app.db.exec('BEGIN');
-    try {
+    runTransaction(app.db, () => {
       app.db
         .prepare(
           `INSERT INTO project_versions
@@ -117,12 +117,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
       for (const reqId of reqIds) {
         bindStmt.run(id, reqId, project.id);
       }
-
-      app.db.exec('COMMIT');
-    } catch (err) {
-      app.db.exec('ROLLBACK');
-      throw err;
-    }
+    });
 
     const created = listProjectVersionsWithBindings(app.db, project.id).find(v => v.id === id);
     if (!created) return reply.code(500).send({ error: '保存后未找到该版本' });
@@ -176,8 +171,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
 
     const now = nowIso();
     let draftRequirementCodes: string[] = [];
-    app.db.exec('BEGIN');
-    try {
+    runTransaction(app.db, () => {
       app.db
         .prepare(
           `UPDATE project_versions
@@ -237,12 +231,7 @@ export async function registerVersionRoutes(app: FastifyInstance): Promise<void>
           draftRequirementCodes = draftRows.map(r => r.code);
         }
       }
-
-      app.db.exec('COMMIT');
-    } catch (err) {
-      app.db.exec('ROLLBACK');
-      throw err;
-    }
+    });
 
     const updated = listProjectVersionsWithBindings(app.db, project.id).find(v => v.id === existing.id);
     if (!updated) return reply.code(500).send({ error: '保存后未找到该版本' });

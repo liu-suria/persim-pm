@@ -1,6 +1,6 @@
 import { reviewStatusMenuOpener } from '../status-menu-event';
 import { reviewRenderHref } from '../../lib/review-links';
-import { resolvePageEntryCodes } from '@persim/shared';
+import { resolvePageEntryCodes, resolveViewTarget } from '@persim/shared';
 import type { PrototypeStageProps } from './prototype-stage-props';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { normalizePageEntries } from '../page-entry-alignment';
@@ -25,6 +25,7 @@ import { useCenterActiveTab, useMobileFitZoom, usePrototypeNavigateMessages } fr
  * or stepping Prev/Next inside single-screen mode.
  */
 let modulePendingSinglePageId: string | null = null;
+let modulePendingSingleEntry: string | null = null;
 
 
 export function usePrototypeStageModel(props: PrototypeStageProps) {
@@ -112,9 +113,16 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     [queryParams, page.id, page.code, requirement?.id, requirement?.code, pageEntries]
   );
 
-  const [activeEntryFile, setActiveEntryFile] = useState<string>(
-    () => entryFromUrl()?.file ?? pageEntries[0]?.file ?? ''
-  );
+  const [activeEntryFile, setActiveEntryFile] = useState<string>(() => {
+    if (modulePendingSinglePageId === page.id && modulePendingSingleEntry) {
+      const matched = resolveViewTarget(
+        pageEntries.map(e => ({ key: e.file.replace(/\.html$/i, ''), code: e.code, entry: e })),
+        modulePendingSingleEntry
+      )?.entry;
+      if (matched) return matched.file;
+    }
+    return entryFromUrl()?.file ?? pageEntries[0]?.file ?? '';
+  });
   const flowStage = useFlowStageState({ page, requirement, endpoint, requirementFlows, preferredFlowId, viewMode });
   const { matchingRequirementFlows, activeRequirementFlow, prevFlowScreen, nextFlowScreen } = flowStage;
 
@@ -131,6 +139,7 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   useEffect(() => {
     if (preferredFlowId && matchingRequirementFlows.length > 0) {
       modulePendingSinglePageId = null;
+      modulePendingSingleEntry = null;
       setMobileDisplay('storyboard');
     }
   }, [preferredFlowId, matchingRequirementFlows.length, setMobileDisplay]);
@@ -163,14 +172,29 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
   const syncEntryParamInUrl = useCallback((entryVal: string | null) => replaceUrlSearchParam('entry', entryVal), []);
 
   const openSingleScreen = useCallback(
-    (targetPageId: string) => {
-      modulePendingSinglePageId = targetPageId;
-      setMobileDisplay('single');
-      if (targetPageId !== page.id) {
-        onSelectPage(targetPageId);
+    (targetPageId: string, targetView?: string | null) => {
+      if (targetPageId === page.id) {
+        modulePendingSinglePageId = null;
+        modulePendingSingleEntry = null;
+        setMobileDisplay('single');
+        if (targetView) {
+          const matched = resolveViewTarget(
+            pageEntries.map(e => ({ key: e.file.replace(/\.html$/i, ''), code: e.code, entry: e })),
+            targetView
+          )?.entry;
+          if (matched) {
+            setActiveEntryFile(matched.file);
+            syncEntryParamInUrl(matched.file);
+          }
+        }
+        return;
       }
+      modulePendingSinglePageId = targetPageId;
+      modulePendingSingleEntry = targetView ?? null;
+      setMobileDisplay('single');
+      onSelectPage(targetPageId);
     },
-    [page.id, onSelectPage, setMobileDisplay]
+    [page.id, pageEntries, onSelectPage, setMobileDisplay, syncEntryParamInUrl]
   );
 
   const selectEntryFile = useCallback((file: string) => {
@@ -219,21 +243,35 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
 
     if (matchedUrlEntry) {
       modulePendingSinglePageId = null;
+      modulePendingSingleEntry = null;
       setActiveEntryFile(matchedUrlEntry.file);
       setMobileDisplay('single');
       // The parent writes the selected page to history in this commit. Save its entry afterwards.
       const frame = requestAnimationFrame(() => syncEntryParamInUrl(matchedUrlEntry.file));
       return () => cancelAnimationFrame(frame);
+    } else if (modulePendingSinglePageId === page.id) {
+      const pendingEntry = modulePendingSingleEntry;
+      modulePendingSinglePageId = null;
+      modulePendingSingleEntry = null;
+      setMobileDisplay('single');
+      const matchedPending = pendingEntry
+        ? resolveViewTarget(
+            pageEntries.map(e => ({ key: e.file.replace(/\.html$/i, ''), code: e.code, entry: e })),
+            pendingEntry
+          )?.entry
+        : undefined;
+      if (matchedPending) {
+        setActiveEntryFile(matchedPending.file);
+        const frame = requestAnimationFrame(() => syncEntryParamInUrl(matchedPending.file));
+        return () => cancelAnimationFrame(frame);
+      }
+      syncEntryParamInUrl(null);
+      setActiveEntryFile(pageEntries[0]?.file ?? '');
     } else {
       syncEntryParamInUrl(null);
       const firstFile = pageEntries[0]?.file ?? '';
       setActiveEntryFile(firstFile);
-      if (modulePendingSinglePageId === page.id) {
-        modulePendingSinglePageId = null;
-        setMobileDisplay('single');
-      } else {
-        setMobileDisplay(matchingRequirementFlows.length > 0 ? 'storyboard' : 'single');
-      }
+      setMobileDisplay(matchingRequirementFlows.length > 0 ? 'storyboard' : 'single');
     }
   }, [page.id, queryParams, pageEntries, entryFromUrl, syncEntryParamInUrl, matchingRequirementFlows.length]);
 

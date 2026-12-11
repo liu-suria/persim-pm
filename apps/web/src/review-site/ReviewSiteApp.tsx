@@ -1,4 +1,5 @@
 import { PROJECT_ROUTE_LABELS } from '../types/nav';
+import { copyText } from '../lib/clipboard';
 import { reviewLoginPalette } from '../lib/brand';
 import { ReadError } from '../components/ui/ReadError';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -158,14 +159,9 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
         keywords: 'copy link share url 分享 链接 复制',
         onRun: () => {
           const href = window.location.href;
-          if (navigator.clipboard?.writeText) {
-            void navigator.clipboard
-              .writeText(href)
-              .then(() => m.showToast('已复制当前页分享链接'))
-              .catch(() => m.showToast('复制失败，请手动复制地址栏链接'));
-          } else {
-            m.showToast('当前环境不支持自动复制，请手动复制地址栏链接');
-          }
+          void copyText(href).then((ok) => {
+            m.showToast(ok ? '已复制当前页分享链接' : '复制失败，请手动复制地址栏链接');
+          });
         },
       },
       ...viewTabs

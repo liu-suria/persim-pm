@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
 import { readPackageFile } from './package-store.js';
 import { isPagePackage, resolvePagePackage } from './page-source.js';
-import { activeReviewSnapshot } from '../review-access/snapshot-store.js';
+import { activeReviewSnapshot, snapshotRows } from '../review-access/snapshot-store.js';
 import { GUEST_COOKIE_NAME, verifyGuestCookie } from '../review-access/guest-session.js';
 import { canViewUnconfirmedDrafts, resolveReviewActor } from '../review-access/review-actor.js';
 import { resolveSharedAsset } from './shared-assets.js';
@@ -50,7 +50,7 @@ export function registerPrototypeV2Routes(app: FastifyInstance, options: { requi
     const cacheControl =
       version === 'latest'
         ? 'no-cache'
-        : 'public, max-age=31536000, immutable';
+        : 'private, max-age=31536000, immutable';
 
     reply
       .header('ETag', etag)
@@ -81,32 +81,37 @@ export function registerPrototypeV2Routes(app: FastifyInstance, options: { requi
       return reply.code(400).send({ error: '无效的资源路径' });
     }
 
-    const page = app.db
+    const snapshot = activeReviewSnapshot(app.db, project.id);
+    const livePage = app.db
       .prepare('SELECT id, requirement_id FROM pages WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
       .get(request.params.pageId, project.id) as { id: string; requirement_id: string } | undefined;
-    if (!page) return reply.code(404).send({ error: '页面不存在' });
+    const snapshotPage = snapshot
+      ? snapshotRows(snapshot, 'pages').find((p) => p.id === request.params.pageId)
+      : undefined;
 
-    const snapshot = activeReviewSnapshot(app.db, project.id);
     const actorInfo = resolveReviewActor(app.db, request, project.id, snapshot?.manifest.catalog);
-    if (actorInfo.allowedRequirementIds && !actorInfo.allowedRequirementIds.has(String(page.requirement_id))) {
-      return reply.code(403).send({ error: '无权查看该页面' });
-    }
     const guestSession = verifyGuestCookie(request.cookies?.[GUEST_COOKIE_NAME], project.id);
     const draftsAllowed = canViewUnconfirmedDrafts(actorInfo, {
       requireAuth: options.requireAuth,
       guestSession,
       reviewHost: Boolean(request.reviewSiteProjectId),
     });
+    const useSnapshot = Boolean(snapshot && (!draftsAllowed || !livePage));
+    const page = useSnapshot ? snapshotPage : livePage;
+    if (!page) return reply.code(404).send({ error: '页面不存在' });
+    if (actorInfo.allowedRequirementIds && !actorInfo.allowedRequirementIds.has(String(page.requirement_id))) {
+      return reply.code(403).send({ error: '无权查看该页面' });
+    }
     // Exactly the package the page render shows this reader (resolvePagePackage); `?pkg=` may only name it.
     const source = resolvePagePackage(app.db, {
       projectId: project.id,
-      pageId: page.id,
-      snapshot: draftsAllowed ? undefined : snapshot,
+      pageId: String(page.id),
+      snapshot: useSnapshot ? snapshot : undefined,
       draftsAllowed,
     });
     if (!source.ok) return reply.code(source.status).send({ error: source.error });
     const requestedPkg = request.query?.pkg?.trim();
-    if (requestedPkg && requestedPkg !== source.packageId && !(draftsAllowed && isPagePackage(app.db, requestedPkg, project.id, page.id))) {
+    if (requestedPkg && requestedPkg !== source.packageId && !(draftsAllowed && isPagePackage(app.db, requestedPkg, project.id, String(page.id)))) {
       return reply.code(404).send({ error: '页面包不存在' });
     }
     const packageId = requestedPkg || source.packageId;

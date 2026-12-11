@@ -348,7 +348,7 @@ description: Persim（persim-pm v${workbenchVersion}）Product MCP 协同技能�
 基线任务：\`clarify\` → \`requirements\` → \`business\` → \`prototype\` → \`prd\` → \`verify\`
 
 1. **① 明确目标（拉取上下文与范围确认）**
-   - 调用 \`list_work_orders\` / \`get_work_order_relay\` 定位目标工单并读取阶段上下文、工作台通用规范（\`projectSpecs.workbenchStandards\`，全项目默认遵守，项目 \`specs\` 为其补充特例）、端级锁定配色（\`projectSpecs.endpointStyleKits\`）、10 类标准原子控件契约（\`atomicControls\`）与 **Field Registry**；如本端已发布自定义界面库，再按需调用 \`get_ui_library\` 获取场景与组件。
+   - 调用 \`list_work_orders\` / \`get_work_order_relay\` 定位目标工单并读取阶段上下文、工作台通用规范（\`projectSpecs.workbenchStandards\`，全项目默认遵守，项目 \`specs\` 为其补充特例）、端级锁定配色（\`projectSpecs.endpointStyleKits\`）、18 类标准原子控件契约（10 通用/移动端 + 8 PC 后台，\`atomicControls\`）与 **Field Registry**；如本端已发布自定义界面库，再按需调用 \`get_ui_library\` 获取场景与组件。
    - 制作或改版原型时严格遵循「端级配色固化 + 端级原子控件库（\`data-ctrl\` + \`data-slot\`）」：严禁写死与端主色冲突的历史色值或覆盖 \`:root\` 端 Token，严禁写 \`!important\` 或旧壳层类名；顶栏统一单行居中 \`16px/600\`、Tab 统一透明底下划线式、主按钮统一圆角留白、开关保留 \`::after\` 白色滑块，且改版存量页严禁丢失原有业务字段、状态徽章与子视图。
    - 若 \`relay.stepExecutions\` 处于激活状态，先调用 \`execute_work_order_step(action="claim")\` 认领当前步骤并获取 \`attemptId\`（后续所有写工具须携带该 \`attemptId\`），并配合 \`advance_work_order_task(action="start_task")\` 推进任务；每轮业务澄清调用 \`record_work_order_conversation\` 留痕；负责人明确同意制作后，用 \`ownerConfirmation\` 转录答复并调用 \`confirm_work_order_scope\` 锁定交付清单并进入制作完善阶段。
 
@@ -394,7 +394,7 @@ description: Persim（persim-pm v${workbenchVersion}）Product MCP 协同技能�
 
 ## 5. \`.ui-*\` 固化设计系统与 Field Registry 口径
 
-- **标准容器与控件**：优先复用平台自动注入的 \`:root\` \`--ui-*\` 变量与 \`.ui-page\`、\`.ui-card\`、\`.ui-topbar\`、\`.ui-btn-*\`、\`.ui-input\`、\`.ui-select\`、\`.ui-filter-bar\` / \`.ui-filter-more\`、\`.ui-tabs\`、\`.ui-table\`、\`.ui-num\`、\`.ui-badge-*\`、\`.ui-kpi-grid\`、\`.ui-pagination\`。
+- **标准容器与控件**：移动端与通用页优先复用平台自动注入的 \`:root\` \`--ui-*\` 变量与 \`.ui-page\`、\`.ui-card\`、\`.ui-topbar\`、\`.ui-btn-*\`、\`.ui-input\`、\`.ui-select\`、\`.ui-filter-bar\` / \`.ui-filter-more\`、\`.ui-tabs\`、\`.ui-table\`、\`.ui-num\`、\`.ui-badge-*\`、\`.ui-kpi-grid\`、\`.ui-pagination\`；PC 后台列表页统一用 \`persim-protable-filter\`，严禁混用 \`.ui-filter-bar\` / \`.ui-tabs\`。
 - **Field Registry 6 种展示样式（\`displayStyle\`）**：\`link_primary\`（主色等宽可点击单号）、\`monospace\`（等宽编码）、\`right_tabular\`（右对齐等宽金额/数量）、\`badge\`（状态枚举胶囊）、\`masked\`（隐私脱敏展示，如 \`138****4521\`）、\`plain\`（标准正文）。
 `;
 }

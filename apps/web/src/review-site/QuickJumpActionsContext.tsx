@@ -9,7 +9,7 @@ export interface QuickJumpAction {
   onRun: () => void;
 }
 
-export const QuickJumpActionsContext = createContext<QuickJumpAction[]>([]);
+const QuickJumpActionsContext = createContext<QuickJumpAction[]>([]);
 
 export function useQuickJumpActions(): QuickJumpAction[] {
   return useContext(QuickJumpActionsContext);

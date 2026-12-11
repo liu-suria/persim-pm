@@ -57,6 +57,8 @@ export const UI_TOKEN_SPECS: readonly UiTokenSpec[] = [
   t('textSecondary', '--ui-text-secondary', '次文字', 'neutral', false),
   t('textTertiary', '--ui-text-tertiary', '辅助文字', 'neutral', false),
   t('textDisabled', '--ui-text-disabled', '禁用文字', 'neutral', false),
+  t('queryBg', '--ui-query-bg', '查询按钮底色', 'neutral', false),
+  t('queryBgHover', '--ui-query-bg-hover', '查询按钮悬停底色', 'neutral', false),
 
   t('success', '--ui-success', '成功', 'semantic', true),
   t('successSoft', '--ui-success-soft', '成功浅底', 'semantic', false),
@@ -317,6 +319,8 @@ const FORMULAS: Array<[string, Formula]> = [
   ['textSecondary', v => mixHex(v.textPrimary!, v.cardBg!, 0.3)],
   ['textTertiary', v => mixHex(v.textPrimary!, v.cardBg!, 0.5)],
   ['textDisabled', v => mixHex(v.textPrimary!, v.cardBg!, 0.7)],
+  ['queryBg', v => mixHex(v.textPrimary!, v.cardBg!, 0.16)],
+  ['queryBgHover', v => darken(v.queryBg!, 0.25)],
   ['successSoft', v => mixHex(v.success!, v.cardBg!, 0.92)],
   ['successLine', v => mixHex(v.success!, v.cardBg!, 0.78)],
   ['warningSoft', v => mixHex(v.warning!, v.cardBg!, 0.92)],

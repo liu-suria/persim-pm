@@ -290,7 +290,7 @@ export function confirmMilestoneInTx(
         dispatchRoutedNotification(db, {
           projectId,
           eventKey: 'page_updated',
-          title: `原型页面更新：${prevPage.code} ${prevPage.title}（v${nextVersion}）`,
+          title: `原型页面更新：${displayCode} ${prevPage.title}（v${nextVersion}）`,
           body: note.trim() || `${confirmedBy} 定稿发布了最新原型版本 ${resolvedLabel}`,
           targetTab: 'requirements',
           targetId: entityId,

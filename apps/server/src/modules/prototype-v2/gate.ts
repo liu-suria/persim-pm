@@ -126,7 +126,7 @@ function addIssue(
   else warnings.push(issue);
 }
 
-/** Runs all 17 atomic prototype v2 gate rules for the given stage (§7). */
+/** Runs all 21 atomic prototype v2 gate rules for the given stage (§7). */
 export function runGate(stage: GateStage, artifact: GateArtifact): GateReport {
   return inspectGate(stage, artifact).report;
 }

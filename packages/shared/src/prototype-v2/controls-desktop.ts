@@ -408,7 +408,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
     slots: ['header', 'body', 'footer'],
     rules: [
       '弹窗底部统一右对齐「取消在左、确认/主操作在右」',
-      '高危删除/停用/驳回确认按钮统一使用实心红底白字 #DC2626，确保高对比度',
+      '高危删除/停用/驳回确认按钮统一使用 data-variant="danger-solid" 实心红底白字（var(--ui-danger) / #DC2626），确保高对比度',
       '弹窗汇总页严禁出现「仅供查看 / 不保存数据 / 便于开发核对」等原型元文案',
     ],
     htmlSnippet: `<section data-ctrl="modal-specimen">
@@ -416,7 +416,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   <div data-slot="body"><p>停用后该配置将不再向客户端展示，确认继续吗？</p></div>
   <footer data-slot="footer">
     <button type="button" data-ctrl="button" data-size="sm">取消</button>
-    <button type="button" data-ctrl="button" data-variant="danger" data-size="sm">确认停用</button>
+    <button type="button" data-ctrl="button" data-variant="danger-solid" data-size="sm">确认停用</button>
   </footer>
 </section>`,
     css: `[data-ctrl="modal-specimen"] {

@@ -455,6 +455,7 @@ export async function registerProductMcpServer(
         if (
           // Page tools write atomic v2 heads only (never a legacy page folder), in one transaction.
           toolName === 'create_or_update_page' || toolName === 'save_page_draft' ||
+          toolName === 'delete_page' ||
           toolName === 'accept_work_order' || toolName === 'submit_work_order' ||
           toolName === 'resolve_work_order_annotation' ||
           toolName === 'get_proposal_invitation' || toolName === 'submit_proposal' ||
@@ -465,7 +466,9 @@ export async function registerProductMcpServer(
           toolName === 'save_prd_draft' ||
           toolName === 'link_requirement_context_pages' ||
           toolName === 'upsert_page_flow_rules' ||
+          toolName === 'save_requirement_flow' ||
           toolName === 'update_endpoint_theme' ||
+          toolName === 'report_missing_ui_component' ||
           toolName === 'import_or_update_ui_library' ||
           toolName === 'publish_ui_library'
         ) {

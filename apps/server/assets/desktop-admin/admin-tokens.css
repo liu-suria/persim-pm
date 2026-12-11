@@ -25,7 +25,7 @@
 
   /* Motion Token Bridge (reads FROM platform spring/ease tokens; never overrides --ui-* or platform tokens) */
   --motion-spring-snap: var(--spring-snap, cubic-bezier(0.23, 1, 0.32, 1));
-  --motion-spring-snap-dur: var(--spring-snap-duration, 220ms);
+  --motion-spring-snap-dur: var(--spring-snap-duration, 229ms);
   --motion-spring-glide: var(--spring-glide, cubic-bezier(0.23, 1, 0.32, 1));
   --motion-spring-glide-dur: var(--spring-glide-duration, 320ms);
   --motion-ease-out: var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));

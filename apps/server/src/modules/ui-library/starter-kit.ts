@@ -34,28 +34,30 @@ const ADMIN_COMPONENTS: UiLibraryComponentDoc[] = [
     code: 'admin.filter-bar',
     name: '筛选栏',
     category: '筛选',
-    purpose: '列表页顶部筛选；常用条件一行，低频条件收进"更多条件"原地展开',
-    html: `<form class="ui-filter-bar" data-ui="admin.filter-bar" onsubmit="return false;">
-  <div class="ui-filter-row" data-ui-slot="fields">
-    <input class="ui-input" placeholder="单号 / 手机号" />
-    <select class="ui-select"><option>全部状态</option><option>待处理</option><option>已完成</option></select>
-    <button class="ui-btn ui-btn-primary" type="button">查询</button>
-    <button class="ui-btn" type="reset">重置</button>
-    <button class="ui-btn ui-btn-ghost" type="button" onclick="var p=this.closest('form').querySelector('.ui-filter-more');p.hidden=!p.hidden;this.textContent=p.hidden?'更多条件 ▾':'收起条件 ▴'">更多条件 ▾</button>
+    purpose: 'PC 后台列表页顶部 ProTable v3.1 筛选栏；常用条件一行，深色查询按钮，低频条件收进"更多条件"原地展开',
+    html: `<form class="filter persim-protable-filter" data-ui="admin.filter-bar" data-ctrl="filter-bar" onsubmit="return false;">
+  <div data-ui-slot="fields" style="display:contents;">
+    <label class="field keyword persim-filter-field" data-filter-type="input-keyword"><span>单号 / 手机号</span><input type="text" name="query" placeholder="输入单号或手机号" /></label>
+    <label class="field persim-filter-field" data-filter-type="select-sm"><span>状态</span><select name="state"><option value="">全部状态</option><option value="pending">待处理</option><option value="done">已完成</option></select></label>
   </div>
-  <div class="ui-filter-more" data-ui-slot="more" hidden>
-    <input class="ui-input" type="date" aria-label="开始日期" />
+  <div class="persim-filter-actions">
+    <button type="submit" class="primary sem-btn-query" data-ctrl="button" data-variant="query">查询</button>
+    <button type="reset" class="secondary sem-btn-neutral" data-action="reset">重置</button>
+    <button type="button" class="secondary sem-btn-neutral" data-action="toggle-more" aria-expanded="false">更多条件 ▾</button>
+  </div>
+  <div class="persim-filter-more" data-ui-slot="more" hidden>
+    <label class="field persim-filter-field" data-filter-type="date"><span>开始日期</span><input type="date" name="startDate" /></label>
   </div>
 </form>`,
-    css: '.ui-filter-more[hidden] { display: none; }',
+    css: '.persim-filter-more[hidden] { display: none; }',
     slots: [
-      { name: 'fields', description: '常用条件（最多 4 个）+ 查询/重置/更多条件按钮，按钮顺序固定' },
-      { name: 'more', description: '低频条件，默认收起' }
+      { name: 'fields', description: '常用条件（最多 4 个）+ 深色查询/重置/更多条件按钮，按钮顺序固定' },
+      { name: 'more', description: '低频条件，默认收起，由脚本事件接管展开收起' }
     ],
     states: {
-      disabled: `<form class="ui-filter-bar" data-ui="admin.filter-bar"><div class="ui-filter-row"><input class="ui-input" placeholder="单号 / 手机号" disabled /><button class="ui-btn ui-btn-primary" type="button" disabled>查询</button></div></form>`
+      disabled: `<form class="filter persim-protable-filter" data-ui="admin.filter-bar" data-ctrl="filter-bar"><label class="field keyword persim-filter-field"><span>单号 / 手机号</span><input type="text" placeholder="输入单号或手机号" disabled /></label><div class="persim-filter-actions"><button type="submit" class="primary sem-btn-query" data-ctrl="button" data-variant="query" disabled>查询</button></div></form>`
     },
-    devNotes: '对应 FilterBar；查询条件同步到 URL'
+    devNotes: '遵循 ProTable v3.1 契约（persim-protable-filter + 深色查询按钮）；严禁内联 onclick，查询条件同步到 URL'
   }),
   comp({
     code: 'admin.data-table',
@@ -99,15 +101,16 @@ const ADMIN_COMPONENTS: UiLibraryComponentDoc[] = [
   }),
   comp({
     code: 'admin.tabs',
-    name: '标签页',
+    name: '详情/抽屉子标签',
     category: '导航',
-    purpose: '同一列表按状态分组切换，标签后带数量',
+    purpose: '仅用于详情页（detail）或侧滑抽屉（drawer）内的信息分块子标签；严禁用于列表页状态切换（ProTable 列表页统一用筛选栏状态下拉）',
     html: `<div class="ui-tabs" data-ui="admin.tabs" data-ui-slot="tabs">
-  <button class="ui-tab active" type="button">全部 (159)</button>
-  <button class="ui-tab" type="button">待处理 (18)</button>
-  <button class="ui-tab" type="button">已完成 (141)</button>
+  <button class="ui-tab active" type="button">基础信息</button>
+  <button class="ui-tab" type="button">关联明细 (3)</button>
+  <button class="ui-tab" type="button">操作日志</button>
 </div>`,
-    slots: [{ name: 'tabs', description: '3~6 个标签' }]
+    slots: [{ name: 'tabs', description: '详情/抽屉内 2~5 个信息分块子标签' }],
+    devNotes: '仅限 detail 详情页或 drawer 抽屉内部使用；PC 后台列表页严禁使用标签页切换状态，统一通过 persim-protable-filter 状态下拉筛选'
   }),
   comp({
     code: 'admin.kpi-row',
@@ -578,7 +581,7 @@ const APP_COMPONENTS: UiLibraryComponentDoc[] = [
     html: `<header class="ui-topbar" data-ui="app.nav-bar" style="padding:0 var(--ui-sp-4);">
   <button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" aria-label="返回">‹</button>
   <strong data-ui-slot="title">订单详情</strong>
-  <span style="width:88px;"></span>
+  <span style="width:var(--persim-capsule-inset, 88px);"></span>
 </header>`,
     slots: [{ name: 'title', description: '页面标题，不超过 8 个字' }]
   }),
@@ -767,7 +770,7 @@ const APP_SCENES: UiLibrarySceneDoc[] = [
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>我的订单</title>
 <style>* { box-sizing: border-box; } body { margin: 0; }</style></head>
 <body class="ui-page" data-ui-scene="app.list">
-  <header class="ui-topbar" data-ui="app.nav-bar" data-ui-block="nav" style="padding:0 var(--ui-sp-4);"><button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" aria-label="返回">‹</button><strong>我的订单</strong><span style="width:88px;"></span></header>
+  <header class="ui-topbar" data-ui="app.nav-bar" data-ui-block="nav" style="padding:0 var(--ui-sp-4);"><button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" aria-label="返回">‹</button><strong>我的订单</strong><span style="width:var(--persim-capsule-inset, 88px);"></span></header>
   <div class="ui-tabs" data-ui="app.tabs" style="background:var(--ui-card-bg);padding:0 var(--ui-sp-3);"><button class="ui-tab active" type="button">全部</button><button class="ui-tab" type="button">待上门</button></div>
   <main data-ui-block="list" style="padding:var(--ui-sp-3);display:grid;gap:var(--ui-sp-3);">
     <article class="ui-card" data-ui="app.card" style="display:grid;gap:var(--ui-sp-2);"><div style="display:flex;justify-content:space-between;align-items:center;"><strong>空调深度清洗</strong><span class="ui-badge ui-badge-warning">待上门</span></div><div style="color:var(--ui-text-secondary);font-size:var(--ui-fs-sm);">预约 11-28 14:00 · 朝阳区望京</div></article>
@@ -792,7 +795,7 @@ const APP_SCENES: UiLibrarySceneDoc[] = [
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>订单详情</title>
 <style>* { box-sizing: border-box; } body { margin: 0; }</style></head>
 <body class="ui-page" data-ui-scene="app.detail">
-  <header class="ui-topbar" data-ui="app.nav-bar" data-ui-block="nav" style="padding:0 var(--ui-sp-4);"><button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" aria-label="返回">‹</button><strong>订单详情</strong><span style="width:88px;"></span></header>
+  <header class="ui-topbar" data-ui="app.nav-bar" data-ui-block="nav" style="padding:0 var(--ui-sp-4);"><button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" aria-label="返回">‹</button><strong>订单详情</strong><span style="width:var(--persim-capsule-inset, 88px);"></span></header>
   <main data-ui-block="content" style="padding:var(--ui-sp-3);display:grid;gap:var(--ui-sp-3);">
     <article class="ui-card" data-ui="app.card" style="display:grid;gap:var(--ui-sp-2);"><div style="display:flex;justify-content:space-between;align-items:center;"><strong>空调深度清洗</strong><span class="ui-badge ui-badge-warning">待上门</span></div><div style="color:var(--ui-text-secondary);font-size:var(--ui-fs-sm);">预约 11-28 14:00</div></article>
   </main>
@@ -818,7 +821,7 @@ const APP_SCENES: UiLibrarySceneDoc[] = [
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>首页</title>
 <style>* { box-sizing: border-box; } body { margin: 0; }</style></head>
 <body class="ui-page" data-ui-scene="app.home">
-  <header class="ui-topbar" data-ui="app.nav-bar" data-ui-block="nav" style="padding:0 var(--ui-sp-4);"><strong>首页</strong><span style="width:88px;"></span></header>
+  <header class="ui-topbar" data-ui="app.nav-bar" data-ui-block="nav" style="padding:0 var(--ui-sp-4);"><strong>首页</strong><span style="width:var(--persim-capsule-inset, 88px);"></span></header>
   <form data-ui="app.search-bar" data-ui-block="search" onsubmit="return false;" style="display:flex;gap:var(--ui-sp-2);padding:var(--ui-sp-2) var(--ui-sp-3);background:var(--ui-card-bg);">
     <input class="ui-input" placeholder="搜索服务项目" style="flex:1;" />
     <button class="ui-btn ui-btn-sm ui-btn-primary" type="button">搜索</button>
@@ -859,7 +862,7 @@ const APP_SCENES: UiLibrarySceneDoc[] = [
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>立即预约</title>
 <style>* { box-sizing: border-box; } body { margin: 0; }</style></head>
 <body class="ui-page" data-ui-scene="app.form">
-  <header class="ui-topbar" data-ui="app.nav-bar" data-ui-block="nav" style="padding:0 var(--ui-sp-4);"><button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" aria-label="返回">‹</button><strong>立即预约</strong><span style="width:88px;"></span></header>
+  <header class="ui-topbar" data-ui="app.nav-bar" data-ui-block="nav" style="padding:0 var(--ui-sp-4);"><button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" aria-label="返回">‹</button><strong>立即预约</strong><span style="width:var(--persim-capsule-inset, 88px);"></span></header>
   <main data-ui-block="form" style="padding:var(--ui-sp-3);display:grid;gap:var(--ui-sp-3);">
     <section class="ui-card" style="padding:0;overflow:hidden;">
       <label data-ui="app.form-cell" style="display:flex;align-items:center;gap:var(--ui-sp-3);padding:var(--ui-sp-3) var(--ui-sp-4);border-bottom:1px solid var(--ui-border);"><span style="width:72px;">联系人</span><input class="ui-input" placeholder="请输入姓名" style="flex:1;border:0;" /></label>

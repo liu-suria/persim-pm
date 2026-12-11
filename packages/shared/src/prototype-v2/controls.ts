@@ -235,8 +235,8 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
     name: '标准按钮',
     category: 'action',
     scope: 'all',
-    summary: '统一圆角、留白与 6 种语义变体，彻底杜绝直角贴边与原生灰按钮。',
-    variants: ['primary', 'query', 'secondary', 'outline', 'ghost', 'danger'],
+    summary: '统一圆角、留白与 7 种语义变体，彻底杜绝直角贴边与原生灰按钮。',
+    variants: ['primary', 'query', 'secondary', 'outline', 'ghost', 'danger', 'danger-solid'],
     slots: ['label'],
     rules: [
       '主按钮统一 10~12px 圆角与端主色 var(--ui-primary)，禁止直角贴边',
@@ -286,8 +286,8 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   color: #ffffff;
 }
 [data-ctrl="button"][data-variant="query"]:hover {
-  background: #292524;
-  border-color: #292524;
+  background: var(--ui-query-bg-hover, #292524);
+  border-color: var(--ui-query-bg-hover, #292524);
 }
 [data-ctrl="button"][data-variant="secondary"] {
   background: var(--ui-primary-soft, #fff5f5);
@@ -303,6 +303,15 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   background: var(--ui-danger-soft, #fef2f2);
   border-color: var(--ui-danger, #dc2626);
   color: var(--ui-danger, #dc2626);
+}
+[data-ctrl="button"][data-variant="danger-solid"] {
+  background: var(--ui-danger, #dc2626);
+  border-color: var(--ui-danger, #dc2626);
+  color: #ffffff;
+}
+[data-ctrl="button"][data-variant="danger-solid"]:hover {
+  background: var(--ui-danger-hover, #b91c1c);
+  border-color: var(--ui-danger-hover, #b91c1c);
 }
 [data-ctrl="button"][data-variant="ghost"] {
   background: transparent;

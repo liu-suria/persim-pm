@@ -5,7 +5,7 @@ import { getPublishedSnapshot } from './service.js';
 import { parseJsonArray } from '../../utils/primitives.js';
 
 /**
- * v2.15: what AI agents see about a project's UI template libraries. Libraries are read from
+ * v2.15: what AI agents see about a project's UI component libraries. Libraries are read from
  * the latest *published* snapshot only; an endpoint without one falls back to the generic
  * `.ui-*` kit guide (callers keep sending SHARED_UI_KIT_GUIDE).
  */
@@ -13,7 +13,7 @@ import { parseJsonArray } from '../../utils/primitives.js';
 export const UI_LIBRARY_AGENT_RULES = [
   '#### 端级控件库与配色固化（规则约束 + 原子控件优先）',
   '1. **端级配色锁定**：页面严禁写死主品牌色或覆盖 `:root` Token；所有主色、浅底、文字与圆角统一使用平台按端自动注入的 `var(--ui-*)` / `var(--p-*)` 变量。',
-  '2. **优先使用标准原子控件（`data-ctrl`）**：顶栏 `navbar`、下划线标签 `tabs`、独立搜索栏 `search-bar`、按钮 `button`、开关 `switch`、状态徽章 `badge`、卡片 `card`、选项标签 `chips`、底部操作栏 `foot-bar`、底栏 `tabbar` 均已由端样式库固化样式，严禁同端混用实心 Tab、直角主按钮或丢失开关滑块。',
+  '2. **优先使用标准原子控件（`data-ctrl`，共 18 类）**：通用/移动端 10 类（顶栏 `navbar`、下划线标签 `tabs`、独立搜索栏 `search-bar`、按钮 `button`、开关 `switch`、状态徽章 `badge`、卡片 `card`、选项标签 `chips`、底部操作栏 `foot-bar`、底栏 `tabbar`）与 PC 后台 8 类（筛选栏 `filter-bar`、数据表格 `data-table`、指标卡栅格 `kpi-grid`、分页 `pagination`、页头 `page-header`、详情键值卡 `detail-kv-card`、表单区块与粘性底栏 `form-section-footer`、弹窗容器 `modal-specimen`）均已由端样式库固化样式，严禁同端混用实心 Tab、直角主按钮或丢失开关滑块。',
   '3. **项目自定义控件库（`get_ui_library`）**：本端已发布自定义控件库时，先调 `get_ui_library`（projectId + endpoint）查本端目录，按需传入 `codes` 取 HTML 片段；自定义控件保留 `data-ui="控件编号"` 并仅修改 `data-ui-slot` 内容；若本端已发布 `scenes`，仍需按校验要求声明 `<body data-ui-scene="场景编号">` 并在对应 `data-ui-block` 中组合 `data-ctrl` / `data-ui` 控件。',
   '4. 不写 `!important`、不手写假手机壳/假状态栏/跨端胶囊；Logo、端名、项目名使用 `data-slot="endpoint.logo|endpoint.name|project.name"`。',
   '5. 业务重构/改版严禁丢失原有业务字段、状态徽章（如可购买/当前不支持/订单状态）与多视图；库里没有的控件先用 `data-ui="missing"` 占位，再调用 `report_missing_ui_component` 上报。',

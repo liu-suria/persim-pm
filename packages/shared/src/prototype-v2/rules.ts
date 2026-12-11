@@ -65,7 +65,7 @@ export interface GateReport {
 }
 
 /**
- * Single source of truth for the 17 atomic prototype v2 gate rules (§7).
+ * Single source of truth for the 21 atomic prototype v2 gate rules (§7).
  * Consumed by server gates, MCP tool docs, and workbench standards.
  */
 export const ATOMIC_RULES: readonly AtomicRuleSpec[] = [
@@ -209,7 +209,7 @@ export const ATOMIC_RULES: readonly AtomicRuleSpec[] = [
     severity: 'warn',
     stages: ['save', 'confirm', 'publish'],
     message: 'Unknown data-ctrl control name; use a canonical atomic control ID from the endpoint control library.',
-    fixHint: 'Use one of: navbar, tabs, search-bar, button, switch, badge, card, chips, foot-bar, tabbar.',
+    fixHint: 'Use one of the 18 canonical atomic controls — 10 general/mobile (navbar, tabs, search-bar, button, switch, badge, card, chips, foot-bar, tabbar) or 8 desktop admin (filter-bar, data-table, kpi-grid, pagination, page-header, detail-kv-card, form-section-footer, modal-specimen).',
   },
   {
     id: 'P2_NO_EMPTY_MEDIA',

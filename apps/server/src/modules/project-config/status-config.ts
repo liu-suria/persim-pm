@@ -5,6 +5,7 @@ import { BUILTIN_REVIEW_STATUS_ITEMS, BUILTIN_VERSION_STATUS_ITEMS, REQUIREMENT_
 import { createId, nowIso } from '../../utils/ids.js';
 import { createRevisionCache } from '../../db/revisions.js';
 import { CommandError } from '../../utils/command.js';
+import { runTransaction } from '../../db/connection.js';
 
 export type { ProjectStatusConfigs, StatusItemConfig };
 
@@ -278,8 +279,7 @@ export function saveProjectStatusConfigs(
     `DELETE FROM project_standard_overrides WHERE project_id = ? AND kind = 'status_config' AND key = ?`
   );
 
-  if (manageTransaction) db.exec('BEGIN');
-  try {
+  const applyChanges = () => {
     for (const [scope, items] of validated.entries()) {
       if (items === null) {
         deleteStmt.run(projectId, scope);
@@ -295,16 +295,12 @@ export function saveProjectStatusConfigs(
       }
     }
     db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, projectId);
-    if (manageTransaction) db.exec('COMMIT');
-  } catch (err) {
-    if (manageTransaction) {
-      try {
-        db.exec('ROLLBACK');
-      } catch {
-        // ignore
-      }
-    }
-    throw err;
+  };
+
+  if (manageTransaction) {
+    runTransaction(db, applyChanges);
+  } else {
+    applyChanges();
   }
 
   return loadProjectStatusConfigs(db, projectId);

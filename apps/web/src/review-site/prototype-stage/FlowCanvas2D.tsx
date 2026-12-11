@@ -278,7 +278,7 @@ export function FlowCanvas2D({
           if (e.ctrlKey || e.metaKey) {
             e.preventDefault();
             const delta = e.deltaY > 0 ? -10 : 10;
-            onZoomPctChange(Math.min(150, Math.max(50, zoomPct + delta)));
+            onZoomPctChange(Math.min(150, Math.max(40, zoomPct + delta)));
           }
         }}
         onMouseDown={e => {
@@ -366,7 +366,8 @@ export function FlowCanvas2D({
               const handleDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
                 e.stopPropagation();
                 if (kind === 'page' && node.pageId) {
-                  onOpenSingle(node.pageId);
+                  const displayPageId = previewNewerScreens && node.latestVersion ? node.latestVersion.pageId : node.pageId;
+                  onOpenSingle(displayPageId);
                 }
               };
 
