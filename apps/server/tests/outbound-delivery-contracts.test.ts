@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { it, type TestContext } from 'node:test';
 import type { HTTPMethods } from 'fastify';
 import { sendPushMessage } from '../src/modules/notifications/push-channels.js';
+import { extractAndVerifyRecoveryArchive } from '../src/db/recovery-archive.js';
 import { outbound } from '../src/utils/outbound.js';
 import { createApp } from './fixtures/authenticated-setup.js';
 
@@ -168,7 +169,7 @@ for (const provider of ['webdav','s3'] as const) {
     assert.equal(probe.json().ok,true,probe.body);
     const upload = await call('POST',api + '/run');
     assert.equal(upload.json().ok,true,upload.body);
-    assert.match(upload.json().filename,/^persim-pm-offsite-.*\.sqlite$/);
+    assert.match(upload.json().filename,/^persim-pm-offsite-.*\.tar\.gz$/);
     assert.equal(transport.mock.callCount(),2);
     for (const [i,request] of transport.mock.calls.entries()) {
       const [target,init,policy] = request.arguments;
@@ -189,9 +190,9 @@ for (const provider of ['webdav','s3'] as const) {
         continue;
       }
       assert.equal(bytes.length,upload.json().sizeBytes);
-      const path = join(root,file);
-      writeFileSync(path,bytes);
-      const restored = new DatabaseSync(path,{readOnly:true});
+      const extractDir = join(root,`extracted-${i}`);
+      const extracted = extractAndVerifyRecoveryArchive(bytes,extractDir);
+      const restored = new DatabaseSync(extracted.sqlitePath,{readOnly:true});
       try {
         assert.equal(restored.prepare('PRAGMA integrity_check').get()?.integrity_check,'ok');
         assert.equal(restored.prepare('SELECT name FROM projects WHERE id=?').get(project)?.name,'退款核对');

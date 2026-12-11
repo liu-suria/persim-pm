@@ -173,13 +173,14 @@ export async function uploadToOffsiteTarget(
   const objectKey = prefix ? `${prefix}/${safeName}` : safeName;
   const endpointUrl = new URL(endpointRaw);
 
-  // Support virtual-hosted-style (mandatory for Tencent COS buckets created after 2024-01-01)
-  const isCos = endpointUrl.hostname.toLowerCase().endsWith('.myqcloud.com');
-  const bucketInHost = endpointUrl.hostname.toLowerCase().startsWith(`${bucket.toLowerCase()}.`);
-  const effectiveHost = !bucketInHost && isCos ? `${bucket}.${endpointUrl.host}` : endpointUrl.host;
+  // Support virtual-hosted-style (mandatory for Tencent COS & Aliyun OSS)
+  const hostLower = endpointUrl.hostname.toLowerCase();
+  const forceVirtualHost = hostLower.endsWith('.myqcloud.com') || hostLower.endsWith('.aliyuncs.com');
+  const bucketInHost = hostLower.startsWith(`${bucket.toLowerCase()}.`);
+  const effectiveHost = !bucketInHost && forceVirtualHost ? `${bucket}.${endpointUrl.host}` : endpointUrl.host;
   const effectiveOrigin = `${endpointUrl.protocol}//${effectiveHost}`;
   const canonicalUri =
-    bucketInHost || isCos
+    bucketInHost || forceVirtualHost
       ? `/${encodeS3Path(objectKey)}`
       : `/${encodeURIComponent(bucket)}/${encodeS3Path(objectKey)}`;
   const targetUrl = `${effectiveOrigin}${canonicalUri}`;

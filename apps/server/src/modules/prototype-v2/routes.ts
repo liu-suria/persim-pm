@@ -131,16 +131,22 @@ export function registerPrototypeV2Routes(app: FastifyInstance, options: { requi
       return reply.code(404).send({ error: '页面资源不存在' });
     }
 
+    const cacheControl = requestedPkg ? 'private, max-age=31536000, immutable' : 'private, no-cache';
     const etag = `"${file.blobHash}"`;
     if (ifNoneMatchHits(request.headers['if-none-match'], etag)) {
-      return reply.code(304).header('ETag', etag).send();
+      return reply
+        .code(304)
+        .header('ETag', etag)
+        .header('Cache-Control', cacheControl)
+        .header('Vary', 'Cookie, Authorization')
+        .send();
     }
 
     return reply
       .header('ETag', etag)
       // Access depends on the reader (scope, guest link), so no shared cache may keep it; only a URL
       // naming its package is immutable, the bare URL follows the latest draft or confirmed package.
-      .header('Cache-Control', requestedPkg ? 'private, max-age=31536000, immutable' : 'private, no-cache')
+      .header('Cache-Control', cacheControl)
       .header('Vary', 'Cookie, Authorization')
       .header('X-Content-Type-Options', 'nosniff')
       .type(file.mime)

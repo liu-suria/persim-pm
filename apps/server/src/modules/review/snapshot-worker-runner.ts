@@ -25,16 +25,42 @@ export class SnapshotWorkerError extends Error {
 const MAX_CONCURRENT_WORKERS = 2;
 const MAX_QUEUED_WORKERS = 16;
 let activeWorkers = 0;
-const waitQueue: Array<() => void> = [];
+let draining = false;
+const waitQueue: Array<{ grant: () => void; reject: (err: Error) => void }> = [];
 const runningWorkers = new Set<Worker>();
 
 export async function drainSnapshotWorkers(): Promise<void> {
-  if (runningWorkers.size === 0) return;
-  const workers = [...runningWorkers];
-  await Promise.allSettled(workers.map(worker => worker.terminate()));
+  draining = true;
+  try {
+    while (waitQueue.length > 0) {
+      const queued = waitQueue.shift();
+      queued?.reject(
+        new SnapshotWorkerError({
+          statusCode: 503,
+          code: 'worker_shutting_down',
+          message: '服务正在重启，快照任务已取消',
+        })
+      );
+    }
+    while (runningWorkers.size > 0) {
+      const workers = [...runningWorkers];
+      await Promise.allSettled(workers.map(worker => worker.terminate()));
+    }
+  } finally {
+    draining = false;
+  }
 }
 
 function acquireWorkerSlot(): Promise<void> {
+  if (draining) {
+    return Promise.reject(
+      new SnapshotWorkerError({
+        statusCode: 503,
+        code: 'worker_shutting_down',
+        message: '服务正在重启，请稍后重试',
+      })
+    );
+  }
   if (activeWorkers < MAX_CONCURRENT_WORKERS) {
     activeWorkers += 1;
     return Promise.resolve();
@@ -48,18 +74,22 @@ function acquireWorkerSlot(): Promise<void> {
       })
     );
   }
-  return new Promise<void>(resolve => {
-    waitQueue.push(() => {
-      activeWorkers += 1;
-      resolve();
+  return new Promise<void>((resolve, reject) => {
+    waitQueue.push({
+      grant: () => {
+        activeWorkers += 1;
+        resolve();
+      },
+      reject,
     });
   });
 }
 
 function releaseWorkerSlot(): void {
   activeWorkers = Math.max(0, activeWorkers - 1);
+  if (draining) return;
   const next = waitQueue.shift();
-  if (next) next();
+  if (next) next.grant();
 }
 
 function resolveDatabaseFilePath(db: DatabaseSync): string {

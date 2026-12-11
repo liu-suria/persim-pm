@@ -7,7 +7,7 @@ import { MobilePageSpecPanel } from '../MobilePageSpecPanel';
 import type { PrototypeStageModel } from './usePrototypeStageModel';
 
 /** Module-level back stack for click-through navigation across single-screen mobile pages. */
-const mobileNavHistory: Array<{ pageId: string; entryFile?: string }> = [];
+const mobileNavHistory: Array<{ projectId: string; pageId: string; entryFile?: string }> = [];
 const MAX_MOBILE_NAV_HISTORY = 50;
 
 export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
@@ -69,15 +69,18 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
     pageId: page.id,
     context: navCatalog.context,
     onBack: () => {
-      const fallback = pageEntries[0];
-      if (fallback && activeEntryFile && activeEntryFile !== fallback.file) {
-        setActiveEntryFile(fallback.file);
-        syncEntryParamInUrl(fallback.file);
-        return;
+      while (mobileNavHistory.length > 0 && mobileNavHistory[mobileNavHistory.length - 1].projectId !== projectId) {
+        mobileNavHistory.pop();
       }
       const prev = mobileNavHistory.pop();
       if (prev) {
         openSingleScreen(prev.pageId, prev.entryFile ?? null);
+        return;
+      }
+      const fallback = pageEntries[0];
+      if (fallback && activeEntryFile && activeEntryFile !== fallback.file) {
+        setActiveEntryFile(fallback.file);
+        syncEntryParamInUrl(fallback.file);
         return;
       }
       if (prevFlowScreen) {
@@ -103,7 +106,7 @@ export function MobileSingleStage({ m }: { m: PrototypeStageModel }) {
         }
         return;
       }
-      mobileNavHistory.push({ pageId: page.id, entryFile: activeEntryFile || undefined });
+      mobileNavHistory.push({ projectId, pageId: page.id, entryFile: activeEntryFile || undefined });
       if (mobileNavHistory.length > MAX_MOBILE_NAV_HISTORY) {
         mobileNavHistory.splice(0, mobileNavHistory.length - MAX_MOBILE_NAV_HISTORY);
       }

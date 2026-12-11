@@ -103,7 +103,7 @@ function buildLayerStyleBlock(
   const compatAliasDecls = [
     '  --mf-primary: var(--brand-primary, var(--ui-primary, #cc1f1f));',
     '  --mobile-preview-gap: 12px;',
-    '  --text-muted: var(--ui-text-muted, #78716c);',
+    '  --text-muted: var(--ui-text-secondary, #78716c);',
   ].join('\n');
 
   const reducedMotionCss = [

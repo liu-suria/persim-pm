@@ -19,7 +19,10 @@ import { maskProxyUrl, outbound, readSystemProxyConfig, sanitizeProxyUrlForAudit
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { buildFullRecoveryArchive } from '../../db/recovery-archive.js';
+import { captureRecoveryFiles, verifyReferencedResources } from '../../db/recovery-files.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { getJournalMode, listTables, runTransaction } from '../../db/connection.js';
 import { dispatchOutboundWebhookEvent } from './webhooks-and-updates.js';
@@ -30,6 +33,26 @@ import { nowIso } from '../../utils/ids.js';
 import { workbenchActor } from '../../utils/actor.js';
 import { errorText } from '@persim/shared';
 
+
+function buildOffsiteArchiveBuffer(db: FastifyInstance['db'], dbPath: string | undefined, tmpDir: string): Buffer {
+  const tmpSqlite = join(tmpDir, 'database.sqlite');
+  privateFile(tmpSqlite, true, true);
+  db.exec(`VACUUM INTO '${tmpSqlite.replace(/'/g, "''")}'`);
+  const files = join(tmpDir, 'files');
+  const disk = dbPath && dbPath !== ':memory:';
+  const copy = new DatabaseSync(tmpSqlite);
+  try {
+    captureRecoveryFiles(copy, disk ? dirname(resolve(dbPath)) : tmpDir, files, { materializeEmptyRoots: true });
+    verifyReferencedResources(copy, files);
+  } finally {
+    copy.close();
+  }
+  return buildFullRecoveryArchive({
+    sqliteBuffer: readFileSync(tmpSqlite),
+    assetsDir: join(files, 'assets'),
+    privateAssetsDir: join(files, 'assets-private'),
+  }).archiveBuffer;
+}
 
 export async function registerSystemRoutes(
   app: FastifyInstance,
@@ -107,13 +130,10 @@ export async function registerSystemRoutes(
         if (!shuttingDown && !activeCloudUpload && (!Number.isFinite(lastTs) || Date.now() - lastTs >= intervalMs)) {
           const uploadJob = (async () => {
             let tmpDir = '';
-            const filename = `persim-pm-offsite-${formatBackupTimestamp(new Date())}-${randomBytes(3).toString('hex')}.sqlite`;
+            const filename = `persim-pm-offsite-${formatBackupTimestamp(new Date())}-${randomBytes(3).toString('hex')}.tar.gz`;
             try {
               tmpDir = mkdtempSync(join(tmpdir(), 'persim-cloud-sched-'));
-              const tmpFile = join(tmpDir, filename);
-              privateFile(tmpFile, true, true);
-              app.db.exec(`VACUUM INTO '${tmpFile.replace(/'/g, "''")}'`);
-              const payload = readFileSync(tmpFile);
+              const payload = buildOffsiteArchiveBuffer(app.db, dbPath, tmpDir);
               await uploadToOffsiteTarget(cloudCfg, filename, payload, 60000);
               if (!shuttingDown) {
                 saveOffsiteBackupStatus(app.db, { lastRunAt: nowIso(), lastStatus: 'ok', lastFilename: filename, lastError: null });
@@ -409,7 +429,16 @@ export async function registerSystemRoutes(
   });
 
   app.post('/api/system/offsite-backup/test', async (_request, reply) => {
-    const cfg = readOffsiteBackupConfig(app.db);
+    const read = tryReadOffsiteBackupConfig(app.db);
+    if (!read.ok) {
+      return reply.code(200).send({
+        ok: false,
+        statusCode: null,
+        latencyMs: 0,
+        message: '无法解密异地备份凭证，请检查 PERSIM_MASTER_KEY',
+      });
+    }
+    const cfg = read.config;
     const start = Date.now();
     try {
       const probe = Buffer.from(`persim-pm-probe:${nowIso()}\n`, 'utf8');
@@ -431,17 +460,21 @@ export async function registerSystemRoutes(
   });
 
   app.post('/api/system/offsite-backup/run', async (request, reply) => {
-    const cfg = readOffsiteBackupConfig(app.db);
+    const read = tryReadOffsiteBackupConfig(app.db);
+    if (!read.ok) {
+      return reply.code(400).send({
+        ok: false,
+        error: '无法解密异地备份凭证，请检查 PERSIM_MASTER_KEY',
+      });
+    }
+    const cfg = read.config;
     const start = Date.now();
     const tmpDir = mkdtempSync(join(tmpdir(), 'persim-offsite-'));
     const stamp = formatBackupTimestamp(new Date());
     const uniq = randomBytes(3).toString('hex');
-    const filename = `persim-pm-offsite-${stamp}-${uniq}.sqlite`;
-    const tmpFile = join(tmpDir, filename);
+    const filename = `persim-pm-offsite-${stamp}-${uniq}.tar.gz`;
     try {
-      privateFile(tmpFile, true, true);
-      app.db.exec(`VACUUM INTO '${tmpFile.replace(/'/g, "''")}'`);
-      const payload = readFileSync(tmpFile);
+      const payload = buildOffsiteArchiveBuffer(app.db, dbPath, tmpDir);
       const uploaded = await uploadToOffsiteTarget(cfg, filename, payload, 60000);
       const status = {
         lastRunAt: nowIso(),

@@ -97,7 +97,7 @@ export function registerOrderRescope(app: FastifyInstance) {
       // Page review status moves only through the status kernel, as the signed-in workbench user
       // (the route policy admits admin/pm sessions only; never a token or an MCP call).
       const human = request.workbenchUser ? resolveReviewActor(app.db, request, existing.project_id) : null;
-      if (retiring && !human?.workbenchSession) throw new CommandError('只有登录工作台的管理员或产品经理可以把页面移出范围', 403);
+      if (retiring && app.authRequired && !human?.workbenchSession) throw new CommandError('只有登录工作台的管理员或产品经理可以把页面移出范围', 403);
       const readStatus = app.db.prepare('SELECT review_status FROM pages WHERE id = ? AND project_id = ?');
       for (const page of current.pages) {
         if (body.keepPageIds !== undefined ? !selected.has(page.id) : selected.has(page.id)) {
@@ -109,7 +109,7 @@ export function registerOrderRescope(app: FastifyInstance) {
             status: 'deprecated',
             origin: 'review',
             note: reason ? `范围调整：${reason}` : '范围调整：移出本期范围',
-            actor: human!.notificationActor
+            actor: human?.notificationActor ?? { readerKey: null, name: 'system', displayName: null, memberId: null }
           });
           deferredPageIds.push(page.id);
           deferredPageLabels.push(`${page.code} ${page.title}`);

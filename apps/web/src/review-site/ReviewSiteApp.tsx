@@ -100,7 +100,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
   useEscapeKey(() => {
     const target = document.activeElement as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
-      return;
+      return false;
     }
     if (immersiveDrawerOpen) {
       setImmersiveDrawerOpen(false);

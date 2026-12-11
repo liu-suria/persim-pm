@@ -268,6 +268,8 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
       syncEntryParamInUrl(null);
       setActiveEntryFile(pageEntries[0]?.file ?? '');
     } else {
+      modulePendingSinglePageId = null;
+      modulePendingSingleEntry = null;
       syncEntryParamInUrl(null);
       const firstFile = pageEntries[0]?.file ?? '';
       setActiveEntryFile(firstFile);

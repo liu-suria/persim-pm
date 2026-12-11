@@ -5,7 +5,12 @@ type StageEntry = { file: string };
 type FlowScreen = { pageId: string } | null | undefined;
 
 function hasOpenModal(): boolean {
-  return document.querySelector('.ui-overlay, [role="dialog"], dialog[open]') !== null;
+  const nodes = document.querySelectorAll('.ui-overlay:not(.ui-overlay-exiting), [role="dialog"], dialog[open]');
+  for (const el of nodes) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) return true;
+  }
+  return false;
 }
 
 /**
