@@ -369,7 +369,7 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   height: 16px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.2);
   transition: transform var(--spring-snap-duration, 229ms) var(--spring-snap, ease-out);
 }
 [data-ctrl="switch"] > input[type="checkbox"]:checked::after {

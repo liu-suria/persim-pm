@@ -393,7 +393,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   padding: 14px 24px;
   background: var(--ui-card-bg, #ffffff);
   border-top: 1px solid var(--ui-border, #e7e5e4);
-  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+  box-shadow: var(--ui-shadow-pop, 0 -2px 10px rgba(28, 25, 23, 0.08));
 }`,
   },
   {
@@ -421,7 +421,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   background: var(--ui-card-bg, #ffffff);
   border: 1px solid var(--ui-border, #e7e5e4);
   border-radius: 10px;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
+  box-shadow: var(--ui-shadow-pop, 0 10px 28px rgba(28, 25, 23, 0.12));
   overflow: hidden;
 }
 [data-ctrl="modal-specimen"] > [data-slot="header"] {

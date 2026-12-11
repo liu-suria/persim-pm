@@ -326,9 +326,15 @@ const FORMULAS: Array<[string, Formula]> = [
   ['dangerHover', v => darken(v.danger!, 0.12)],
   ['infoSoft', v => mixHex(v.info!, v.cardBg!, 0.92)],
   ['infoLine', v => mixHex(v.info!, v.cardBg!, 0.78)],
-  ['mask', () => 'rgba(0, 0, 0, 0.45)'],
+  ['mask', v => {
+    const [r, g, b] = rgb(mixHex(v.textPrimary!, '#000000', 0.65));
+    return `rgba(${r}, ${g}, ${b}, 0.45)`;
+  }],
   ['maskLight', () => 'rgba(255, 255, 255, 0.7)'],
-  ['shadowPop', () => '0 4px 16px rgba(0, 0, 0, 0.12)'],
+  ['shadowPop', v => {
+    const [r, g, b] = rgb(mixHex(v.textPrimary!, v.primary!, 0.14));
+    return `0 4px 16px rgba(${r}, ${g}, ${b}, 0.14)`;
+  }],
   ['radiusSm', v => {
     const m = /^(\d+(?:\.\d+)?)(px|rem|em)$/.exec(v.radius!);
     if (!m) return v.radius!;
