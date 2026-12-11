@@ -188,9 +188,10 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   border-radius: var(--ui-radius, 8px);
 }
 [data-ctrl="kpi-grid"] [data-slot="label"] { font-size: 12px; color: var(--ui-text-secondary, #78716c); }
-[data-ctrl="kpi-grid"] [data-slot="value"] { font-size: 22px; font-weight: 700; color: var(--ui-text, #1f2430); font-variant-numeric: tabular-nums; }
+[data-ctrl="kpi-grid"] [data-slot="value"] { font-size: 22px; font-weight: 700; line-height: var(--lh-tight, 1.2); letter-spacing: -0.02em; color: var(--ui-text, #1f2430); font-variant-numeric: tabular-nums; }
+[data-ctrl="kpi-grid"] [data-slot="value"]:has(> :is(small, span, .unit)) { display: inline-flex; align-items: baseline; gap: 4px; }
 [data-ctrl="kpi-grid"] [data-slot="value"][data-accent="brand"] { color: var(--ui-primary, #b45309); }
-[data-ctrl="kpi-grid"] [data-slot="meta"] { font-size: 11px; color: var(--ui-text-secondary, #78716c); }`,
+[data-ctrl="kpi-grid"] [data-slot="meta"] { font-size: 11px; line-height: 1.55; color: var(--ui-text-secondary, #78716c); }`,
   },
   {
     id: 'pagination',
@@ -343,6 +344,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
   margin: 0;
   font-size: 14px;
   font-weight: 500;
+  line-height: 1.55;
   color: var(--ui-text, #1f2937);
   font-variant-numeric: tabular-nums;
   word-break: keep-all;
@@ -434,6 +436,7 @@ export const DESKTOP_ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
 [data-ctrl="modal-specimen"] > [data-slot="body"] {
   padding: 18px 20px;
   font-size: 14px;
+  line-height: var(--lh-body, 1.6);
   color: var(--ui-text, #1f2937);
 }
 [data-ctrl="modal-specimen"] > [data-slot="footer"] {

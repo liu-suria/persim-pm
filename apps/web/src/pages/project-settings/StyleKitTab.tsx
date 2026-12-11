@@ -315,7 +315,7 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
                         {preset.label}
                       </span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-[10px] text-stone-500">
+                    <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-stone-500">
                       {preset.description}
                     </p>
                   </button>
@@ -328,7 +328,7 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
           <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3">
             <div className="flex items-baseline justify-between gap-2">
               <div className="text-xs font-bold text-stone-900">端配色</div>
-              <span className="text-[10px] text-stone-400">★ 为基础色，其余自动派生（可单独改）</span>
+              <span className="text-[11px] leading-relaxed text-stone-400">★ 为基础色，其余自动派生（可单独改）</span>
             </div>
             <TokenPalette
               resolved={resolvedSet}
@@ -519,8 +519,8 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
                   t.shadowStyle === 'none'
                     ? 'none'
                     : t.shadowStyle === 'elevated'
-                      ? '0 4px 14px rgba(15,23,42,0.08)'
-                      : '0 1px 3px rgba(15,23,42,0.05)',
+                      ? '0 4px 14px rgba(28,25,23,0.08)'
+                      : '0 1px 3px rgba(28,25,23,0.05)',
               }}
             >
               <div className="text-xs font-semibold" style={{ color: t.textSecondary }}>

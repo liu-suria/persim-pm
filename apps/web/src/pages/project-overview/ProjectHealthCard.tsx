@@ -134,7 +134,7 @@ export function ProjectHealthCard({ completeness, fixes }: { completeness: Proje
                   )}
                   <div className="min-w-0">
                     <div className="font-medium truncate">{item.label}</div>
-                    <div className="text-[11px] text-stone-500 truncate">{item.value}</div>
+                    <div className="text-[11px] text-stone-500 truncate tabular-nums">{item.value}</div>
                   </div>
                 </div>
                 {!item.done && (

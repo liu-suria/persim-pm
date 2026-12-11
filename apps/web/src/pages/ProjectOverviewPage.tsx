@@ -534,7 +534,7 @@ export function ProjectOverviewPage({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-stone-900">产品端架构</h2>
-                <p className="text-[11px] text-stone-500 mt-0.5">
+                <p className="text-[11px] text-stone-500 mt-0.5 tabular-nums">
                   共 {endpoints.length} 个产品端
                 </p>
               </div>
@@ -650,7 +650,7 @@ export function ProjectOverviewPage({
                   <span>{latestVersion ? latestVersion.title || '正式版本' : '尚未发布'}</span>
                 </span>
                 {latestVersion && (
-                  <span className="font-mono font-bold text-emerald-700">{latestVersion.code}</span>
+                  <span className="font-mono font-bold text-emerald-700 tabular-nums">{latestVersion.code}</span>
                 )}
               </div>
               {latestVersion && formatDate(latestVersion.launchedDate || latestVersion.updatedAt) && (

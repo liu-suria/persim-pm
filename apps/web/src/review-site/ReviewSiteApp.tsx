@@ -215,7 +215,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
   if (!isInternalPreview && reviewData && !activeSnapshot) {
     return (
       <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#f3f5f7] px-6 text-center text-[#202d3d]">
-        <div className="w-full max-w-md rounded-2xl border border-[#dfe5ed] bg-white p-8 shadow-sm space-y-4">
+        <div className="w-full max-w-md rounded-2xl border border-line bg-white p-8 shadow-sm space-y-4">
           <div
             className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-xs"
             style={{ backgroundColor: solid }}
@@ -281,7 +281,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
           <button
             type="button"
             onClick={() => m.setAnnotationsOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5ed] bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-[0_4px_14px_rgba(15,23,42,0.08)] backdrop-blur-sm transition hover:border-[var(--review-brand)] hover:text-review-700"
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-[0_4px_14px_rgba(28,25,23,0.08)] backdrop-blur-sm transition hover:border-[var(--review-brand)] hover:text-review-700"
           >
             <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
             <span>评论</span>
@@ -297,7 +297,7 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
           <button
             type="button"
             onClick={() => setGuestMemberLoginOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5ed] bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-[0_4px_14px_rgba(15,23,42,0.08)] backdrop-blur-sm transition hover:border-[var(--review-brand)] hover:text-review-700"
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-[0_4px_14px_rgba(28,25,23,0.08)] backdrop-blur-sm transition hover:border-[var(--review-brand)] hover:text-review-700"
           >
             <LogIn className="h-3.5 w-3.5 shrink-0" />
             <span>成员登录</span>

@@ -93,7 +93,7 @@ export function StatusMenu({ menu, allowedStatuses, onClose, onSelectStatus }: S
       role="menu"
       aria-label={headerLabel}
       style={{ left: `${pos.left}px`, top: `${pos.top}px`, width: '260px' }}
-      className="ui-pop origin-top-left fixed z-[1500] overflow-hidden rounded-xl border border-[#d6dee6] bg-white py-1.5 shadow-[0_18px_42px_-12px_rgba(15,23,42,0.28)]"
+      className="ui-pop origin-top-left fixed z-[1500] overflow-hidden rounded-xl border border-[#e5dfd6] bg-white py-1.5 shadow-[0_18px_42px_-12px_rgba(28,25,23,0.28)]"
       onContextMenu={e => e.preventDefault()}
     >
       {/* Header */}
@@ -115,7 +115,7 @@ export function StatusMenu({ menu, allowedStatuses, onClose, onSelectStatus }: S
           return (
             <div key={st.key}>
               {st.separatorBefore && (
-                <div className="my-1 border-t border-dashed border-[#dfe5ed]" />
+                <div className="my-1 border-t border-dashed border-line" />
               )}
               <button
                 type="button"

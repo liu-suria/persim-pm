@@ -135,14 +135,14 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
             </h1>
 
             {/* Row 3: Inline Metrics Strip */}
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-              <span className="inline-flex items-center gap-1">
-                <b className="font-semibold text-ink">{reqPages.length}</b>
-                <span>个页面包（共 {totalSubViewsCount} 个子视图/子屏）</span>
+            <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-ink-muted">
+              <span className="inline-flex items-baseline gap-1">
+                <b className="font-semibold tabular-nums text-ink">{reqPages.length}</b>
+                <span className="tabular-nums">个页面包（共 {totalSubViewsCount} 个子视图/子屏）</span>
               </span>
               <span className="text-line-strong" aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1">
-                <b className="font-semibold text-ink">{pagesByEndpoint.length}</b>
+              <span className="inline-flex items-baseline gap-1">
+                <b className="font-semibold tabular-nums text-ink">{pagesByEndpoint.length}</b>
                 <span>
                   个产品端（{pagesByEndpoint.map(g => g.endpointName).join(' / ') || '未分组'}）
                 </span>
@@ -150,14 +150,14 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
               {!isGuest && (
                 <>
                   <span className="text-line-strong" aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1">
+                  <span className="inline-flex items-baseline gap-1">
                     <span>产品版本：</span>
                     <b className="font-mono font-semibold text-ink">
                       {boundVersions.map(v => v.code).join(' / ') || '未排期'}
                     </b>
                   </span>
                   <span className="text-line-strong" aria-hidden="true">·</span>
-                  <span>
+                  <span className="tabular-nums">
                     最近更新：{formatTimestamp(requirement.updatedAt || requirement.confirmedAt)}
                   </span>
                 </>
@@ -175,7 +175,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                   className="inline-flex h-8 items-center gap-1.5 rounded-md border border-stone-900 bg-stone-900 px-3 text-xs font-semibold text-white transition hover:bg-stone-800"
                 >
                   <FileCode2 className="h-3.5 w-3.5" />
-                  <span>直接浏览原型 ({reqPages.length})</span>
+                  <span className="tabular-nums">直接浏览原型 ({reqPages.length})</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               )}
@@ -382,7 +382,7 @@ export function RequirementHeader({ m }: { m: RequirementOverviewModel }) {
                   {tab.id === 'prd' && <ExternalLink className="ml-1 inline h-3 w-3 align-[-1px] opacity-55" aria-label="在新标签页打开" />}
                   {typeof tab.count === 'number' && (
                     <small
-                      className={`ml-1.5 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium ${
+                      className={`ml-1.5 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums ${
                         active
                           ? 'bg-subtle text-ink'
                           : 'bg-canvas text-ink-muted'

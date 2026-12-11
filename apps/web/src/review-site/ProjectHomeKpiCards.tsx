@@ -59,7 +59,7 @@ export function ProjectHomeKpiCards({ versionCount, defaultActiveVersion, active
           </b>
           <FileText className="h-4 w-4 shrink-0 text-stone-400 transition group-hover:text-ink-secondary" />
         </div>
-        <small className="text-[12px] text-ink-muted">
+        <small className="text-[12px] tabular-nums text-ink-muted">
           {hideStatus ? '需求总数' : `需求总数 · 已完成 ${requirementProgress.done} / 进行中 ${requirementProgress.active}`}
         </small>
       </button>
@@ -78,7 +78,7 @@ export function ProjectHomeKpiCards({ versionCount, defaultActiveVersion, active
           </b>
           <FileCode2 className="h-4 w-4 shrink-0 text-stone-400 transition group-hover:text-ink-secondary" />
         </div>
-        <small className="text-[12px] text-ink-muted">
+        <small className="text-[12px] tabular-nums text-ink-muted">
           {flowStats.uniqueFlows > 0
             ? `共 ${uniquePageCount} 个独立单屏 · ${pageCount} 个迭代版本`
             : `当前页面 · 共 ${pageCount} 个需求页面迭代版本`}

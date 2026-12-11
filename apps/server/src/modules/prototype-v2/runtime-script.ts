@@ -98,7 +98,7 @@ function showToast(text) {
   if (!el) {
     el = document.createElement("div");
     el.id = "__persim_toast__";
-    el.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;background:rgba(15,23,42,.92);color:#fff;padding:8px 14px;border-radius:999px;font:500 13px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;pointer-events:none;transition:opacity .2s;opacity:0;max-width:85vw;text-align:center;";
+    el.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;background:rgba(28,25,23,.92);box-shadow:0 8px 24px rgba(28,25,23,.22);color:#fff;padding:8px 14px;border-radius:999px;font:500 13px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;pointer-events:none;transition:opacity .2s;opacity:0;max-width:85vw;text-align:center;";
     document.body.appendChild(el);
   }
   el.textContent = String(text);

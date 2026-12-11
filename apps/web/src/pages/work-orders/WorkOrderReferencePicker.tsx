@@ -131,7 +131,7 @@ export function WorkOrderReferencePicker({
                     {expanded && reqPages.length > 0 && (
                       <div className="px-3 pb-2.5 pt-1 border-t border-stone-100 space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] text-stone-400">
+                          <span className="text-[11px] leading-relaxed text-stone-400">
                             勾选需要参考的具体页面：
                           </span>
                           <button

@@ -214,7 +214,7 @@ export function RequirementDetailPane({
                     <Rocket className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
                     <div>
                       <div className="font-semibold text-stone-900">定稿全套（PRD + 全部原型）</div>
-                      <div className="text-[10px] text-stone-400">一次性固化本需求所有交付物里程碑</div>
+                      <div className="text-[11px] leading-relaxed text-stone-400">一次性固化本需求所有交付物里程碑</div>
                     </div>
                   </button>
                   <button
@@ -229,7 +229,7 @@ export function RequirementDetailPane({
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
                     <div>
                       <div className="font-semibold text-stone-900">仅定稿当前 PRD</div>
-                      <div className="text-[10px] text-stone-400">将当前 PRD 草稿生成不可变版本</div>
+                      <div className="text-[11px] leading-relaxed text-stone-400">将当前 PRD 草稿生成不可变版本</div>
                     </div>
                   </button>
                   {selectedPage && (
@@ -247,7 +247,7 @@ export function RequirementDetailPane({
                         <div className="font-semibold text-stone-900">
                           仅定稿当前页（{selectedPage.code}）
                         </div>
-                        <div className="text-[10px] text-stone-400">固化当前选中原型页面里程碑</div>
+                        <div className="text-[11px] leading-relaxed text-stone-400">固化当前选中原型页面里程碑</div>
                       </div>
                     </button>
                   )}
@@ -282,7 +282,7 @@ export function RequirementDetailPane({
                     <ShieldCheck className="w-3.5 h-3.5 text-brand shrink-0" />
                     <div>
                       <div className="font-semibold text-stone-900">一致性体检</div>
-                      <div className="text-[10px] text-stone-400">检查 PRD 与原型字段术语一致</div>
+                      <div className="text-[11px] leading-relaxed text-stone-400">检查 PRD 与原型字段术语一致</div>
                     </div>
                   </button>
                   {selectedPage && (
@@ -297,7 +297,7 @@ export function RequirementDetailPane({
                       <PenLine className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       <div>
                         <div className="font-semibold text-stone-900">润色当前页文案</div>
-                        <div className="text-[10px] text-stone-400">去除说明书味并回写原型</div>
+                        <div className="text-[11px] leading-relaxed text-stone-400">去除说明书味并回写原型</div>
                       </div>
                     </button>
                   )}
@@ -314,7 +314,7 @@ export function RequirementDetailPane({
                     <Trash2 className="w-3.5 h-3.5 shrink-0" />
                     <div>
                       <div className="font-semibold">删除此需求</div>
-                      <div className="text-[10px] text-rose-500/80">移入回收站，可撤销</div>
+                      <div className="text-[11px] leading-relaxed text-rose-500/80">移入回收站，可撤销</div>
                     </div>
                   </button>
                 </div>

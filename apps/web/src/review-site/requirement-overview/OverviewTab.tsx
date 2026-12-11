@@ -80,7 +80,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                   <h2 className="text-[15px] font-semibold text-ink">
                     原型页面与子视图导航
                   </h2>
-                  <small className="text-xs font-normal text-ink-muted">
+                  <small className="text-xs font-normal tabular-nums text-ink-muted">
                     {reqPages.length} 个页面包 · {totalSubViewsCount} 个子视图/子屏
                   </small>
                 </div>
@@ -101,7 +101,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                             <Layers className="h-3.5 w-3.5 text-ink-muted" />
                             <span>{group.endpointName}</span>
                           </h3>
-                          <span className="font-mono text-[11px] text-stone-400">
+                          <span className="font-mono text-[11px] tabular-nums text-stone-400">
                             {epFlows.length > 0 ? `${epFlows.length} 条主流程 · ${group.pages.length} 屏` : `${group.pages.length} 页`}
                           </span>
                         </div>
@@ -127,7 +127,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                                           <GitBranch className="h-2.5 w-2.5 text-ink-muted" />
                                           {fl.projectFlowCode || `F${fIdx + 1}`}
                                         </span>
-                                        <span className="truncate font-mono text-[11px] text-ink-muted">
+                                        <span className="truncate font-mono text-[11px] tabular-nums text-ink-muted">
                                           {fl.nodes.length} 主步 · {totalScreens} 屏
                                         </span>
                                       </div>
@@ -176,7 +176,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                                           {pg.code}
                                         </span>
                                         {entryCount > 1 && (
-                                          <span className="truncate font-mono text-[11px] text-ink-muted">
+                                          <span className="truncate font-mono text-[11px] tabular-nums text-ink-muted">
                                             {entryCount} 子视图
                                           </span>
                                         )}
@@ -223,7 +223,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                     <h2 className="text-[15px] font-semibold text-ink">
                       本需求页面字段规则与弹窗文案速览
                     </h2>
-                    <span className="rounded-md bg-canvas px-2 py-0.5 font-mono text-[11px] font-medium text-ink-secondary">
+                    <span className="rounded-md bg-canvas px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-ink-secondary">
                       {pagesWithSpec.length} 页已附旁注 · {totalSpecCopyCount} 条可复制文案
                     </span>
                   </div>
@@ -268,7 +268,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                               <span className="truncate text-[13.5px] font-semibold text-ink">
                                 {pg.title}
                               </span>
-                              <span className="rounded-md bg-subtle px-2 py-0.5 font-mono text-[10.5px] font-medium text-ink-secondary">
+                              <span className="rounded-md bg-subtle px-2 py-0.5 font-mono text-[10.5px] font-medium tabular-nums text-ink-secondary">
                                 {parsed.copyItems.length} 条文案
                               </span>
                             </div>
@@ -468,7 +468,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                     <h2 className="text-xs font-semibold text-ink-secondary">
                       本需求页面研发进度
                     </h2>
-                    <span className="font-mono text-xs font-semibold text-ink">
+                    <span className="font-mono text-xs font-semibold tabular-nums text-ink">
                       {donePagesCount} / {reqPages.length} 页已完成
                     </span>
                   </div>
@@ -497,7 +497,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                       .map(st => (
                         <span
                           key={st.key}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-[#ebe8e2] bg-wash px-2 py-0.5 text-[11px] font-medium text-ink-secondary"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#ebe8e2] bg-wash px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink-secondary"
                         >
                           <span
                             className="h-1.5 w-1.5 rounded-full"
@@ -598,7 +598,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                           <span className="font-semibold text-ink">
                             v{ms.version} · {ms.label || ms.entityType}
                           </span>
-                          <span className="text-[10.5px] text-stone-400">
+                          <span className="text-[10.5px] tabular-nums text-stone-400">
                             {formatTimestamp(ms.confirmedAt)}
                           </span>
                         </div>
@@ -617,7 +617,7 @@ export function OverviewTab({ m }: { m: RequirementOverviewModel }) {
                 {canViewContracts && contracts.length > 0 && (
                   <div className="mt-3 border-t border-line-soft pt-2.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1.5 font-medium text-ink-secondary">
+                      <span className="flex items-center gap-1.5 font-medium tabular-nums text-ink-secondary">
                         <BookOpen className="h-3.5 w-3.5 text-ink-muted" />
                         关联 OpenAPI 契约 ({contracts.length})
                       </span>

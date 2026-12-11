@@ -99,7 +99,7 @@ export function FlowUpstreamChips({
       {open && menuPos && (
         <div
           style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, width: 280 }}
-          className="z-50 rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.12)]"
+          className="z-50 rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)]"
         >
           <div className="px-2.5 py-1 text-[10.5px] font-semibold text-ink-muted">
             返回上游流程 ({upstreamLinks.length})

@@ -103,7 +103,7 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
   } as CSSProperties;
 
   const inputClass =
-    'w-full min-h-[48px] rounded-lg border border-slate-200 bg-white py-2.5 pl-10 pr-3.5 text-base text-slate-900 outline-none transition-[border-color,box-shadow] placeholder:text-slate-400 focus:border-[var(--rl-brand)] focus:ring-[3px] focus:ring-[var(--rl-ring)] motion-reduce:transition-none';
+    'w-full min-h-[48px] rounded-lg border border-stone-200 bg-white py-2.5 pl-10 pr-3.5 text-base text-slate-900 outline-none transition-[border-color,box-shadow] placeholder:text-slate-400 focus:border-[var(--rl-brand)] focus:ring-[3px] focus:ring-[var(--rl-ring)] motion-reduce:transition-none';
 
   return (
     <div className="flex min-h-[100dvh] w-full flex-col bg-white lg:flex-row" style={vars}>
@@ -154,7 +154,7 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
             <img
               src={logoSrc}
               alt={`${project.name} 标志`}
-              className="h-16 w-16 shrink-0 rounded-2xl border border-white bg-white object-contain shadow-[0_10px_30px_-12px_rgba(15,23,42,0.35)] sm:h-20 sm:w-20 lg:h-28 lg:w-28 lg:rounded-[28px]"
+              className="h-16 w-16 shrink-0 rounded-2xl border border-white bg-white object-contain shadow-[0_10px_30px_-12px_rgba(28,25,23,0.35)] sm:h-20 sm:w-20 lg:h-28 lg:w-28 lg:rounded-[28px]"
             />
             <div className="min-w-0 lg:mt-8">
               {companyText && (
@@ -283,7 +283,7 @@ export function ReviewLoginView({ project, onRefreshContext, onContinuePreview }
                 type="button"
                 disabled={submitting}
                 onClick={onContinuePreview}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-stone-300 hover:bg-stone-50 active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100"
               >
                 <Eye className="h-4 w-4 text-slate-500" />
                 <span>返回继续预览</span>

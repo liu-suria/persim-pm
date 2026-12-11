@@ -47,7 +47,7 @@ export function RequirementBasicsCard({
               }`}
             >
               <div className="text-xs font-bold">{label}</div>
-              <div className="text-[10px] opacity-80 mt-0.5">{hint}</div>
+              <div className="text-[11px] leading-relaxed opacity-80 mt-0.5">{hint}</div>
             </button>
           ))}
         </div>
@@ -130,7 +130,7 @@ export function RequirementBasicsCard({
       <label className="flex items-center justify-between gap-2 pt-2.5 border-t border-stone-100 cursor-pointer select-none">
         <div>
           <div className="text-xs font-medium text-stone-800">置顶该需求</div>
-          <div className="text-[10.5px] text-stone-400">置顶后优先排在列表最前面</div>
+          <div className="text-[11px] leading-relaxed text-stone-400">置顶后优先排在列表最前面</div>
         </div>
         <input
           type="checkbox"

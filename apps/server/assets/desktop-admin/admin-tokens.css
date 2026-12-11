@@ -42,6 +42,7 @@ body {
   background: var(--ui-bg, #F5F5F4);
   color: var(--ui-text, #1C1917);
   font-family: var(--ui-font, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
+  line-height: var(--lh-body, 1.6);
   -webkit-font-smoothing: antialiased;
 }
 nav.preview-nav, nav.subpage-tabs, .subpage-tabs, header.ds-header { display: none; }
@@ -225,4 +226,23 @@ body[data-view="tech-edit"] #app,
 .unified-narrow-form {
   max-width: 960px;
   margin: 0 auto;
+}
+
+/* 8. Semantic Typography Rhythm (KPI Values, Value+Unit Baseline & Prose) */
+.kpi-val, .kpi-value, .stat-val, .stat-value, .metric-val, .metric-value,
+.kpi-card strong, .stat-card strong, .metric-card strong,
+[data-ctrl="kpi-grid"] [data-slot="value"] {
+  line-height: var(--lh-tight, 1.2);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-num, .stat-num, .metric-num, .value-unit, .num-unit,
+:is(.kpi-val, .kpi-value, .stat-val, .stat-value, .metric-val, .metric-value, [data-ctrl="kpi-grid"] [data-slot="value"]):has(> :is(small, span, .unit)) {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.notice, .ui-notice, .alert, .tip-box, .desc, .description,
+.detail-desc, .detail-prose, .detail-content, .info-desc, .empty-desc, .help-text {
+  line-height: var(--lh-body, 1.6);
 }

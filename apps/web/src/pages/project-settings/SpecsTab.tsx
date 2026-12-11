@@ -573,7 +573,7 @@ export function SpecsTab({
                       };
                       return (
                         <div key={k} className="text-xs leading-relaxed text-stone-700">
-                          <span className="text-[10px] font-semibold text-stone-400 mr-1.5">
+                          <span className="text-[11px] font-semibold text-stone-400 mr-1.5">
                             {labelMap[k] ?? k}:
                           </span>
                           <span>{typeof v === 'string' ? v : JSON.stringify(v)}</span>
@@ -583,7 +583,7 @@ export function SpecsTab({
                   </div>
                 )}
 
-                <div className="text-[10px] text-stone-400">更新于 {formatTimestamp(item.updatedAt, '—')}</div>
+                <div className="text-[11px] text-stone-400">更新于 {formatTimestamp(item.updatedAt, '—')}</div>
               </div>
             );
           })}

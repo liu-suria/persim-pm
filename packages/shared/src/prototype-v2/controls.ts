@@ -453,8 +453,9 @@ export const ATOMIC_CONTROLS: readonly AtomicControlSpec[] = [
 [data-ctrl="card"] > [data-slot="row"]:first-child { padding-top: 2px; }
 [data-ctrl="card"] > [data-slot="row"]:last-child { padding-bottom: 2px; border-bottom: 0; }
 [data-ctrl="card"] [data-slot="label"] { color: var(--ui-text-secondary, #64748b); }
-[data-ctrl="card"] [data-slot="value"] { color: var(--ui-text, #1f2430); font-weight: 600; font-variant-numeric: tabular-nums; }
-[data-ctrl="card"] [data-slot="value"][data-accent="brand"] { color: var(--ui-primary, #c8161d); }`,
+[data-ctrl="card"] [data-slot="value"] { color: var(--ui-text, #1f2430); font-weight: 600; line-height: var(--lh-tight, 1.2); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+[data-ctrl="card"] [data-slot="value"][data-accent="brand"] { color: var(--ui-primary, #c8161d); }
+[data-ctrl="card"] :is([data-slot="desc"], [data-slot="description"], [data-slot="subtitle"], [data-slot="notice"]) { color: var(--ui-text-secondary, #64748b); font-size: 13px; line-height: var(--lh-body, 1.6); }`,
   },
   {
     id: 'chips',

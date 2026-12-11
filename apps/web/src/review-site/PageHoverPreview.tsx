@@ -102,7 +102,7 @@ export const PageHoverPreviewTrigger: React.FC<PageHoverPreviewTriggerProps> = (
         createPortal(
           <div
             style={{ left: pos.left, top: pos.top }}
-            className="ui-pop pointer-events-none fixed z-[180] w-[248px] rounded-2xl border border-slate-200 bg-white p-2.5 shadow-[0_20px_48px_rgba(15,23,42,0.22)]"
+            className="ui-pop pointer-events-none fixed z-[180] w-[248px] rounded-2xl border border-[#e5dfd6] bg-white p-2.5 shadow-[0_20px_48px_rgba(28,25,23,0.22)]"
           >
             <div className="mb-1.5 flex items-center gap-1.5">
               {target.code && (
@@ -115,7 +115,7 @@ export const PageHoverPreviewTrigger: React.FC<PageHoverPreviewTriggerProps> = (
               </span>
             </div>
 
-            <div className="relative h-[306px] w-[226px] overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+            <div className="relative h-[306px] w-[226px] overflow-hidden rounded-xl border border-line bg-slate-50">
               {!loaded && (
                 <div className="absolute inset-0 flex items-center justify-center bg-slate-50/90 text-slate-400">
                   <Loader2 className="h-4 w-4 animate-spin" />

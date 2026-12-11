@@ -365,7 +365,7 @@ export function RequirementListPane({
                       {group.label}
                     </span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-stone-200/70 px-1.5 py-[1px] font-mono text-[10px] font-medium text-stone-600">
+                  <span className="shrink-0 rounded-full bg-stone-200/70 px-1.5 py-[1px] font-mono text-[10px] font-medium text-stone-600 tabular-nums">
                     {group.items.length}
                   </span>
                 </button>
@@ -422,7 +422,7 @@ export function RequirementListPane({
                                 </span>
                               )}
                             </div>
-                            <span className="text-[10.5px] text-stone-400 shrink-0">
+                            <span className="text-[10.5px] text-stone-400 shrink-0 tabular-nums">
                               {req.pageCount ?? 0} 页
                             </span>
                           </div>
@@ -438,7 +438,7 @@ export function RequirementListPane({
                           {req.prdScore != null && (
                             <div className="mt-1 flex items-center justify-end text-[10.5px]">
                               <span
-                                className={`font-mono font-medium ${
+                                className={`font-mono font-medium tabular-nums ${
                                   getPrdScoreMeta(req.prdScore).text
                                 }`}
                               >

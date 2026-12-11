@@ -406,19 +406,19 @@ export function CreatePageModal({
                         <div className="text-sm font-bold text-emerald-700 tabular-nums">
                           {sourceLineage.upstream.length}
                         </div>
-                        <div className="text-[10px] text-stone-500">上游入口数</div>
+                        <div className="text-[11px] text-stone-500">上游入口数</div>
                       </div>
                       <div className="rounded-lg bg-white border border-amber-200/80 py-1.5 px-2">
                         <div className="text-sm font-bold text-amber-700 tabular-nums">
                           {sourceLineage.downstream.length}
                         </div>
-                        <div className="text-[10px] text-stone-500">下游去向数</div>
+                        <div className="text-[11px] text-stone-500">下游去向数</div>
                       </div>
                       <div className="rounded-lg bg-white border border-line py-1.5 px-2">
                         <div className="text-sm font-bold text-stone-800 tabular-nums">
                           {sourceLineage.lineageVersions.length}
                         </div>
-                        <div className="text-[10px] text-stone-500">历史版本数</div>
+                        <div className="text-[11px] text-stone-500">历史版本数</div>
                       </div>
                     </div>
                   )}

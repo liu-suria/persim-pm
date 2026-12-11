@@ -44,7 +44,7 @@ export function FlowCanvasShapeNode({ item, isSelected, isHighlighted, onMouseDo
         width={item.width}
         height={item.height}
         viewBox={`0 0 ${item.width} ${item.height}`}
-        className="absolute inset-0 overflow-visible drop-shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+        className="absolute inset-0 overflow-visible drop-shadow-[0_1px_2px_rgba(28,25,23,0.06)]"
       >
         <polygon
           points={`${item.width / 2},2 ${item.width - 2},${item.height / 2} ${item.width / 2},${item.height - 2} 2,${item.height / 2}`}

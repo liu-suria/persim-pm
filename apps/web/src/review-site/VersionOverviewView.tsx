@@ -252,14 +252,14 @@ export function VersionOverviewView({
                 )}
 
                 {/* Row 4: Inline Metadata Strip */}
-                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-                  <span className="inline-flex items-center gap-1">
+                <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-ink-muted">
+                  <span className="inline-flex items-baseline gap-1">
                     <b className="font-semibold tabular-nums text-ink">{versionReqs.length}</b>
                     <span>项需求</span>
                   </span>
                   <span className="text-line-strong" aria-hidden="true">·</span>
                   {versionFlows.length > 0 ? (
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-baseline gap-1">
                       <b className="font-semibold tabular-nums text-ink">{versionFlows.length}</b>
                       <span>条业务流程</span>
                       {versionNonFlowPageCount > 0 && (
@@ -271,7 +271,7 @@ export function VersionOverviewView({
                       )}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-baseline gap-1">
                       <b className="font-semibold tabular-nums text-ink">{versionPages.length}</b>
                       <span>个涉及页面</span>
                     </span>
@@ -279,7 +279,7 @@ export function VersionOverviewView({
                   {!hideStatus && (
                     <>
                       <span className="text-line-strong" aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1">
+                      <span className="inline-flex items-baseline gap-1">
                         <span>交付完成率</span>
                         <b className="font-semibold tabular-nums text-[#059669]">{completionPct}%</b>
                       </span>

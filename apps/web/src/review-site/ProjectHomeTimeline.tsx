@@ -30,7 +30,7 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
       <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-3 border-b border-line-soft bg-wash px-5 py-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-[15px] font-semibold text-ink">需求更新记录</h2>
-          <span className="text-[12px] text-ink-muted">
+          <span className="text-[12px] tabular-nums text-ink-muted">
             展示 {records.length} 条，共 {requirementCount} 项需求
             {requirementFlows.length > 0 ? ` · ${requirementFlows.length} 条主流程` : ''} · {pageCount} 个关联页面
           </span>
@@ -42,7 +42,7 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
             <button
               type="button"
               onClick={() => onTimelineFilterChange('all')}
-              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium tabular-nums transition ${
                 timelineFilter === 'all'
                   ? 'bg-white text-ink shadow-2xs'
                   : 'text-ink-secondary hover:text-ink'
@@ -53,7 +53,7 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
             <button
               type="button"
               onClick={() => onTimelineFilterChange('active')}
-              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium tabular-nums transition ${
                 timelineFilter === 'active'
                   ? 'bg-white text-ink shadow-2xs'
                   : 'text-ink-secondary hover:text-ink'
@@ -64,7 +64,7 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
             <button
               type="button"
               onClick={() => onTimelineFilterChange('done')}
-              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium tabular-nums transition ${
                 timelineFilter === 'done'
                   ? 'bg-white text-ink shadow-2xs'
                   : 'text-ink-secondary hover:text-ink'
@@ -120,7 +120,7 @@ export function ProjectHomeTimeline({ projectId, records, requirementCount, page
                 >
                   {/* Left column: Date & Version tag */}
                   <div className="flex flex-wrap items-center gap-1.5 pr-2 pt-0.5 sm:flex-col sm:items-start sm:gap-1.5">
-                    <time className="font-mono text-[11px] text-ink-muted">
+                    <time className="font-mono text-[11px] tabular-nums text-ink-muted">
                       {dateText}
                     </time>
                     <div className="flex flex-wrap items-center gap-1">

@@ -113,7 +113,7 @@ export function TokenPalette({
           ))}
         </div>
         {softPrimaryFix?.suggested && (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-amber-200/80 pt-2 text-[10px] text-amber-900">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-amber-200/80 pt-2 text-[11px] leading-relaxed text-amber-900">
             <span>浅底胶囊/标签上的主色偏亮，建议将主色调深至 <code className="font-mono font-semibold">{softPrimaryFix.suggested}</code> 以满足 4.5:1。</span>
             <button
               type="button"
@@ -161,7 +161,7 @@ export function TokenPalette({
                     className={`rounded-xl border p-2 ${spec.base ? 'border-stone-300 bg-white' : 'border-stone-200 bg-stone-50/60'}`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[10px] font-medium text-stone-600 truncate" title={spec.cssVar}>
+                      <span className="text-[11px] font-medium text-stone-600 truncate" title={spec.cssVar}>
                         {spec.base && <span className="text-brand-ink">★ </span>}
                         {spec.label}
                       </span>
@@ -200,7 +200,7 @@ export function TokenPalette({
                       />
                     </div>
                     {fix && ((spec.base && !auto) || manual) && (
-                      <p className="mt-1 text-[10px] leading-snug text-amber-700">
+                      <p className="mt-1 text-[11px] leading-relaxed text-amber-700">
                         对比度 {fix.ratio}:1 偏低，已自动改为 <span className="inline-block h-2.5 w-2.5 rounded-sm align-middle border border-amber-300" style={{ background: fix.to }} /> {fix.to}
                       </p>
                     )}

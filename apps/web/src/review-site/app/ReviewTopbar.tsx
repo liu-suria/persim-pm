@@ -107,7 +107,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
               <button
                 type="button"
                 onClick={() => setMobileSidebarOpen((v) => !v)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-[#202d3d] hover:bg-slate-50 md:hidden"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line text-[#202d3d] hover:bg-slate-50 md:hidden"
                 aria-label="打开导航目录"
               >
                 {mobileSidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -261,7 +261,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
               </button>
               {hasRecordMenu && recordsOpen && (
                 <div className="ui-pop origin-top-right absolute right-0 top-full z-40 pt-1.5">
-                  <div className="w-56 rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.12)]">
+                  <div className="w-56 rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)]">
                     <button
                       type="button"
                       onClick={() => {
@@ -363,7 +363,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
 
                 {toolsMenuOpen && (
                   <div className="ui-pop origin-top-right absolute right-0 top-full pt-1.5 z-40">
-                  <div className="w-52 rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.12)]">
+                  <div className="w-52 rounded-xl border border-[#e5dfd6] bg-white p-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)]">
                     <button
                       type="button"
                       onClick={() => {
@@ -465,7 +465,7 @@ export function ReviewTopbar({ m }: { m: ReviewSiteModel }) {
 
                   {accountMenuOpen && (
                     <div className="ui-pop origin-top-right absolute right-0 top-full pt-1.5 z-40">
-                    <div className="w-56 rounded-xl border border-[#e5dfd6] bg-white p-2 shadow-[0_12px_32px_rgba(15,23,42,0.12)]">
+                    <div className="w-56 rounded-xl border border-[#e5dfd6] bg-white p-2 shadow-[0_12px_32px_rgba(28,25,23,0.12)]">
                       <div className="border-b border-[#f1ece4] px-2.5 pb-2.5 pt-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="truncate text-xs font-bold text-slate-800">

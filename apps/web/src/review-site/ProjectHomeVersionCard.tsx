@@ -181,7 +181,7 @@ export function ProjectHomeVersionCard({ versions, activeVersion, versionStats, 
           {/* Quick list of requirements bound to this active version */}
           <div className="px-5 py-3.5">
             <div className="mb-2.5 flex items-center justify-between text-xs">
-              <span className="font-medium text-ink-secondary">
+              <span className="font-medium tabular-nums text-ink-secondary">
                 本版本绑定需求（{versionStats.latestReqs.length} 项）
               </span>
             </div>

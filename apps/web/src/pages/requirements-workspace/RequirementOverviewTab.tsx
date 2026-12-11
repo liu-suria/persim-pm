@@ -212,13 +212,13 @@ export function RequirementOverviewTab({
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-stone-400">里程碑版本</span>
-                  <span className="font-mono text-stone-700">
+                  <span className="font-mono text-stone-700 tabular-nums">
                     {requirement.confirmedVersion > 0 ? `v${requirement.confirmedVersion}` : '尚未定稿'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-stone-400">PRD 完整度</span>
-                  <span className={`font-mono font-semibold ${getPrdScoreMeta(prdScore).text}`}>
+                  <span className={`font-mono font-semibold tabular-nums ${getPrdScoreMeta(prdScore).text}`}>
                     {prdScore != null ? `${prdScore} 分 · ${getPrdScoreMeta(prdScore).label}` : '待质检'}
                   </span>
                 </div>
@@ -242,7 +242,7 @@ export function RequirementOverviewTab({
                 <button
                   type="button"
                   onClick={onOpenPages}
-                  className="flex-1 py-1.5 rounded-lg bg-brand-soft border border-brand-border text-brand-ink font-semibold hover:bg-brand-soft-hover transition"
+                  className="flex-1 py-1.5 rounded-lg bg-brand-soft border border-brand-border text-brand-ink font-semibold hover:bg-brand-soft-hover transition tabular-nums"
                 >
                   看 {pageCount} 个原型
                 </button>

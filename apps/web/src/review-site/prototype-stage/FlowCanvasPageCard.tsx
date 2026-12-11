@@ -106,14 +106,14 @@ export function FlowCanvasPageCard({
     : 'border-[2px] border-[#20242c]/85';
 
   const roleShellHalo = assetMapMode
-    ? 'shadow-[0_6px_20px_rgba(15,23,42,0.10)] hover:shadow-[0_10px_26px_rgba(15,23,42,0.15)]'
+    ? 'shadow-[0_6px_20px_rgba(28,25,23,0.10)] hover:shadow-[0_10px_26px_rgba(28,25,23,0.15)]'
     : isPreviewingNewer
       ? 'ring-[3px] ring-sky-500 shadow-[0_0_0_6px_rgba(14,165,233,0.16),0_12px_28px_rgba(14,165,233,0.22)]'
       : role === 'new'
         ? 'ring-[3px] ring-emerald-500 shadow-[0_0_0_6px_rgba(16,185,129,0.16),0_12px_28px_rgba(16,185,129,0.22)]'
         : role === 'modified'
           ? 'ring-[3px] ring-amber-500 shadow-[0_0_0_6px_rgba(245,158,11,0.18),0_12px_28px_rgba(245,158,11,0.22)]'
-          : 'shadow-[0_4px_14px_rgba(15,23,42,0.08)] opacity-[0.86] hover:opacity-100';
+          : 'shadow-[0_4px_14px_rgba(28,25,23,0.08)] opacity-[0.86] hover:opacity-100';
 
   const rolePillClass =
     role === 'new'
@@ -216,7 +216,7 @@ export function FlowCanvasPageCard({
                 className="pointer-events-none absolute z-10 rounded-lg border-2 border-dashed border-rose-500 bg-transparent transition-all duration-150"
                 style={{
                   ...rect,
-                  boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.44)',
+                  boxShadow: '0 0 0 9999px rgba(28, 25, 23, 0.44)',
                 }}
               >
                 <span

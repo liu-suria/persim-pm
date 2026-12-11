@@ -13,7 +13,7 @@ import { ReviewSidebarFilterBar } from './ReviewSidebarFilterBar';
 import { useSidebarExpansion } from './useSidebarExpansion';
 import { SidebarEndpointHeader, SidebarFlowRow, SidebarMenuTree, SidebarPageRow, SidebarRefPages } from './ReviewSidebarRows';
 import { buildVersionSections, endpointGroupFlows, filterSidebarRequirements, groupPagesByEndpoint, groupPagesByMenuDirectory } from './review-sidebar-model';
-import { groupRequirementsByStatus, groupVersionsByStatus, useStatusGroupExpansion } from '../lib/requirementStatusGroups';
+import { groupRequirementsByStatus, useStatusGroupExpansion } from '../lib/requirementStatusGroups';
 import { ReviewPagesEndpointGroup } from './ReviewPagesEndpointGroup';
 import { ReviewRequirementListToolbar, ReviewStatusGroupSection } from './ReviewStatusGroupList';
 
@@ -66,7 +66,7 @@ export function ReviewSidebar({
   onCloseMobile,
   onSwitchToMemberLogin,
 }: ReviewSidebarProps & { onSwitchToMemberLogin?: () => void }) {
-  const { versionStatuses, requirementStatuses, pageStatuses, dictionaries } = useReviewStatusConfig();
+  const { requirementStatuses, pageStatuses, dictionaries } = useReviewStatusConfig();
   const filterStatuses = viewMode === 'pages' ? pageStatuses : requirementStatuses;
   const {
     collapsedFolders, setCollapsedFolders, toggleFolder,
@@ -131,33 +131,13 @@ export function ReviewSidebar({
     [filters.version, pagesByReqId, q, versions, requirements],
   );
 
-  const { groups: versionStatusGroups, unassigned: unassignedVersionSection } = useMemo(
-    () =>
-      groupVersionsByStatus(versionSections, {
-        customStatuses: versionStatuses,
-        expandPrepByDefault: isInternalPreview,
-      }),
-    [versionSections, versionStatuses, isInternalPreview],
+  const namedVersionSections = useMemo(
+    () => versionSections.filter(s => s.version !== null),
+    [versionSections],
   );
-
-  const activeVersionId = useMemo(() => {
-    if (selection.type === 'version') return selection.versionId;
-    if (expandedVersionId && expandedVersionId !== '__unassigned__') return expandedVersionId;
-    return null;
-  }, [selection, expandedVersionId]);
-
-  const activeVersionGroupKey = useMemo(() => {
-    if (!activeVersionId) return null;
-    return versionStatusGroups.find(g => g.items.some(s => s.version?.id === activeVersionId))?.key ?? null;
-  }, [activeVersionId, versionStatusGroups]);
-
-  const versionGroupExp = useStatusGroupExpansion(
-    `review-ver:${isInternalPreview ? 'preview' : 'formal'}:${projectId ?? 'default'}`,
-    versionStatusGroups,
-    {
-      forceExpandAll: Boolean(q) || filters.version !== 'all',
-      activeGroupKey: activeVersionGroupKey,
-    },
+  const unassignedVersionSection = useMemo(
+    () => versionSections.find(s => s.version === null) ?? null,
+    [versionSections],
   );
 
   const filteredRequirements = useMemo(
@@ -601,133 +581,131 @@ export function ReviewSidebar({
               <div className="p-6 text-center text-xs text-slate-400">暂无匹配的上线版本</div>
             ) : (
               <>
-                <ReviewRequirementListToolbar
-                  total={versionSections.filter(s => s.version).length}
-                  query={q}
-                  statusFilterAll={filters.version === 'all'}
-                  isInternalPreview={isInternalPreview}
-                  expansion={versionGroupExp}
-                  unitLabel="个版本"
-                  collapseColdLabel={isInternalPreview ? '折叠已发布' : '仅看活跃'}
-                />
-                {versionStatusGroups.map(group => (
-                  <ReviewStatusGroupSection key={group.key} group={group} expansion={versionGroupExp}>
-                    {group.items.map(({ version: v, reqs, progress }) => {
-                      if (!v) return null;
-                      const active = selection.type === 'version' && selection.versionId === v.id;
-                      const isExpanded = Boolean(q) || filters.version === v.id || expandedVersionId === v.id;
-                      const doneWidthPct = progress.total > 0 ? (progress.done / progress.total) * 100 : 0;
-                      const inProgressWidthPct =
-                        progress.total > 0 ? (progress.inProgress / progress.total) * 100 : 0;
-                      return (
-                        <div
-                          key={v.id}
-                          className={`overflow-hidden rounded-[9px] border transition-[border-color,box-shadow,background-color] ${
+                <div className="flex items-center justify-between px-3 pt-2.5 pb-1 text-[11px] text-ink-muted">
+                  <span>共 {namedVersionSections.length} 个版本</span>
+                  {unassignedVersionSection && (
+                    <span>未分配 {unassignedVersionSection.reqs.length} 项</span>
+                  )}
+                </div>
+                <div className="space-y-2 px-2.5 pt-1">
+                  {namedVersionSections.map(({ version: v, reqs, progress }) => {
+                    if (!v) return null;
+                    const active = selection.type === 'version' && selection.versionId === v.id;
+                    const isExpanded = Boolean(q) || filters.version === v.id || expandedVersionId === v.id;
+                    const doneWidthPct = progress.total > 0 ? (progress.done / progress.total) * 100 : 0;
+                    const inProgressWidthPct =
+                      progress.total > 0 ? (progress.inProgress / progress.total) * 100 : 0;
+                    return (
+                      <div
+                        key={v.id}
+                        className={`overflow-hidden rounded-[9px] border transition-[border-color,box-shadow,background-color] ${
+                          isExpanded
+                            ? 'border-stone-400/70 bg-white shadow-[0_2px_10px_rgba(28,25,23,0.07)]'
+                            : active
+                              ? 'border-stone-500 bg-stone-50'
+                              : 'border-line bg-white hover:border-stone-300'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          data-review-active={active ? 'true' : undefined}
+                          aria-expanded={isExpanded}
+                          onClick={() => {
+                            const willExpand = !isExpanded;
+                            toggleVersion(v.id);
+                            if (willExpand) {
+                              onSelect({ type: 'version', versionId: v.id });
+                            } else {
+                              handleSelect({ type: 'version', versionId: v.id });
+                            }
+                          }}
+                          onContextMenu={e => openStatus(e, 'version', v)}
+                          title={
+                            canChangeStatus
+                              ? `${v.code} ${v.title}（可修改版本状态）`
+                              : `${v.code} ${v.title}`
+                          }
+                          className={`flex w-full flex-col gap-1 px-2.5 py-2 text-left transition cursor-pointer ${
                             isExpanded
-                              ? 'border-slate-400/70 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.07)]'
+                              ? 'border-b border-line bg-slate-100 text-slate-900'
                               : active
-                                ? 'border-slate-500 bg-slate-50'
-                                : 'border-slate-200 bg-white hover:border-slate-300'
+                                ? 'bg-slate-100 text-slate-900'
+                                : 'bg-transparent text-slate-900 hover:bg-slate-50'
                           }`}
                         >
-                          <button
-                            type="button"
-                            data-review-active={active ? 'true' : undefined}
-                            aria-expanded={isExpanded}
-                            onClick={() => {
-                              const willExpand = !isExpanded;
-                              toggleVersion(v.id);
-                              if (willExpand) {
-                                onSelect({ type: 'version', versionId: v.id });
-                              } else {
-                                handleSelect({ type: 'version', versionId: v.id });
-                              }
-                            }}
-                            onContextMenu={e => openStatus(e, 'version', v)}
-                            title={
-                              canChangeStatus
-                                ? `${v.code} ${v.title}（可修改版本状态）`
-                                : `${v.code} ${v.title}`
-                            }
-                            className={`flex w-full flex-col gap-1 px-2.5 py-2 text-left transition cursor-pointer ${
-                              isExpanded
-                                ? 'border-b border-slate-200 bg-slate-100 text-slate-900'
-                                : active
-                                  ? 'bg-slate-100 text-slate-900'
-                                  : 'bg-transparent text-slate-900 hover:bg-slate-50'
-                            }`}
-                          >
-                            <div className="flex w-full items-center justify-between gap-2">
-                              <span className="flex min-w-0 items-center gap-1.5">
-                                <ChevronRight
-                                  data-open={isExpanded}
-                                  className={`ui-chevron h-3.5 w-3.5 shrink-0 ${isExpanded ? 'text-slate-700' : 'text-slate-500'}`}
-                                />
-                                <span
-                                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                                    isExpanded
-                                      ? 'bg-slate-800 text-white'
-                                      : 'border border-slate-300 bg-white text-slate-700'
-                                  }`}
-                                >
-                                  版本
-                                </span>
-                                <span className="font-mono text-[13px] font-bold tracking-tight text-slate-900">
-                                  {v.code}
-                                </span>
-                              </span>
-                            </div>
-                            <div className="whitespace-normal break-words pl-5 text-[12px] font-semibold leading-snug text-slate-700">
-                              {v.title}
-                            </div>
-                            <div className="flex items-center justify-between pl-5 text-[10px] text-slate-500">
-                              <span>{reqs.length} 个需求</span>
-                              {v.plannedDate && <span>计划 {v.plannedDate}</span>}
-                            </div>
-                            {!hideStatus && progress.total > 0 && (
-                              <div
-                                data-testid="review-version-progress"
-                                className="mt-1 space-y-1 pl-5"
-                                title={`已完成 ${progress.done} / 开发中 ${progress.inProgress} / 可开发 ${progress.ready} / 共 ${progress.total} 项需求`}
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <ChevronRight
+                                data-open={isExpanded}
+                                className={`ui-chevron h-3.5 w-3.5 shrink-0 ${isExpanded ? 'text-slate-700' : 'text-slate-500'}`}
+                              />
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                  isExpanded
+                                    ? 'bg-slate-800 text-white'
+                                    : 'border border-slate-300 bg-white text-slate-700'
+                                }`}
                               >
-                                <div className="flex items-center justify-between gap-2 text-[10px] leading-none">
-                                  <span className="font-mono font-medium text-[#2f7d57]">
-                                    已完成 {progress.done}/{progress.total} · {progress.donePct}%
-                                  </span>
-                                  {progress.inProgress > 0 && (
-                                    <span className="shrink-0 font-mono font-medium text-[#3b6ea5]">
-                                      开发中 {progress.inProgress}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                                  {doneWidthPct > 0 && (
-                                    <div style={{ width: `${doneWidthPct}%` }} className="h-full bg-[#4d9a72] ui-meter" />
-                                  )}
-                                  {inProgressWidthPct > 0 && (
-                                    <div style={{ width: `${inProgressWidthPct}%` }} className="h-full bg-[#6b93c2] ui-meter" />
-                                  )}
-                                </div>
-                              </div>
+                                版本
+                              </span>
+                              <span className="font-mono text-[13px] font-bold tracking-tight text-slate-900">
+                                {v.code}
+                              </span>
+                            </span>
+                            {!hideStatus && (
+                              <ReviewStatusBadge kind="version" status={v.status} compact />
                             )}
-                          </button>
-                          {statusAction(v.title, e => openStatus(e, 'version', v))}
-                          <Collapse open={isExpanded} lazy>
-                            {() => (
-                              <div className="bg-white">
-                                {reqs.length === 0 ? (
-                                  <div className="px-3 py-2.5 text-[11px] text-ink-muted">暂未绑定需求</div>
-                                ) : (
-                                  reqs.map(r => renderRequirementBlock(r, false, false))
+                          </div>
+                          <div className="whitespace-normal break-words pl-5 text-[12px] font-semibold leading-snug text-slate-700">
+                            {v.title}
+                          </div>
+                          <div className="flex items-center justify-between pl-5 text-[10px] text-slate-500">
+                            <span>{reqs.length} 个需求</span>
+                            {v.plannedDate && <span>计划 {v.plannedDate}</span>}
+                          </div>
+                          {!hideStatus && progress.total > 0 && (
+                            <div
+                              data-testid="review-version-progress"
+                              className="mt-1 space-y-1 pl-5"
+                              title={`已完成 ${progress.done} / 开发中 ${progress.inProgress} / 可开发 ${progress.ready} / 共 ${progress.total} 项需求`}
+                            >
+                              <div className="flex items-center justify-between gap-2 text-[10px] leading-none">
+                                <span className="font-mono font-medium text-[#2f7d57]">
+                                  已完成 {progress.done}/{progress.total} · {progress.donePct}%
+                                </span>
+                                {progress.inProgress > 0 && (
+                                  <span className="shrink-0 font-mono font-medium text-[#3b6ea5]">
+                                    开发中 {progress.inProgress}
+                                  </span>
                                 )}
                               </div>
-                            )}
-                          </Collapse>
-                        </div>
-                      );
-                    })}
-                  </ReviewStatusGroupSection>
-                ))}
+                              <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                                {doneWidthPct > 0 && (
+                                  <div style={{ width: `${doneWidthPct}%` }} className="h-full bg-[#4d9a72] ui-meter" />
+                                )}
+                                {inProgressWidthPct > 0 && (
+                                  <div style={{ width: `${inProgressWidthPct}%` }} className="h-full bg-[#6b93c2] ui-meter" />
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </button>
+                        {statusAction(v.title, e => openStatus(e, 'version', v))}
+                        <Collapse open={isExpanded} lazy>
+                          {() => (
+                            <div className="bg-white">
+                              {reqs.length === 0 ? (
+                                <div className="px-3 py-2.5 text-[11px] text-ink-muted">暂未绑定需求</div>
+                              ) : (
+                                reqs.map(r => renderRequirementBlock(r, false, false))
+                              )}
+                            </div>
+                          )}
+                        </Collapse>
+                      </div>
+                    );
+                  })}
+                </div>
                 {unassignedVersionSection && (() => {
                   const reqs = unassignedVersionSection.reqs;
                   const isUnassignedExpanded = Boolean(q) || expandedVersionId === '__unassigned__';

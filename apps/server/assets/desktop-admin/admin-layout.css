@@ -29,7 +29,11 @@ html body main {
 html body .rc-layout,
 html body .rc-shell { gap: 16px; }
 html body .rc-tree-panel { padding: 16px; box-sizing: border-box; }
-html body .rc-detail-panel { padding: 20px 24px; box-sizing: border-box; }
+html body .rc-detail-panel {
+  padding: 20px 24px;
+  box-sizing: border-box;
+  line-height: var(--lh-body, 1.6);
+}
 html body .persim-tb-bar {
   display: flex;
   align-items: center;
@@ -171,7 +175,7 @@ html body select {
 html body textarea {
   padding: 8px 10px;
   min-height: 76px;
-  line-height: 1.5;
+  line-height: var(--lh-body, 1.6);
 }
 html body input:not([type=checkbox]):not([type=radio]):focus,
 html body select:focus,
@@ -204,7 +208,7 @@ html body table tbody tr:hover td {
 }
 html body table tbody td small,
 html body table tbody td .sub {
-  line-height: 1.35;
+  line-height: var(--lh-snug, 1.35);
   margin-top: 2px;
 }
 

@@ -474,7 +474,7 @@ export function DevCollabPage({
                           </span>
                         </button>}
                         {contract.acks && contract.acks.length > 0 && (
-                          <span className="text-[10px] text-stone-400">
+                          <span className="text-[11px] text-stone-400">
                             最近：{contract.acks[0].actor} (v{contract.acks[0].version})
                           </span>
                         )}

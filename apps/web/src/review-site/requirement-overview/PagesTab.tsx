@@ -39,7 +39,7 @@ export function PagesTab({ m }: { m: RequirementOverviewModel }) {
             <div>
               <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
                 <GitBranch className="h-4 w-4 text-ink-secondary" />
-                <span>本需求主流程画板（共 {reqFlows.length} 条）</span>
+                <span className="tabular-nums">本需求主流程画板（共 {reqFlows.length} 条）</span>
               </h2>
               <p className="mt-0.5 text-xs text-ink-muted">
                 移动端页面已按真实业务主流程编排，点击任意流程卡片直接进入交互画板评审
@@ -101,7 +101,7 @@ export function PagesTab({ m }: { m: RequirementOverviewModel }) {
                     )}
                   </div>
                   <div className="flex items-center justify-between border-t border-line-soft pt-2 text-[11px] text-ink-muted">
-                    <span className="font-mono">
+                    <span className="font-mono tabular-nums">
                       {fl.nodes.length} 主步骤 · {totalScreens} 屏
                     </span>
                     <span className="inline-flex items-center gap-1 font-medium text-ink-secondary transition group-hover:text-ink">
@@ -120,7 +120,7 @@ export function PagesTab({ m }: { m: RequirementOverviewModel }) {
       <section className={CARD_CLS}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-5 py-3.5">
           <div>
-            <h2 className="text-sm font-semibold text-ink">
+            <h2 className="text-sm font-semibold tabular-nums text-ink">
               {reqFlows.length > 0 && !showAllPages
                 ? `PC 端 / 独立原型页面（${standalonePages.length} 页）`
                 : `关联原型页面矩阵（共 ${reqPages.length} 个页面包 · ${totalSubViewsCount} 个子视图）`}
@@ -140,12 +140,12 @@ export function PagesTab({ m }: { m: RequirementOverviewModel }) {
               {showAllPages ? (
                 <>
                   <ChevronUp className="h-3.5 w-3.5" />
-                  <span>仅看独立页 ({standalonePages.length})</span>
+                  <span className="tabular-nums">仅看独立页 ({standalonePages.length})</span>
                 </>
               ) : (
                 <>
                   <ChevronDown className="h-3.5 w-3.5" />
-                  <span>展开全部页面明细 ({reqPages.length})</span>
+                  <span className="tabular-nums">展开全部页面明细 ({reqPages.length})</span>
                 </>
               )}
             </button>
@@ -197,7 +197,7 @@ export function PagesTab({ m }: { m: RequirementOverviewModel }) {
                       <td className="px-4 py-3.5 text-xs text-ink-secondary">
                         {entries.length > 1 ? (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-md border border-line-control bg-wash px-1.5 py-0.5 font-mono text-[11px] font-medium text-ink-body">
+                            <span className="rounded-md border border-line-control bg-wash px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-ink-body">
                               {entries.length} 视图
                             </span>
                             <span className="max-w-[320px] truncate text-ink-muted">

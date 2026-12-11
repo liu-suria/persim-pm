@@ -64,7 +64,7 @@ export function PrdTab({ m }: { m: RequirementOverviewModel }) {
           {insights.tocHeadings.length > 0 && (
             <aside className="space-y-4 lg:sticky lg:top-4 lg:col-span-3">
               <section className={`${CARD_CLS} p-4`}>
-                <h2 className="mb-2.5 text-xs font-semibold text-ink-secondary">
+                <h2 className="mb-2.5 text-xs font-semibold tabular-nums text-ink-secondary">
                   PRD 章节结构 ({insights.tocHeadings.length})
                 </h2>
                 <ul className="max-h-[360px] space-y-1.5 overflow-y-auto text-xs text-ink-secondary">
@@ -84,7 +84,7 @@ export function PrdTab({ m }: { m: RequirementOverviewModel }) {
 
               {reqPages.length > 0 && (
                 <section className={`${CARD_CLS} p-4`}>
-                  <h2 className="mb-2.5 text-xs font-semibold text-ink-secondary">
+                  <h2 className="mb-2.5 text-xs font-semibold tabular-nums text-ink-secondary">
                     快速跳转关联原型 ({reqPages.length})
                   </h2>
                   <div className="max-h-[280px] space-y-1.5 overflow-y-auto">
