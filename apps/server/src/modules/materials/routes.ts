@@ -30,10 +30,6 @@ type Route = {
 export function registerMaterialsRoutes(app: FastifyInstance) {
   const db = app.db,
     base = '/api/projects/:id/materials';
-  const pending = new Set<Promise<void>>();
-  app.addHook('onClose', async () => {
-    await Promise.allSettled([...pending]);
-  });
   function reader(req: FastifyRequest<Route>) {
     const ctx = context(db, req, req.params.id);
     return { ...ctx, manager: ctx.all };
@@ -142,10 +138,7 @@ export function registerMaterialsRoutes(app: FastifyInstance) {
   );
   app.post<Route>(base + '/:source/versions/:version/analyze', (req, reply) => {
     const material = editDetail(req);
-    startAnalysis(app, reader(req), material, (p) => {
-      pending.add(p);
-      void p.finally(() => pending.delete(p));
-    });
+    startAnalysis(app, reader(req), material);
     return reply.code(202).send({ id: material.version.id });
   });
   app.post<Route>(base + '/:source/versions/:version/candidates', (req) =>

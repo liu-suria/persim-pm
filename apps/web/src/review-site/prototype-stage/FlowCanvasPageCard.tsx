@@ -114,7 +114,7 @@ export function FlowCanvasPageCard({
 
   const hasProminentRoleFrame = !assetMapMode && (isPreviewingNewer || role === 'new' || role === 'modified');
   const roleShellBezel = hasProminentRoleFrame
-    ? 'border-[1.5px] border-[#1c1917]/75'
+    ? 'border-[1.5px] border-ink/75'
     : 'border-[2px] border-[#20242c]/85';
 
   const roleShellHalo = assetMapMode

@@ -133,6 +133,16 @@ export function registerReviewContentRoutes(
     const requestedEntry = (request.query?.entry ?? '').trim();
     const source = resolvePagePackage(app.db, { projectId: project.id, pageId: String(page.id), snapshot, draftsAllowed });
     if (!source.ok) return reply.code(source.status).header('Cache-Control', 'no-store').send({ error: source.error });
+    const pageEndpointId = page.endpoint_id ? String(page.endpoint_id) : null;
+    const snapshotCatalog = source.mode === 'snapshot' ? snapshot?.manifest.catalog : undefined;
+    const frozenThemeCss =
+      pageEndpointId && snapshotCatalog?.themes && Object.hasOwn(snapshotCatalog.themes, pageEndpointId)
+        ? snapshotCatalog.themes[pageEndpointId]
+        : undefined;
+    const frozenRuntimeJs =
+      snapshotCatalog?.runtimes !== undefined
+        ? (pageEndpointId ? (snapshotCatalog.runtimes[pageEndpointId] ?? '') : '')
+        : undefined;
     const rendered = renderAtomicDocument(app.db, {
       projectId: project.id,
       pageId: String(page.id),
@@ -141,6 +151,8 @@ export function registerReviewContentRoutes(
       mode: source.mode,
       pins: source.pins,
       inlineSharedAssets: true,
+      frozenThemeCss,
+      frozenRuntimeJs,
     });
     if (requestedEntry && !rendered.viewMatched) {
       return reply.code(404).header('Cache-Control', 'no-store').send({ error: '该页面没有这个分屏：' + requestedEntry });

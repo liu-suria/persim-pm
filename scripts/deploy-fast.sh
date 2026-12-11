@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SSH_KEY="${PERSIM_SSH_KEY:-$HOME/.ssh/suria-pm-deploy-ed25519}"
 REMOTE="${PERSIM_REMOTE:-root@persim.shual.cn}"
 REMOTE_DIR="${PERSIM_REMOTE_DIR:-/opt/persim-pm}"
-SSH_OPTS="-i $SSH_KEY -o StrictHostKeyChecking=no"
+SSH_OPTS="-i $SSH_KEY -o StrictHostKeyChecking=accept-new"
 RSYNC_OPTS_BASE="-rlzt --no-owner --no-group --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r"
 RSYNC_OPTS="$RSYNC_OPTS_BASE --delete"
 
@@ -19,7 +19,13 @@ backup_remote_db() {
 set -euo pipefail
 cd "$REMOTE_DIR"
 DB=$(sed -n 's/^PERSIM_DB_PATH=//p' .env.systemd 2>/dev/null | tail -n 1)
-DB="${DB:-$REMOTE_DIR/data/persim.db}"
+if [ -z "$DB" ]; then
+  if [ ! -e "$REMOTE_DIR/apps/server/data/persim.db" ] && [ -e "$REMOTE_DIR/apps/server/data/suria-v2.db" ]; then
+    DB="$REMOTE_DIR/apps/server/data/suria-v2.db"
+  else
+    DB="$REMOTE_DIR/apps/server/data/persim.db"
+  fi
+fi
 case "$DB" in /*) ;; *) DB="$REMOTE_DIR/$DB" ;; esac
 [ -s "$DB" ] || { echo "!! database not found at $DB" >&2; exit 1; }
 DIR="$(dirname "$DB")/backups"; mkdir -p "$DIR"
@@ -73,12 +79,13 @@ cd "$ROOT_DIR"
 
 case "$MODE" in
   --web)
-    echo "==> [1/3] Building web locally..."
-    npm run build --workspace=apps/web --silent
+    echo "==> [1/3] Building shared + web locally..."
+    npm --workspace=@persim/shared run build --silent
+    npm --workspace=@persim/web run build --silent
     echo "==> [2/3] Syncing web dist via rsync (preserving old assets until verified)..."
     rsync $RSYNC_OPTS_BASE -e "ssh $SSH_OPTS" "$ROOT_DIR/apps/web/dist/" "$REMOTE:$REMOTE_DIR/apps/web/dist/"
     echo "==> [3/3] Checking live endpoints & pruning stale web assets..."
-    curl -fsS https://persim.shual.cn/api/health && echo ""
+    curl -fsS -o /dev/null -w "persim.shual.cn HTTP %{http_code} (%{time_total}s)\n" https://persim.shual.cn/api/health
     curl -fsS -o /dev/null -w "gome.shual.cn HTTP %{http_code} (%{time_total}s)\n" https://gome.shual.cn/
     rsync $RSYNC_OPTS -e "ssh $SSH_OPTS" "$ROOT_DIR/apps/web/dist/" "$REMOTE:$REMOTE_DIR/apps/web/dist/"
     ;;
@@ -98,7 +105,7 @@ case "$MODE" in
     curl -fsS -o /dev/null -w "persim.shual.cn HTTP %{http_code} (%{time_total}s)\n" https://persim.shual.cn/api/health
     curl -fsS -o /dev/null -w "gome.shual.cn HTTP %{http_code} (%{time_total}s)\n" https://gome.shual.cn/
     ;;
-  --all|*)
+  --all)
     check_remote_deps
     echo "==> [1/3] Building shared, server, web locally..."
     npm run build --workspace=packages/shared --silent
@@ -116,6 +123,10 @@ case "$MODE" in
     rsync $RSYNC_OPTS -e "ssh $SSH_OPTS" "$ROOT_DIR/apps/web/dist/" "$REMOTE:$REMOTE_DIR/apps/web/dist/"
     curl -fsS -o /dev/null -w "persim.shual.cn HTTP %{http_code} (%{time_total}s)\n" https://persim.shual.cn/api/health
     curl -fsS -o /dev/null -w "gome.shual.cn HTTP %{http_code} (%{time_total}s)\n" https://gome.shual.cn/
+    ;;
+  *)
+    echo "Unknown mode: $MODE (expected --web, --server, or --all)" >&2
+    exit 1
     ;;
 esac
 

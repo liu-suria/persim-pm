@@ -13,7 +13,10 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, onDismiss: () => 
       if (ref.current && !ref.current.contains(e.target as Node)) onDismissRef.current();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onDismissRef.current();
+      if (e.defaultPrevented || e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      onDismissRef.current();
     };
     document.addEventListener('mousedown', onPress);
     document.addEventListener('keydown', onKey);

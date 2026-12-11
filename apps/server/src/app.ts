@@ -21,6 +21,7 @@ import { initSchema } from './db/schema.js';
 import { seedDemoIfEmpty } from './db/seed.js';
 import type { DomainProvisioningDeps } from './modules/domain-provisioning/routes.js';
 import { registerPrototypeRuntime, tokenOnlyApi } from './modules/review/prototype-runtime.js';
+import { drainMaterialAnalyses } from './modules/materials/analysis.js';
 import { drainSnapshotWorkers } from './modules/review/snapshot-worker-runner.js';
 import { drainPendingWebhookFlushes } from './modules/system/webhooks-and-updates.js';
 import { routedPath } from './modules/isolation/route-policy.js';
@@ -233,6 +234,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Fastify
   }
 
   app.addHook('onClose', async () => {
+    await drainMaterialAnalyses();
     await drainSnapshotWorkers();
     await drainPendingWebhookFlushes();
     db.close();

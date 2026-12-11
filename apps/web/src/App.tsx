@@ -2,7 +2,7 @@ import { browserSiteSettings } from './lib/review-links';
 import { ReviewViewerBoundary } from './review-site/app/ReviewViewerBoundary';
 import { PrototypePrincipal } from './components/prototype-principal';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ReadError } from './components/ui/ReadError';
+import { PageErrorBoundary, ReadError } from './components/ui/ReadError';
 import { api, type SiteContext, type SystemSettings } from './lib/api';
 import { isInternalPreviewPath, parseSiteContextParams } from './lib/router';
 import { discardPrefetchedReviewData, prefetchReviewData } from './review-site/app/reviewDataPrefetch';
@@ -126,17 +126,19 @@ export function App() {
 
   if (needsWorkbenchLogin) {
     return (
-      <Suspense
-        fallback={
-          <div className="min-h-screen bg-canvas flex items-center justify-center">
-            <div className="text-xs text-stone-500">正在跳转登录...</div>
-          </div>
-        }
-      >
-        <AuthGate>
-          {() => <InternalPreviewAuthBridge onAuthenticated={async () => { await refreshSiteContext(); }} />}
-        </AuthGate>
-      </Suspense>
+      <PageErrorBoundary>
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-canvas flex items-center justify-center">
+              <div className="text-xs text-stone-500">正在跳转登录...</div>
+            </div>
+          }
+        >
+          <AuthGate>
+            {() => <InternalPreviewAuthBridge onAuthenticated={async () => { await refreshSiteContext(); }} />}
+          </AuthGate>
+        </Suspense>
+      </PageErrorBoundary>
     );
   }
 
@@ -147,21 +149,7 @@ export function App() {
   // (never show project-member login on pm.example.com/preview/:slug).
   if (siteContext?.mode === 'formal-review') {
     const renderReviewSite = (ctx: Extract<SiteContext, { mode: 'formal-review' }>) => (
-      <Suspense
-        fallback={
-          <div className="min-h-screen bg-canvas flex items-center justify-center">
-            <div className="text-xs text-stone-500">正在加载评审站...</div>
-          </div>
-        }
-      >
-        <ReviewViewerBoundary context={ctx}>
-          <ReviewSiteApp initialContext={ctx} onRefreshContext={refreshSiteContext} />
-        </ReviewViewerBoundary>
-      </Suspense>
-    );
-
-    if (isInternalPreviewPath() && !siteContext.authenticated && !siteContext.hostPinned) {
-      return (
+      <PageErrorBoundary>
         <Suspense
           fallback={
             <div className="min-h-screen bg-canvas flex items-center justify-center">
@@ -169,63 +157,83 @@ export function App() {
             </div>
           }
         >
-          <AuthGate>
-            {({ user }) =>
-              user ? (
-                <InternalPreviewAuthBridge onAuthenticated={async () => { await refreshSiteContext(); }} />
-              ) : (
-                renderReviewSite({
-                  ...siteContext,
-                  authenticated: true,
-                  authType: 'workbench',
-                  member: {
-                    id: 'local',
-                    username: 'local',
-                    displayName: '本地工作台',
-                    role: 'admin',
-                    canViewPrd: true,
-                    canDownloadPrd: true,
-                    canViewStatus: true,
-                    canViewStatusLogs: true,
-                    canChangeStatus: true,
-                    canUseDevPrompt: true,
-                    canViewContracts: true,
-                    canViewDevIssues: true,
-                    scopeType: 'project',
-                    scopeIds: [],
-                  },
-                })
-              )
-            }
-          </AuthGate>
+          <ReviewViewerBoundary context={ctx}>
+            <ReviewSiteApp initialContext={ctx} onRefreshContext={refreshSiteContext} />
+          </ReviewViewerBoundary>
         </Suspense>
+      </PageErrorBoundary>
+    );
+
+    if (isInternalPreviewPath() && !siteContext.authenticated && !siteContext.hostPinned) {
+      return (
+        <PageErrorBoundary>
+          <Suspense
+            fallback={
+              <div className="min-h-screen bg-canvas flex items-center justify-center">
+                <div className="text-xs text-stone-500">正在加载评审站...</div>
+              </div>
+            }
+          >
+            <AuthGate>
+              {({ user }) =>
+                user ? (
+                  <InternalPreviewAuthBridge onAuthenticated={async () => { await refreshSiteContext(); }} />
+                ) : (
+                  renderReviewSite({
+                    ...siteContext,
+                    authenticated: true,
+                    authType: 'workbench',
+                    member: {
+                      id: 'local',
+                      username: 'local',
+                      displayName: '本地工作台',
+                      role: 'admin',
+                      canViewPrd: true,
+                      canDownloadPrd: true,
+                      canViewStatus: true,
+                      canViewStatusLogs: true,
+                      canChangeStatus: true,
+                      canUseDevPrompt: true,
+                      canViewContracts: true,
+                      canViewDevIssues: true,
+                      scopeType: 'project',
+                      scopeIds: [],
+                    },
+                  })
+                )
+              }
+            </AuthGate>
+          </Suspense>
+        </PageErrorBoundary>
       );
     }
     return renderReviewSite(siteContext);
   }
 
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-canvas flex items-center justify-center">
-          <div className="text-xs text-stone-500">正在加载工作台...</div>
-        </div>
-      }
-    >
-      <AuthGate>
-        {({ user, onLogout }) => (
-          <PrototypePrincipal.Provider value={'workbench:' + (user?.id ?? 'local')}>
-            <UnsavedChangesProvider>
-              <WorkbenchApp
-                user={user}
-                onLogout={onLogout}
-                systemSettings={systemSettings}
-                onSystemSettingsUpdated={setSystemSettings}
-              />
-            </UnsavedChangesProvider>
-          </PrototypePrincipal.Provider>
-        )}
-      </AuthGate>
-    </Suspense>
+    <PageErrorBoundary>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-canvas flex items-center justify-center">
+            <div className="text-xs text-stone-500">正在加载工作台...</div>
+          </div>
+        }
+      >
+        <AuthGate>
+          {({ user, onLogout }) => (
+            <PrototypePrincipal.Provider value={'workbench:' + (user?.id ?? 'local')}>
+              <UnsavedChangesProvider>
+                <WorkbenchApp
+                  user={user}
+                  onLogout={onLogout}
+                  systemSettings={systemSettings}
+                  onSystemSettingsUpdated={setSystemSettings}
+                />
+              </UnsavedChangesProvider>
+            </PrototypePrincipal.Provider>
+          )}
+        </AuthGate>
+      </Suspense>
+    </PageErrorBoundary>
   );
 }

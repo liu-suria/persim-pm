@@ -40,6 +40,10 @@ export interface RenderAtomicDocumentOptions {
   sharedBaseUrl?: string;
   /** When true (used inside sandboxed CSP iframe delivery), inline resolved `persim:shared/*` CSS & JS directly. */
   inlineSharedAssets?: boolean;
+  /** Frozen theme/library CSS captured in a published review snapshot (used in snapshot mode instead of live theme). */
+  frozenThemeCss?: string;
+  /** Frozen UI library runtime JS captured in a published review snapshot (used in snapshot mode instead of live runtime). */
+  frozenRuntimeJs?: string;
 }
 
 export interface RenderedAtomicDocument {
@@ -74,7 +78,8 @@ function buildLayerStyleBlock(
   db: DatabaseSync,
   projectId: string,
   endpointId: string | null,
-  shellProfile: ShellProfile
+  shellProfile: ShellProfile,
+  frozenThemeCss?: string
 ): string {
   const vars = shellCssVars(shellProfile);
   const varDecls = Object.entries(vars)
@@ -121,7 +126,10 @@ function buildLayerStyleBlock(
     `@layer persim.reset {\n:root {\n${varDecls}\n${motionTokenDecls}\n${compatAliasDecls}\n}\n${reducedMotionCss}\n*, *::before, *::after { box-sizing: border-box; }\nhtml, body { margin: 0; padding: 0; }\nh1, h2, h3, h4 { text-wrap: balance; }\np { text-wrap: pretty; }\n:is(button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid color-mix(in oklab, var(--ui-primary, #d95d39) 70%, transparent); outline-offset: 2px; }\n:is(button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])):focus:not(:focus-visible) { outline: none; }\n:is([data-overlay], dialog, .persim-modal-bd, .persim-drawer) { overscroll-behavior: contain; }\n.ui-hit-24, .ui-hit-44 { position: relative; }\n.ui-hit-24::after { content: ''; position: absolute; inset: -6px; }\n.ui-hit-44::after { content: ''; position: absolute; inset: -10px; }\n@media (prefers-reduced-motion: no-preference) { button:not(:disabled):active { scale: 0.97; } }${isTouchShell ? '' : `\n${scrollbarCss}`}\n}`,
   ];
 
-  if (endpointId) {
+  if (frozenThemeCss !== undefined) {
+    const trimmed = frozenThemeCss.trim();
+    if (trimmed) chunks.push(`@layer persim.tokens {\n${trimmed}\n}`);
+  } else if (endpointId) {
     const kit = loadSingleEndpointStyleKit(db, projectId, endpointId);
     const snap = getPublishedSnapshot(db, endpointId);
     if (kit?.compiledCss?.trim()) {
@@ -194,10 +202,7 @@ function rewriteUrlsInHtml(
   ).replace(/\/$/, '');
 
   // Rewrite persim:shared/<logicalPath> -> /api/projects/:id/shared/:version/<logicalPath>
-  let out = html.replace(SHARED_REF_RE, (_match, rawPath: string) => {
-    const lp = rawPath.toLowerCase();
-    return sharedAssetUrl(sharedBase, sharedVersions.get(lp), lp, Boolean(opts.frozen));
-  });
+  let out = rewriteSharedRefs(html, sharedBase, sharedVersions, Boolean(opts.frozen));
 
   // Rewrite ./assets/<file> in HTML attributes & CSS url()
   out = out.replace(
@@ -289,6 +294,11 @@ export function renderAtomicDocument(
   rawHtml = fillPageIdentity(db, opts.projectId, endpointId, rawHtml);
 
   const sharedVersions = resolveSharedVersionMap(db, opts.projectId, opts.packageId, opts.mode, opts.pins);
+  const sharedBase = (opts.sharedBaseUrl ?? `/api/projects/${encodeURIComponent(opts.projectId)}/shared`).replace(
+    /\/$/,
+    ''
+  );
+  const isSnapshot = opts.mode === 'snapshot';
   const inlinedSharedStyles: string[] = [];
   const deferredSharedScripts: string[] = [];
   if (opts.inlineSharedAssets) {
@@ -302,7 +312,8 @@ export function renderAtomicDocument(
         if (!ver) return full;
         const resolved = resolveSharedAsset(db, opts.projectId, key, ver);
         if (!resolved || resolved.asset.kind !== 'css') return full;
-        const css = new TextDecoder().decode(resolved.bytes).replace(/<\/style/gi, '<\\/style');
+        const css = rewriteSharedRefs(new TextDecoder().decode(resolved.bytes), sharedBase, sharedVersions, isSnapshot)
+          .replace(/<\/style/gi, '<\\/style');
         inlinedSharedStyles.push(
           `<style data-shared-asset="${escapeHtml(key)}" data-version="${ver}">\n@layer project.shared {\n${css}\n}\n</style>`
         );
@@ -318,7 +329,8 @@ export function renderAtomicDocument(
         if (!ver) return full;
         const resolved = resolveSharedAsset(db, opts.projectId, key, ver);
         if (!resolved || resolved.asset.kind !== 'js') return full;
-        const js = new TextDecoder().decode(resolved.bytes).replace(/<\/script/gi, '<\\/script');
+        const js = rewriteSharedRefs(new TextDecoder().decode(resolved.bytes), sharedBase, sharedVersions, isSnapshot)
+          .replace(/<\/script/gi, '<\\/script');
         deferredSharedScripts.push(`<script data-shared-asset="${escapeHtml(key)}" data-version="${ver}">\n${js}\n</script>`);
         return '';
       }
@@ -326,10 +338,6 @@ export function renderAtomicDocument(
   } else {
     // External mode: preserve identical cascade priority with inline mode by wrapping shared CSS
     // `<link>` tags into `@import url(...) layer(project.shared);` hoisted before page `<style>`.
-    const sharedBase = (opts.sharedBaseUrl ?? `/api/projects/${encodeURIComponent(opts.projectId)}/shared`).replace(
-      /\/$/,
-      ''
-    );
     rawHtml = rawHtml.replace(
       /<link\b[^>]*\bhref=(["'])persim:shared\/([^"']+)\1[^>]*>/gi,
       (full, _q: string, lp: string) => {
@@ -339,7 +347,7 @@ export function renderAtomicDocument(
           (!/\brel\s*=/i.test(full) && key.endsWith('.css'));
         if (!isStylesheet) return full;
         const ver = sharedVersions.get(key);
-        const resolvedUrl = sharedAssetUrl(sharedBase, ver, key, opts.mode === 'snapshot');
+        const resolvedUrl = sharedAssetUrl(sharedBase, ver, key, isSnapshot);
         inlinedSharedStyles.push(
           `<style data-persim-shared="${escapeHtml(key)}">@import url("${resolvedUrl.replace(/["\\\r\n]/g, '')}") layer(project.shared);</style>`
         );
@@ -363,7 +371,13 @@ export function renderAtomicDocument(
     frozen: opts.mode === 'snapshot',
   });
 
-  const layerStyles = buildLayerStyleBlock(db, opts.projectId, endpointId, shellProfile);
+  const layerStyles = buildLayerStyleBlock(
+    db,
+    opts.projectId,
+    endpointId,
+    shellProfile,
+    isSnapshot ? opts.frozenThemeCss : undefined
+  );
   const runtimeJs = buildL4RuntimeScript({
     pageId: opts.pageId,
     frameId: opts.frameId,
@@ -394,7 +408,10 @@ export function renderAtomicDocument(
       }
     }
   }
-  const libJs = endpointRuntimeJs(db, endpointId);
+  const libJs =
+    isSnapshot && opts.frozenRuntimeJs !== undefined
+      ? opts.frozenRuntimeJs
+      : endpointRuntimeJs(db, endpointId);
   if (libJs) html = withLibraryRuntime(html, libJs);
 
   return {
@@ -414,6 +431,18 @@ const SHARED_REF_RE = /persim:shared\/([a-z0-9./_-]+)/gi;
  */
 function sharedAssetUrl(sharedBase: string, version: number | undefined, logicalPath: string, frozen: boolean): string {
   return `${sharedBase}/${version ?? (frozen ? 'unpinned' : 'latest')}/${logicalPath}`;
+}
+
+function rewriteSharedRefs(
+  text: string,
+  sharedBase: string,
+  sharedVersions: Map<string, number>,
+  frozen: boolean
+): string {
+  return text.replace(SHARED_REF_RE, (_match, rawPath: string) => {
+    const lp = rawPath.toLowerCase();
+    return sharedAssetUrl(sharedBase, sharedVersions.get(lp), lp, frozen);
+  });
 }
 
 /** The shared asset paths (lower case) a document loads, exactly as the renderer finds them. */

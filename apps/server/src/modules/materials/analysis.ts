@@ -28,11 +28,19 @@ function batches(fragments: MaterialFragment[]) {
   return result;
 }
 
+const pendingAnalyses = new Set<Promise<void>>();
+
+export async function drainMaterialAnalyses(): Promise<void> {
+  while (pendingAnalyses.size > 0) {
+    await Promise.allSettled([...pendingAnalyses]);
+  }
+}
+
 export function startAnalysis(
   app: FastifyInstance,
   reader: Reader,
   material: MaterialDetail,
-  track: (work: Promise<void>) => void
+  track?: (work: Promise<void>) => void
 ) {
   const { source, version } = material;
   if (!source.allowAi) refuse('提交者尚未授权将资料发送给配置的模型', 403);
@@ -144,5 +152,8 @@ export function startAnalysis(
         .run(errorText(error, '分析失败，可重试'), version.id, token);
     }
   }
-  track(work());
+  const promise = work();
+  pendingAnalyses.add(promise);
+  void promise.finally(() => pendingAnalyses.delete(promise));
+  track?.(promise);
 }

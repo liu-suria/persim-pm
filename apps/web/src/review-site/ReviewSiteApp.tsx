@@ -1,7 +1,7 @@
 import { PROJECT_ROUTE_LABELS } from '../types/nav';
 import { copyText } from '../lib/clipboard';
 import { reviewLoginPalette } from '../lib/brand';
-import { ReadError } from '../components/ui/ReadError';
+import { PageErrorBoundary, ReadError } from '../components/ui/ReadError';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { reviewScrollbarCss } from '@persim/shared';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -188,13 +188,15 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
   // Unauthenticated -> Member Login View; or Guest explicitly clicked "成员登录"
   if (!authenticated || (isGuest && guestMemberLoginOpen)) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-stone-500">正在加载登录页...</div>}>
-        <ReviewLoginView
-          project={project}
-          onRefreshContext={isGuest ? handleMemberLoginFromGuest : onRefreshContext}
-          onContinuePreview={isGuest ? () => setGuestMemberLoginOpen(false) : undefined}
-        />
-      </Suspense>
+      <PageErrorBoundary>
+        <Suspense fallback={<div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-stone-500">正在加载登录页...</div>}>
+          <ReviewLoginView
+            project={project}
+            onRefreshContext={isGuest ? handleMemberLoginFromGuest : onRefreshContext}
+            onContinuePreview={isGuest ? () => setGuestMemberLoginOpen(false) : undefined}
+          />
+        </Suspense>
+      </PageErrorBoundary>
     );
   }
 
@@ -226,32 +228,34 @@ export function ReviewSiteApp(props: ReviewSiteAppProps) {
         value={reviewData?.statusConfigs}
         dictionaries={reviewData?.dictionaries}
       >
-        <Suspense fallback={<main role="status" className="p-8">正在打开需求文档…</main>}>
-          <div style={{ '--review-solid': solid, '--review-brand': brandColor } as CSSProperties}>
-            <PrdReader
-              key={requirement.id}
-              annotations={m.annotations}
-              setAnnotations={m.setAnnotations}
-              annotationsLoading={m.annotationsLoading}
-              annotationsError={m.annotationsError}
-              fetchAnnotations={m.fetchAnnotations}
-              linkedAnnotationId={m.linkedAnnotation}
-              projectId={project.id}
-              projectName={project.name}
-              requirement={requirement}
-              brandColor={brandColor}
-              canDownloadPrd={canDownloadPrd}
-              hideStatus={m.hideStatus}
-              onDownloadPrd={handleDownloadPrd}
-              readOnly={isGuest}
-              defaultAuthorName={authorName}
-              authorRole={authorRole}
-              reviewSource={m.isInternalPreview ? 'live' : 'snapshot'}
-              snapshotId={m.isInternalPreview ? null : (activeSnapshot?.id ?? null)}
-              watermarkText={watermarkText}
-            />
-          </div>
-        </Suspense>
+        <PageErrorBoundary key={requirement.id}>
+          <Suspense fallback={<main role="status" className="p-8">正在打开需求文档…</main>}>
+            <div style={{ '--review-solid': solid, '--review-brand': brandColor } as CSSProperties}>
+              <PrdReader
+                key={requirement.id}
+                annotations={m.annotations}
+                setAnnotations={m.setAnnotations}
+                annotationsLoading={m.annotationsLoading}
+                annotationsError={m.annotationsError}
+                fetchAnnotations={m.fetchAnnotations}
+                linkedAnnotationId={m.linkedAnnotation}
+                projectId={project.id}
+                projectName={project.name}
+                requirement={requirement}
+                brandColor={brandColor}
+                canDownloadPrd={canDownloadPrd}
+                hideStatus={m.hideStatus}
+                onDownloadPrd={handleDownloadPrd}
+                readOnly={isGuest}
+                defaultAuthorName={authorName}
+                authorRole={authorRole}
+                reviewSource={m.isInternalPreview ? 'live' : 'snapshot'}
+                snapshotId={m.isInternalPreview ? null : (activeSnapshot?.id ?? null)}
+                watermarkText={watermarkText}
+              />
+            </div>
+          </Suspense>
+        </PageErrorBoundary>
       </ReviewStatusConfigProvider>
     );
   }

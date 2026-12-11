@@ -139,6 +139,7 @@ export const PageSpecEditorDrawer: React.FC<{
     const initialItems = page.changeItems ?? [];
     savingRef.current = false;
     setSaving(false);
+    setAiPolishing(false);
     setBaseChangeItems(initialItems);
     setChangeItems(initialItems);
 
@@ -190,22 +191,25 @@ export const PageSpecEditorDrawer: React.FC<{
   };
 
   const handleAiPolish = async () => {
+    const startedIn = session.current;
+    const targetPageId = page.id;
     setAiPolishing(true);
     setError(null);
     try {
-      const res = await api.polishPageSpec(projectId, page.id, {
+      const res = await api.polishPageSpec(projectId, targetPageId, {
         currentSpecMd: editorMode === 'raw' ? rawSpecMd : visualMarkdown,
         currentChangeNote: page.changeNote ?? '',
       });
+      if (session.current !== startedIn) return;
       if (res.specMd) {
         setRawSpecMd(res.specMd);
         applyParsedSpec(parseSpecSections(res.specMd));
         toast(`已由 ${res.model || '内置 AI'} 生成页面规格说明`, { tone: 'success' });
       }
     } catch (e) {
-      setError(errorText(e, 'AI 生成页面说明失败'));
+      if (session.current === startedIn) setError(errorText(e, 'AI 生成页面说明失败'));
     } finally {
-      setAiPolishing(false);
+      if (session.current === startedIn) setAiPolishing(false);
     }
   };
 

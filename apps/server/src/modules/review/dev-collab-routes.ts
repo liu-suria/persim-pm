@@ -72,12 +72,13 @@ export function registerReviewDevCollabRoutes(app: FastifyInstance): void {
       params.push(request.query.status);
     }
 
+    const limitSql = actorInfo.allowedRequirementIds ? '' : ' LIMIT 1000';
     const rows = app.db
-      .prepare(`SELECT * FROM dev_issues WHERE ${clauses.join(' AND ')} ORDER BY updated_at DESC, id DESC LIMIT 1000`)
+      .prepare(`SELECT * FROM dev_issues WHERE ${clauses.join(' AND ')} ORDER BY updated_at DESC, id DESC${limitSql}`)
       .all(...params) as unknown as DevIssueRow[];
 
     const scopedRows = actorInfo.allowedRequirementIds
-      ? rows.filter(r => canAccessIssue(app.db, projectId, actorInfo, r))
+      ? rows.filter(r => canAccessIssue(app.db, projectId, actorInfo, r)).slice(0, 1000)
       : rows;
 
     return { issues: scopedRows.map(mapDevIssueRow) };

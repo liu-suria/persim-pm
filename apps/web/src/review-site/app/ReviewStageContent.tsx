@@ -1,5 +1,5 @@
 import { DEFAULT_FILTERS } from './useReviewSiteModel';
-import { ReadError } from '../../components/ui/ReadError';
+import { PageErrorBoundary, ReadError } from '../../components/ui/ReadError';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { openPrdReader } from '../prdLink';
@@ -80,6 +80,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
   return (
     <>
       <section className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f3f5f7]">
+        <PageErrorBoundary key={selection.type}>
         <Suspense fallback={<StageLoading text="正在打开…" />}>
         {/* v2.13: switching between home / version / requirement / page views fades instead of cutting;
             keyed on the view kind only, so moving between pages keeps the stage's own state. */}
@@ -273,6 +274,7 @@ export function ReviewStageContent({ m }: { m: ReviewSiteModel }) {
         )}
         </div>
         </Suspense>
+        </PageErrorBoundary>
       </section>
     </>
   );

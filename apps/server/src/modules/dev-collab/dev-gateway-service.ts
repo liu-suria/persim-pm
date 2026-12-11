@@ -214,11 +214,15 @@ export function listProjectDevIssues(
     params.push(filters.toTrack);
   }
 
+  const limitSql = token.allowedRequirementIds ? '' : ' LIMIT 1000';
   const rows = db
-    .prepare(`SELECT * FROM dev_issues WHERE ${clauses.join(' AND ')} ORDER BY updated_at DESC, id DESC LIMIT 1000`)
+    .prepare(`SELECT * FROM dev_issues WHERE ${clauses.join(' AND ')} ORDER BY updated_at DESC, id DESC${limitSql}`)
     .all(...params) as unknown as DevIssueRow[];
-  return rows.filter(issue => canAccessIssue(db, token.projectId,
-    { allowedRequirementIds: token.allowedRequirementIds ?? null, publishedPageIds: null }, issue)).map(mapDevIssueRow);
+  return rows
+    .filter(issue => canAccessIssue(db, token.projectId,
+      { allowedRequirementIds: token.allowedRequirementIds ?? null, publishedPageIds: null }, issue))
+    .slice(0, 1000)
+    .map(mapDevIssueRow);
 }
 
 export function createProjectDevIssue(

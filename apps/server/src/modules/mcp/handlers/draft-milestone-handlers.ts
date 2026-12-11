@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { pageInScope } from '../../auth/content-scope.js';
+import { memberRoleMayViewDrafts } from '../../review-access/review-actor.js';
 import { activeReviewSnapshot, snapshotRows } from '../../review-access/snapshot-store.js';
 import { createRequirement, updateRequirement, saveRequirementToolOutput, type RequirementPatchTarget, type ProductCommandOptions } from '../../requirements/requirement-commands.js';
 import { createPage, updatePage, savePageToolOutput, type PagePatchTarget } from '../../requirements/page-commands.js';
@@ -39,6 +40,9 @@ export function handleGetWorkingDraft(
   const projectId = resolveEntityProjectId(db, type, id);
   if (!projectId || (auth.tokenProjectId && projectId !== auth.tokenProjectId)) {
     return toolResult({ error: '该项目中不存在此草稿' }, true);
+  }
+  if (auth.memberRole && !auth.workbenchRole && !memberRoleMayViewDrafts(db, projectId, auth.memberRole)) {
+    return toolResult({ error: '当前评审角色仅可查看已定稿内容，无权读取未定稿草稿' }, true);
   }
   const allowed = auth.allowedRequirementIds;
   if (type === 'requirement_prd' ? (auth.canViewPrd === false || (allowed && !allowed.has(id))) : !pageInScope(db, auth, id)) {

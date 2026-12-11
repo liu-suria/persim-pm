@@ -234,6 +234,7 @@ export function registerRecoveryRoutes(app: FastifyInstance, dbPath?: string) {
         // Only scrub the disposable export. Free pages can retain the old values until VACUUM.
         const backupDb = new DatabaseSync(tmpFile);
         try {
+          backupDb.exec('PRAGMA foreign_keys = OFF');
           runTransaction(backupDb, () => {
             backupDb.exec(`
           DROP TABLE IF EXISTS suria_recovery_meta;
@@ -241,6 +242,9 @@ export function registerRecoveryRoutes(app: FastifyInstance, dbPath?: string) {
           DROP TABLE IF EXISTS suria_recovery_directories;
           CREATE TABLE IF NOT EXISTS suria_redacted_export(format_version INTEGER);
           INSERT INTO suria_redacted_export VALUES(1);
+          DROP TRIGGER IF EXISTS trg_ppf_sealed_del;
+          DELETE FROM page_package_files;
+          DELETE FROM content_blobs;
           DELETE FROM material_meeting_items;
           DELETE FROM material_strategy_reviews;
           DELETE FROM material_pins;

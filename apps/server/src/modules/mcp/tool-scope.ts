@@ -148,11 +148,24 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
 
 export const UI_CONFIG_WRITE_TOOLS = new Set(Object.keys(PRODUCT_TOOL_PERMISSIONS).filter(name => PRODUCT_TOOL_PERMISSIONS[name] === 'ui'));
 
+const INTERNAL_MEMBER_ROLES: ReadonlySet<string> = new Set([
+  'admin',
+  'pm',
+  'designer',
+  'fullstack',
+  'frontend',
+  'backend',
+  'qa'
+]);
+
 /** Discovery and execution share the credential policy. Target checks run with parsed arguments. */
 export function productToolDenial(actor: ProductMcpActor, name: string): string | null {
   if (!Object.hasOwn(PRODUCT_TOOL_PERMISSIONS, name)) return 'Unknown tool: ' + name;
   const permission = PRODUCT_TOOL_PERMISSIONS[name];
   if (permission === 'accept') return canAcceptWorkOrder(actor) ? null : '验收需要工作台管理员或产品经理权限';
+  if (name === 'get_working_draft' && actor.memberRole && !actor.workbenchRole && !INTERNAL_MEMBER_ROLES.has(actor.memberRole)) {
+    return '当前评审角色仅可查看已定稿内容，无权读取未定稿草稿';
+  }
   if (permission === 'read') return null;
   if (permission === 'ui' && !canMutateUiConfig(actor)) return '仅管理员、产品经理、设计师，或由这些角色签发的项目令牌有权限修改端主题和界面库';
   if (actor.memberRole) return '评审站成员令牌没有产品写入权限';
