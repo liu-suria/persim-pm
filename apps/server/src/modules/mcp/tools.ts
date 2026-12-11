@@ -1,6 +1,7 @@
 import { TASK_RULE_SCENES } from '@persim/shared';
 import { ENDPOINT_THEME_TOOL } from './handlers/endpoint-theme-handler.js';
 import { UI_LIBRARY_TOOLS } from './handlers/ui-library-handlers.js';
+import { DESIGN_REFERENCE_TOOLS } from './handlers/design-reference-handlers.js';
 
 import { PROPOSAL_TOOLS } from './proposal-tools.js';
 
@@ -412,7 +413,8 @@ export const PRODUCT_TOOLS = [
     }
   },
   ENDPOINT_THEME_TOOL,
-  ...UI_LIBRARY_TOOLS
+  ...UI_LIBRARY_TOOLS,
+  ...DESIGN_REFERENCE_TOOLS
 ] as const;
 
 

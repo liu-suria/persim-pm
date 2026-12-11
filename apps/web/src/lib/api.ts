@@ -59,6 +59,7 @@ import type {
 import { projectCatalogApi } from './api/project-catalog';
 import { requirementsPagesApi } from './api/requirements-pages';
 import { draftsMilestonesApi } from './api/drafts-milestones';
+import { designReferencesApi } from './api/design-references';
 
 function accountWriteReceipt(result: WorkbenchUserResponse, expectedId?: string): WorkbenchUserResponse {
   const user = result?.user;
@@ -70,6 +71,20 @@ function accountWriteReceipt(result: WorkbenchUserResponse, expectedId?: string)
 
 export { ApiError } from './api-types';
 export type { DbBackupEntry, DbHealthInfo, DbMaintenanceResult, ProjectStatusConfigs, StatusItemConfig };
+export type {
+  DesignReferenceSource,
+  CreateDesignReferenceSourceInput,
+  DesignReferenceCategory,
+  DesignReferenceItem,
+  DesignReferenceDetail,
+  DesignReferenceListResponse,
+  CreateDesignReferenceInput,
+  CuratedDesignSkill,
+  CuratedDesignSkillsResponse,
+  ScannedGithubSkillItem,
+  ScanGithubRepoResult,
+  ImportGithubSkillsBatchResult,
+} from './api/design-references';
 export type {
   SearchContractHit,
   GlobalSearchResult,
@@ -184,6 +199,7 @@ export const api = {
   ...knowledgePromptsApi,
   ...uiLibraryApi,
   ...workOrdersCollabApi,
+  ...designReferencesApi,
 
   // Global Search
   async search(

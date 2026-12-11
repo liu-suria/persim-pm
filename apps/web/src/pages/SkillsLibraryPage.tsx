@@ -13,7 +13,7 @@ import { PrdDecisionSummary } from '../components/PrdDecisionSummary';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { AlertTriangle, BookOpen, CheckCircle2, ChevronDown, Edit3, FileCode2, History, LayoutTemplate, Lightbulb, Loader2, MessageSquareText, Plus, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, BookOpen, CheckCircle2, ChevronDown, Compass, Edit3, FileCode2, History, LayoutTemplate, Lightbulb, Loader2, MessageSquareText, Plus, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 
 import { RuleProjectOverrideEditor, type OverrideDraft } from './skills/RuleScopeControls';
 
@@ -38,6 +38,8 @@ import { LintGuardsAndDialectTab } from '../components/ai-governance/LintGuardsA
 import { LessonsLearningTab } from '../components/LessonsLearningTab';
 
 import { PrototypeTemplatesTab } from '../components/PrototypeTemplatesTab';
+
+import { DesignReferencesTab } from './skills/DesignReferencesTab';
 
 import { useViewport } from '../hooks/useViewport';
 
@@ -77,7 +79,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
     '项目规则覆盖');
   const canWriteRule = (rule: KnowledgeRuleItem) => canEditRules && (rule.projectId
     ? writableProjects.some(p => p.id === rule.projectId) : !projectOnly);
-  const [activeView, setActiveView] = useState<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox' | 'replays'>(
+  const [activeView, setActiveView] = useState<'rules' | 'prompts' | 'templates' | 'design-refs' | 'lessons' | 'governance' | 'sandbox' | 'replays'>(
     new URLSearchParams(window.location.hash.slice(1)).has('replayProject') ? 'replays' : 'rules'
   );
   const [sandboxText, setSandboxText] = useState(SAMPLE_PRD);
@@ -235,7 +237,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
   };
 
 
-  const navGroups: Array<SectionNavGroup<'rules' | 'prompts' | 'templates' | 'lessons' | 'governance' | 'sandbox' | 'replays'>> = [
+  const navGroups: Array<SectionNavGroup<'rules' | 'prompts' | 'templates' | 'design-refs' | 'lessons' | 'governance' | 'sandbox' | 'replays'>> = [
     {
       label: '产品方法',
       items: [
@@ -282,6 +284,7 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
       label: '团队沉淀',
       items: [
         { id: 'templates', label: '端级原子控件库', icon: LayoutTemplate },
+        { id: 'design-refs', label: '设计参考库', icon: Compass },
         { id: 'lessons', label: '复盘与采纳', icon: Lightbulb },
       ],
     },
@@ -498,6 +501,14 @@ export function SkillsLibraryPage({ projects = [], projectOnly, onOpenIdeaWizard
 
       {/* View 3: Prototype Templates & Lessons Learning */}
       {activeView === 'templates' && <PrototypeTemplatesTab onNotify={onNotify} />}
+
+      {activeView === 'design-refs' && (
+        <DesignReferencesTab
+          projects={projects}
+          onNotify={onNotify}
+          onSkillImported={() => void loadRules()}
+        />
+      )}
 
       {activeView === 'lessons' && (
         <LessonsLearningTab onNotify={onNotify} onRuleAdopted={() => void loadRules()} />

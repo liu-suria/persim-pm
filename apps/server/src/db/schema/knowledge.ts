@@ -242,4 +242,75 @@ export const KNOWLEDGE_DDL = `
       resolved_at TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_ui_library_gaps_ep ON ui_library_gaps(endpoint_id, status);
+
+    -- 37. design_reference_sources (curated external design reference repositories)
+    CREATE TABLE IF NOT EXISTS design_reference_sources (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      repo_owner TEXT NOT NULL,
+      repo_name TEXT NOT NULL,
+      branch TEXT NOT NULL DEFAULT 'main',
+      index_path TEXT NOT NULL DEFAULT 'data/index.json',
+      skills_path TEXT NOT NULL DEFAULT 'data/skills.json',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      item_count INTEGER NOT NULL DEFAULT 0,
+      skill_count INTEGER NOT NULL DEFAULT 0,
+      last_synced_at TEXT,
+      last_error TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(repo_owner, repo_name, branch)
+    );
+
+    -- 38. design_references (synced or custom UI/UX design references)
+    CREATE TABLE IF NOT EXISTS design_references (
+      id TEXT PRIMARY KEY,
+      source_id TEXT REFERENCES design_reference_sources(id) ON DELETE CASCADE,
+      external_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT '',
+      category_zh TEXT NOT NULL DEFAULT '',
+      category_slug TEXT NOT NULL DEFAULT '',
+      creator TEXT NOT NULL DEFAULT '',
+      source_url TEXT NOT NULL DEFAULT '',
+      card_url TEXT NOT NULL DEFAULT '',
+      poster_url TEXT NOT NULL DEFAULT '',
+      video_url TEXT NOT NULL DEFAULT '',
+      file_path TEXT NOT NULL DEFAULT '',
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      tags_zh_json TEXT NOT NULL DEFAULT '[]',
+      summary TEXT NOT NULL DEFAULT '',
+      detail_markdown TEXT NOT NULL DEFAULT '',
+      detail_fetched_at TEXT,
+      is_custom INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_design_references_source_ext ON design_references(source_id, external_id);
+    CREATE INDEX IF NOT EXISTS idx_design_references_category ON design_references(category_slug);
+
+    -- 39. design_curated_skills (curated design skills catalog synced from reference sources)
+    CREATE TABLE IF NOT EXISTS design_curated_skills (
+      id TEXT PRIMARY KEY,
+      source_id TEXT NOT NULL REFERENCES design_reference_sources(id) ON DELETE CASCADE,
+      external_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT '',
+      category_zh TEXT NOT NULL DEFAULT '',
+      author TEXT NOT NULL DEFAULT '',
+      repo TEXT NOT NULL DEFAULT '',
+      url TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_design_curated_skills_source ON design_curated_skills(source_id);
+
+    -- 40. project_design_references (project-pinned design references)
+    CREATE TABLE IF NOT EXISTS project_design_references (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      reference_id TEXT NOT NULL REFERENCES design_references(id) ON DELETE CASCADE,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      PRIMARY KEY(project_id, reference_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_project_design_references_ref ON project_design_references(reference_id);
 `;

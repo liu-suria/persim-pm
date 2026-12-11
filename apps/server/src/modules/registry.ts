@@ -51,6 +51,7 @@ import { registerPrototypeTemplateRoutes } from './templates/routes.js';
 import { registerUiLibraryRoutes } from './ui-library/routes.js';
 import { registerUiLibraryArchiveRoutes } from './ui-library/archive-routes.js';
 import { registerSkillImportRoutes } from './skills/routes.js';
+import { registerDesignReferenceRoutes } from './design-references/routes.js';
 import { registerAutopilotRoutes } from './skills/autopilot.js';
 import { registerWorkOrderRoutes } from './work-orders/routes.js';
 import { registerAnnotationRoutes } from './annotations/routes.js';
@@ -128,6 +129,7 @@ export async function registerCoreDomainModules(
   await registerUiLibraryRoutes(app);
   await registerUiLibraryArchiveRoutes(app);
   await registerSkillImportRoutes(app);
+  await registerDesignReferenceRoutes(app);
   await registerAutopilotRoutes(app);
 
   // 4. Requirements & Docs Domain (Requirements, Doc Import, Page Graph, Drafts, Versions, Manuals, Search, Todos)

@@ -69,6 +69,10 @@ import {
   handlePublishUiLibrary,
   handleReportMissingUiComponent
 } from './handlers/ui-library-handlers.js';
+import {
+  handleGetDesignReference,
+  handleSearchDesignReferences
+} from './handlers/design-reference-handlers.js';
 import { registerDevMcpToolPolicy, PRODUCT_TOOL_PERMISSIONS, projectIdsReferencedByToolArgs, productToolDenial, productContentViolation, toolScopeViolation, UI_CONFIG_WRITE_TOOLS } from './tool-scope.js';
 
 export type { ProductMcpActor, ProductToolContext, ProductToolResult };
@@ -306,6 +310,10 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
       return handleImportOrUpdateUiLibrary(ctx, args);
     case 'publish_ui_library':
       return handlePublishUiLibrary(ctx, args);
+    case 'search_design_references':
+      return handleSearchDesignReferences(ctx.db, args);
+    case 'get_design_reference':
+      return toolResult({ error: '读取设计参考详情需要通过异步 MCP 请求执行' }, true);
     default:
       return toolResult({ error: `Unknown tool: ${name}` }, true);
   }
@@ -452,7 +460,23 @@ export async function registerProductMcpServer(
       };
       let result: ProductToolResult;
       try {
-        if (
+        if (toolName === 'get_design_reference') {
+          const violation =
+            productToolDenial(auth, toolName) ??
+            toolScopeViolation(app.db, toolArgs, auth.projectScope) ??
+            productContentViolation(app.db, toolName, toolArgs, auth);
+          if (violation) {
+            result = toolResult({ error: violation }, true);
+          } else {
+            const tool = PRODUCT_TOOLS.find(t => t.name === toolName);
+            const unknown = tool ? Object.keys(toolArgs).find(key => !Object.hasOwn(tool.inputSchema.properties, key)) : undefined;
+            if (unknown !== undefined) {
+              result = toolResult({ error: `未知参数：${unknown} (${toolName})` }, true);
+            } else {
+              result = await handleGetDesignReference(app.db, toolArgs);
+            }
+          }
+        } else if (
           // Page tools write atomic v2 heads only (never a legacy page folder), in one transaction.
           toolName === 'create_or_update_page' || toolName === 'save_page_draft' ||
           toolName === 'delete_page' ||

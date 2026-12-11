@@ -123,6 +123,8 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
   get_project_specs: 'read',
   search_project_knowledge: 'read',
   get_project_evidence: 'read',
+  search_design_references: 'read',
+  get_design_reference: 'read',
   get_ui_library: 'read',
   get_proposal_invitation: 'product',
   submit_proposal: 'product',
