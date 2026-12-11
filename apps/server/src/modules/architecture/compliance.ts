@@ -34,7 +34,9 @@ export interface EvaluateComplianceTargets {
 }
 
 const NORMATIVE_LINE_RE =
-  /(?:idPrefix|id_prefix|pattern|example|format|schema|^\s*["']?id["']?\s*[:=]|`[^`]+`)/i;
+  /(?:idPrefix|id_prefix|pattern|example|format|schema|^\s*["']?id["']?\s*[:=])/i;
+const HISTORICAL_COMPAT_RE =
+  /(?:存量|历史|老单|老号|旧编号|旧号|废弃|原样保留|兼容|legacy|deprecated|historical)/i;
 const STATE_TRANSITION_RE =
   /\b([A-Za-z][A-Za-z0-9_-]*)\.state\s*:\s*([A-Za-z0-9_-]+)\s*(?:->|→)\s*([A-Za-z0-9_-]+)/g;
 const STATE_ASSIGN_RE =
@@ -106,7 +108,9 @@ function checkTextArtifact(
       for (const line of lines) {
         for (const m of line.matchAll(re)) {
           const token = m[0];
-          const normative = Boolean(artifact.isNormative) || NORMATIVE_LINE_RE.test(line);
+          const normative =
+            Boolean(artifact.isNormative) ||
+            (NORMATIVE_LINE_RE.test(line) && !HISTORICAL_COMPAT_RE.test(line));
           addFinding({
             code: 'deprecated_id_prefix',
             severity: normative ? 'error' : 'warning',
