@@ -6,12 +6,14 @@ import { DEV_MCP_TOOLS, type JsonRpcRequest, mcpToolResult } from './dev-mcp-pro
 import { buildConfirmedDevHandoff } from './confirmed-handoff.js';
 import { compileProjectEndpointDesignMd } from '../templates/endpoint-style-kits.js';
 import { handleGetProjectContextPack } from '../lifecycle/context-pack.js';
+import { updateTrackingEventStatus } from '../lifecycle/tracking-service.js';
+import { evaluateArchitectureCompliance } from '../architecture/compliance.js';
 import { readProjectArchitecture } from '../architecture/registry.js';
 import { readStrategyDelivery } from '../architecture/delivery.js';
 import { analyzeArchitectureImpact } from '../architecture/impact.js';
 import { canAccessInternalArchitecture } from '../mcp/tool-scope.js';
 import { CommandError } from '../../utils/command.js';
-import type { ArchitectureImpactKind, ArchitectureSection } from '@persim/shared';
+import type { ArchitectureImpactKind, ArchitectureSection, TrackingEventStatus } from '@persim/shared';
 import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
 
 export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<void> {
@@ -281,6 +283,8 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
                   requirementFlows: filtered.requirementFlows,
                   project: filtered.project,
                   requirement: filtered.confirmedRequirements[0],
+                  acceptanceCriteria: filtered.confirmedRequirements[0].acceptanceCriteria,
+                  trackingEvents: filtered.confirmedRequirements[0].trackingEvents,
                   endpoints: filtered.endpoints,
                   vocabulary: filtered.vocabulary,
                   endpointStyleKits: filtered.endpointStyleKits,
@@ -429,9 +433,28 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
             requirementId:
               typeof toolArgs.requirementId === 'string' ? toolArgs.requirementId : null
           });
-          result = published.ok
-            ? mcpToolResult({ contract: published.contract })
-            : mcpToolResult({ error: published.error }, true);
+          if (published.ok) {
+            const compliance = evaluateArchitectureCompliance(app.db, auth.token.projectId, {
+              extraArtifacts: [
+                {
+                  sourceKind: 'contract',
+                  sourceId: published.contract.id,
+                  sourceTitle: published.contract.title,
+                  text: typeof toolArgs.specText === 'string' ? toolArgs.specText : '',
+                  isNormative: true,
+                },
+              ],
+              skipDbArtifacts: true,
+              includeStrategyGaps: false,
+            });
+            result = mcpToolResult({
+              contract: published.contract,
+              architectureFindings: compliance.findings,
+              architectureErrorCount: compliance.errorCount,
+            });
+          } else {
+            result = mcpToolResult({ error: published.error }, true);
+          }
           break;
         }
         case 'ack_contract': {
@@ -497,6 +520,40 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
             result = updated.ok
               ? mcpToolResult({ issue: updated.issue })
               : mcpToolResult({ error: updated.error }, true);
+          }
+          break;
+        }
+        case 'update_tracking_event_status': {
+          const eventId = typeof toolArgs.eventId === 'string' ? toolArgs.eventId.trim() : '';
+          const status = typeof toolArgs.status === 'string' ? toolArgs.status.trim() : '';
+          if (!eventId || !status) {
+            result = mcpToolResult({ error: '请提供 eventId 和 status' }, true);
+            break;
+          }
+          if (auth.token.allowedRequirementIds) {
+            const row = app.db
+              .prepare('SELECT requirement_id FROM project_tracking_events WHERE id = ? AND project_id = ?')
+              .get(eventId, auth.token.projectId) as { requirement_id: string | null } | undefined;
+            if (row && (!row.requirement_id || !auth.token.allowedRequirementIds.has(row.requirement_id))) {
+              result = mcpToolResult({ error: '该埋点事件超出当前研发令牌的授权范围' }, true);
+              break;
+            }
+          }
+          try {
+            const event = updateTrackingEventStatus(
+              app.db,
+              auth.token.projectId,
+              eventId,
+              status as TrackingEventStatus,
+              `dev:${auth.token.track}:${auth.token.label}`
+            );
+            result = mcpToolResult({ ok: true, event });
+          } catch (err) {
+            if (err instanceof CommandError) {
+              result = mcpToolResult({ error: err.message, status: err.statusCode }, true);
+            } else {
+              throw err;
+            }
           }
           break;
         }

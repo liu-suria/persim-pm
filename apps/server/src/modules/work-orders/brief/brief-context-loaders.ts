@@ -85,6 +85,15 @@ export interface BriefStageSkillRow {
   content: string;
 }
 
+export interface BriefDevIssueRow {
+  id: string;
+  title: string;
+  category: string;
+  from_track: string;
+  status: string;
+  description: string;
+}
+
 export interface BriefWorkOrderData {
   project: BriefProjectRow | undefined;
   prompts: PromptTemplateRow[];
@@ -296,6 +305,31 @@ export function loadBriefStageSkills(
         )
         .all(stage, projectId) as unknown as BriefStageSkillRow[]
     ).slice(0, 2);
+  } catch {
+    return [];
+  }
+}
+
+export function loadBriefOpenDevIssues(
+  db: DatabaseSync,
+  wo: WorkOrderRow,
+  access?: AgentContentScope
+): BriefDevIssueRow[] {
+  if (!wo.requirement_id) return [];
+  if (access?.canViewPrd === false) return [];
+  if (access?.allowedRequirementIds && !access.allowedRequirementIds.has(wo.requirement_id)) {
+    return [];
+  }
+  try {
+    return db
+      .prepare(
+        `SELECT id, title, category, from_track, status, description
+         FROM dev_issues
+         WHERE project_id = ? AND requirement_id = ? AND status = 'open'
+         ORDER BY updated_at DESC, id DESC
+         LIMIT 5`
+      )
+      .all(wo.project_id, wo.requirement_id) as unknown as BriefDevIssueRow[];
   } catch {
     return [];
   }

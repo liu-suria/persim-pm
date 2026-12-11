@@ -370,6 +370,18 @@ export function evaluateArchitectureCompliance(
       workOrderIds: targets.workOrderIds ?? (hasScopedIds ? [] : undefined),
     });
 
+    const trackedReqIds = new Set<string>();
+    const trackedKpiIds = new Set<string>();
+    if (targets.includeStrategyGaps !== false && snap.requirements.some((r) => Boolean(r.primaryKpiId))) {
+      const trackingRows = db
+        .prepare('SELECT requirement_id, kpi_id FROM project_tracking_events WHERE project_id = ?')
+        .all(projectId) as Array<{ requirement_id: string | null; kpi_id: string | null }>;
+      for (const row of trackingRows) {
+        if (row.requirement_id) trackedReqIds.add(row.requirement_id);
+        if (row.kpi_id) trackedKpiIds.add(row.kpi_id);
+      }
+    }
+
     for (const req of snap.requirements) {
       checkTextArtifact(
         {
@@ -401,6 +413,24 @@ export function evaluateArchitectureCompliance(
             remediation: '请在需求详情面板补充关联 KPI 与预算天数',
           });
         }
+      }
+
+      if (
+        targets.includeStrategyGaps !== false &&
+        req.primaryKpiId &&
+        !trackedReqIds.has(req.id) &&
+        !trackedKpiIds.has(req.primaryKpiId)
+      ) {
+        addFinding({
+          code: 'strategy_gap',
+          severity: 'warning',
+          sourceKind: 'requirement',
+          sourceId: req.id,
+          sourceTitle: `${req.code} ${req.title}`,
+          expected: '已绑定主 KPI 的需求应至少定义一条埋点事件',
+          observed: `KPI (${req.primaryKpiId}) 暂无关联埋点事件`,
+          remediation: '请在项目埋点方案中为该需求或对应 KPI 定义至少一条 tracking event',
+        });
       }
     }
 

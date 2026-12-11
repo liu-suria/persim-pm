@@ -116,6 +116,8 @@ export const PRODUCT_TOOLS = [
         endpointIds: { type: 'array', items: { type: 'string' } },
         priority: { type: 'string', description: 'p0|p1|p2' },
         docMode: { type: 'string', enum: ['prd', 'quick_spec'] },
+        appetiteDays: { type: ['integer', 'null'], minimum: 1, description: 'Appetite time budget in days (positive integer or null).' },
+        primaryKpiId: { type: ['string', 'null'], description: 'Primary linked project KPI ID (or null).' },
         summary: { type: 'string' },
         prdMarkdown: { type: 'string' },
         note: { type: 'string' }
@@ -517,6 +519,111 @@ export const PRODUCT_TOOLS = [
         expectedRevision: { type: 'integer', minimum: 0, description: '0 when creating a new ADR (default); current revision when updating an existing proposed ADR.' }
       },
       required: ['adrId', 'title', 'context', 'decision']
+    }
+  },
+  {
+    name: 'list_dev_issues',
+    description: 'List developer collaboration issues for the project (optionally filtered by requirementId and status).',
+    annotations: { readOnlyHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Project ID or slug (optional when token is pinned to one project).' },
+        requirementId: { type: 'string', description: 'Optional requirement ID filter.' },
+        status: { type: 'string', enum: ['open', 'resolved', 'wontfix', 'all'], description: 'Status filter (default: open).' },
+        limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Max items to return (default 50, max 100).' }
+      }
+    }
+  },
+  {
+    name: 'reply_dev_issue',
+    description: 'Reply to a developer collaboration issue and optionally update its status (open|resolved|wontfix).',
+    annotations: { readOnlyHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Optional project ID or slug.' },
+        issueId: { type: 'string', description: 'Target dev issue ID.' },
+        reply: { type: 'string', description: 'Product reply / clarification text.' },
+        status: { type: 'string', enum: ['open', 'resolved', 'wontfix'], description: 'Optional updated status.' }
+      },
+      required: ['issueId', 'reply']
+    }
+  },
+  {
+    name: 'upsert_acceptance_criteria',
+    description: 'Insert or update structured Given/When/Then acceptance criteria rows for a requirement and return the updated list.',
+    annotations: { readOnlyHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Optional project ID or slug.' },
+        requirementId: { type: 'string', description: 'Target requirement ID.' },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', description: 'Existing acceptance criterion ID when updating; omit to create.' },
+              title: { type: 'string' },
+              givenText: { type: 'string' },
+              whenText: { type: 'string' },
+              thenText: { type: 'string' },
+              status: { type: 'string', enum: ['pending', 'passed', 'failed', 'waived'] }
+            },
+            required: ['title', 'givenText', 'whenText', 'thenText']
+          }
+        }
+      },
+      required: ['requirementId', 'items']
+    }
+  },
+  {
+    name: 'list_tracking_events',
+    description: 'List analytics tracking plan events for the project (filterable by requirementId, endpointId, kpiId, status).',
+    annotations: { readOnlyHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Project ID or slug (optional when token is pinned to one project).' },
+        requirementId: { type: 'string' },
+        endpointId: { type: 'string' },
+        kpiId: { type: 'string' },
+        status: { type: 'string', enum: ['planned', 'implemented', 'verified'] }
+      }
+    }
+  },
+  {
+    name: 'upsert_tracking_event',
+    description: 'Create or update (by eventKey) an analytics tracking plan event linked to a requirement, endpoint, and/or KPI.',
+    annotations: { readOnlyHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Project ID or slug (optional when token is pinned to one project).' },
+        eventKey: { type: 'string', description: 'Unique tracking event key.' },
+        eventName: { type: 'string', description: 'Display name of the tracking event.' },
+        triggerAction: { type: 'string', description: 'Trigger action or timing.' },
+        requirementId: { type: ['string', 'null'] },
+        endpointId: { type: ['string', 'null'] },
+        kpiId: { type: ['string', 'null'] },
+        properties: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              type: { type: 'string', enum: ['string', 'number', 'boolean', 'enum', 'object'] },
+              required: { type: 'boolean' },
+              description: { type: 'string' }
+            },
+            required: ['name', 'type', 'required']
+          }
+        },
+        status: { type: 'string', enum: ['planned', 'implemented', 'verified'] },
+        owner: { type: 'string' }
+      },
+      required: ['eventKey', 'eventName']
     }
   },
   ENDPOINT_THEME_TOOL,

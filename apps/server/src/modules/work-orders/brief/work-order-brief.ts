@@ -39,6 +39,7 @@ import { compileProjectContextPack } from '../../lifecycle/context-pack.js';
 import { compileArchitectureBriefContext } from '../../architecture/brief-context.js';
 import {
   loadBriefFlowContext,
+  loadBriefOpenDevIssues,
   loadBriefPageGraphContext,
   loadBriefPageIds,
   loadBriefStageSkills,
@@ -48,6 +49,7 @@ import {
   formatAnnotationsSection,
   formatContractSection,
   formatFlowsSection,
+  formatOpenDevIssuesSection,
   formatPageGraphSection,
   formatProjectSpecsAndEndpointsSection,
   formatPromptsSection,
@@ -415,6 +417,9 @@ export function assembleWorkOrderBrief(
 
   const annotationsSection = formatAnnotationsSection(openAnnotations);
   if (annotationsSection) sections.push(annotationsSection);
+
+  const openDevIssuesSection = formatOpenDevIssuesSection(loadBriefOpenDevIssues(db, wo, options?.access));
+  if (openDevIssuesSection) sections.push(openDevIssuesSection);
 
   sections.push(`## 平台接力\n有 MCP 连接时从 ${origin}/mcp 调用 get_work_order_relay(workOrderId="${wo.id}")，核对最新进度后操作。`);
   const relayPrompt = formatRelayPrompt({ origin, wo, reqRow, pageRow, standalone: false });

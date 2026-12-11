@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   AlertCircle,
   ChevronDown,
@@ -9,16 +9,13 @@ import {
   RefreshCw,
   Target,
 } from 'lucide-react';
-import type {
-  StrategyDeliveryKpiGroup,
-  StrategyDeliveryResponse,
-  StrategyDeliveryRetroStatus,
-} from '@persim/shared';
-import { architectureApi } from '../../lib/api';
+import type { StrategyDeliveryKpiGroup, StrategyDeliveryRetroStatus } from '@persim/shared';
+import { useStrategyDelivery } from './useStrategyDelivery';
 
 interface StrategyDeliveryCardProps {
   projectId: string;
   onOpenRequirement: (requirementId?: string) => void;
+  headerSwitch?: ReactNode;
 }
 
 const KPI_STATUS_META: Record<string, { label: string; cls: string }> = {
@@ -41,28 +38,18 @@ function groupKeyOf(group: StrategyDeliveryKpiGroup): string {
   return group.kpiId ?? '__unassigned__';
 }
 
-export function StrategyDeliveryCard({ projectId, onOpenRequirement }: StrategyDeliveryCardProps) {
-  const [data, setData] = useState<StrategyDeliveryResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+export function StrategyDeliveryCard({
+  projectId,
+  onOpenRequirement,
+  headerSwitch,
+}: StrategyDeliveryCardProps) {
+  const { data, loading, reload: load } = useStrategyDelivery(projectId);
   const [collapsed, setCollapsed] = useState(false);
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await architectureApi.getStrategyDelivery(projectId);
-      setData(res);
-    } catch {
-      setData(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
   useEffect(() => {
     setExpandedKeys({});
-    void load();
-  }, [load]);
+  }, [projectId]);
 
   const pendingRetroVersionCount = useMemo(() => {
     if (!data) return 0;
@@ -118,7 +105,8 @@ export function StrategyDeliveryCard({ projectId, onOpenRequirement }: StrategyD
           <GitBranch className="w-4 h-4 text-brand" />
           <h2 className="text-sm font-bold text-stone-900">战略 → 需求 → 交付穿透</h2>
         </button>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {headerSwitch}
           <button
             type="button"
             onClick={() => void load()}

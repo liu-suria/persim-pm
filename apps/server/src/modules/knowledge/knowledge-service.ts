@@ -350,16 +350,18 @@ description: Persim（persim-pm v${workbenchVersion}）Product MCP 协同技能�
 1. **① 明确目标（拉取上下文与范围确认）**
    - 调用 \`list_work_orders\` / \`get_work_order_relay\` 定位目标工单并读取 \`strategicContext\`（战略上下文）与 \`architectureContext\`（架构约束摘要）、阶段上下文、工作台通用规范（\`projectSpecs.workbenchStandards\`，全项目默认遵守，项目 \`specs\` 为其补充特例）、端级锁定配色（\`projectSpecs.endpointStyleKits\`）、18 类标准原子控件契约（10 通用/移动端 + 8 PC 后台，\`atomicControls\`）与 **Field Registry**；如本端已发布自定义界面库，再按需调用 \`get_ui_library\` 获取场景与组件；制作新界面或需对齐端完整视觉契约时，按需调用 \`get_endpoint_design_md(endpointId)\` 读取本端 \`DESIGN.md\`，或调用 \`search_design_references(query)\` → \`get_design_reference(id)\` 查阅排版节奏与微交互参考。
    - **战略与架构闭环（必做）**：
-     1. 调用 \`get_project_context_pack\` 拉取项目 BRD / MRD 战略章程、核心 KPI 与竞品基线。
+     1. 调用 \`get_project_context_pack\` 拉取项目 BRD / MRD 战略章程、核心 KPI、竞品基线与最近 5 条客户洞察（\`recentInsights\`）。
      2. 在设计实体编号前缀、核心字段、状态机流转、角色权限边界或技术/架构决策前，先调用 \`get_project_architecture\`（支持 \`summary\` / \`entities\` / \`adrs\` / \`capabilities\` / \`delivery\`）核对已注册规范与已生效 ADR。
      3. 修改共享领域实体、状态流转、ADR 或端能力前，调用 \`check_architecture_impact\` 评估跨需求、页面、契约与规则的影响面及合规风险。
      4. 若需提出新的架构决策，可调用 \`propose_architecture_adr\` 提交 \`status="proposed"\` 草稿提案，等待项目负责人在工作台人工审核采纳（永不自动生效）。
-     5. 提交前务必消除所有 \`architecture_noncompliant\` 阻塞项（废弃前缀规范用法、非法状态流转、违背已生效 ADR 或角色越权），再调用 \`submit_work_order\` 或触发定稿确认。
+     5. 每次接手或迭代需求前，调用 \`list_dev_issues\` 查阅研发侧提出的待澄清问题（工单简报也会自动提示当前需求的 \`open\` 问题）；澄清确认后调用 \`reply_dev_issue(issueId, reply, status?)\` 回复并流转状态（\`open | resolved | wontfix\`）。
+     6. 提交前务必消除所有 \`architecture_noncompliant\` 阻塞项（废弃前缀规范用法、非法状态流转、违背已生效 ADR 或角色越权），再调用 \`submit_work_order\` 或触发定稿确认。
    - 制作或改版原型时严格遵循「端级配色固化 + 端级原子控件库（\`data-ctrl\` + \`data-slot\`）」：严禁写死与端主色冲突的历史色值或覆盖 \`:root\` 端 Token，严禁写 \`!important\` 或旧壳层类名；顶栏统一单行居中 \`16px/600\`、Tab 统一透明底下划线式、主按钮统一圆角留白、开关保留 \`::after\` 白色滑块，且改版存量页严禁丢失原有业务字段、状态徽章与子视图。
    - 若 \`relay.stepExecutions\` 处于激活状态，先调用 \`execute_work_order_step(action="claim")\` 认领当前步骤并获取 \`attemptId\`（后续所有写工具须携带该 \`attemptId\`），并配合 \`advance_work_order_task(action="start_task")\` 推进任务；每轮业务澄清调用 \`record_work_order_conversation\` 留痕；负责人明确同意制作后，用 \`ownerConfirmation\` 转录答复并调用 \`confirm_work_order_scope\` 锁定交付清单并进入制作完善阶段。
 
 2. **② 制作完善（原型、页面旁注 \`specMd\` 与按需 PRD 交付）**
-   - 修改存量草稿前先用 \`get_working_draft\` 读取当前稿，带回 \`revision\` 作为 \`expectedRevision\` 并绑定 \`workOrderId\`（409 冲突时重读合并）。使用 \`create_or_update_requirement\`（按体量设置 \`docMode: "prd" | "quick_spec"\`）与 \`save_prd_draft\` 维护需求说明。
+   - 修改存量草稿前先用 \`get_working_draft\` 读取当前稿，带回 \`revision\` 作为 \`expectedRevision\` 并绑定 \`workOrderId\`（409 冲突时重读合并）。使用 \`create_or_update_requirement\`（按体量设置 \`docMode: "prd" | "quick_spec"\`，并按需绑定时间预算 \`appetiteDays\` 与主目标 \`primaryKpiId\`）与 \`save_prd_draft\` 维护需求说明。
+   - **结构化验收标准与数据埋点闭环**：调用 \`upsert_acceptance_criteria(requirementId, items)\` 沉淀结构化 Given/When/Then 验收条目；涉及核心指标或转化漏斗时，调用 \`list_tracking_events\` / \`upsert_tracking_event\` 维护埋点事件（关联 \`requirementId\` / \`endpointId\` / \`kpiId\`），研发侧可通过 Dev MCP \`get_requirement_spec\` 读取并在实现后调用 \`update_tracking_event_status\` 回写状态。
    - 使用 \`create_or_update_page\` 维护页面元数据与 \`specMd\`，使用 \`save_page_draft(pageId, content, ...)\` 提交单文件可交互 HTML 原型。\`specMd\` 统一按标准四节编写（无内容可省略）：
      - \`## 字段约束与输入规则\`（\`- **字段名** | 必填/选填/规则 | 长度/格式/边界\`）
      - \`## 业务与交互规则\`（计算公式、状态联动与流转）

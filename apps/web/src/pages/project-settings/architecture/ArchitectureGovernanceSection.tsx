@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Database, Gavel, Landmark, Radar, Shield } from 'lucide-react';
+import { Activity, Database, Gavel, Landmark, Radar, Shield } from 'lucide-react';
 import type { ArchitectureSummaryResponse, EndpointItem } from '@persim/shared';
-import { api, architectureApi } from '../../../lib/api';
+import { api, architectureApi, phaseDApi } from '../../../lib/api';
 import { useConfigAccess } from '../../../components/workbench-access';
 import { ArchitectureEntitiesPanel } from './ArchitectureEntitiesPanel';
 import { ArchitectureAdrsPanel } from './ArchitectureAdrsPanel';
 import { ArchitectureCapabilitiesPanel } from './ArchitectureCapabilitiesPanel';
 import { ArchitectureImpactPanel } from './ArchitectureImpactPanel';
+import { ArchitectureTrackingPanel } from './ArchitectureTrackingPanel';
 
-type ArchitectureSubTab = 'entities' | 'adrs' | 'capabilities' | 'impact';
+type ArchitectureSubTab = 'entities' | 'adrs' | 'capabilities' | 'impact' | 'tracking';
 
 interface ArchitectureGovernanceSectionProps {
   projectId: string;
@@ -23,15 +24,18 @@ export function ArchitectureGovernanceSection({
   const [subTab, setSubTab] = useState<ArchitectureSubTab>('entities');
   const [summary, setSummary] = useState<ArchitectureSummaryResponse | null>(null);
   const [endpoints, setEndpoints] = useState<EndpointItem[]>([]);
+  const [trackingCount, setTrackingCount] = useState<number | undefined>(undefined);
 
   const loadMeta = useCallback(async () => {
     try {
-      const [sum, eps] = await Promise.all([
+      const [sum, eps, trackingRes] = await Promise.all([
         architectureApi.getArchitecture(projectId),
         api.listEndpoints(projectId),
+        phaseDApi.listTrackingEvents(projectId).catch(() => null),
       ]);
       setSummary(sum);
       setEndpoints(eps);
+      if (trackingRes) setTrackingCount(trackingRes.events.length);
     } catch {
       // Panels will surface their own errors if needed
     }
@@ -53,6 +57,7 @@ export function ArchitectureGovernanceSection({
     { id: 'adrs', label: '架构拍板（ADR）', icon: Gavel, count: summary?.adrs.length },
     { id: 'capabilities', label: '角色 × 能力矩阵', icon: Shield, count: summary?.capabilities.length },
     { id: 'impact', label: '影响面反查 & 合规预检', icon: Radar },
+    { id: 'tracking', label: '数据埋点方案', icon: Activity, count: trackingCount },
   ];
 
   return (
@@ -134,6 +139,15 @@ export function ArchitectureGovernanceSection({
           summary={summary}
           endpoints={endpoints}
           onNotify={onNotify}
+        />
+      )}
+      {subTab === 'tracking' && (
+        <ArchitectureTrackingPanel
+          projectId={projectId}
+          endpoints={endpoints}
+          canEdit={canEdit}
+          onNotify={onNotify}
+          onChanged={() => void loadMeta()}
         />
       )}
     </section>

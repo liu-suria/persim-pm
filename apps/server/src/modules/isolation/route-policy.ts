@@ -181,6 +181,12 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'ai-governance', methods: ANY, pattern: /^\/api\/ai-governance(?:\/.*)?$/, review: false, auth: 'workbench' },
   { id: 'project-architecture-read', methods: ['GET'], pattern: proj('architecture(?:/(?:impact|delivery|compliance))?'), review: false, projectFrom: 'param', auth: 'workbench' },
   { id: 'project-architecture-write', methods: ['PUT', 'POST', 'DELETE'], pattern: proj('architecture/(?:entities/[^/]+|adrs/[^/]+(?:/accept)?|capabilities/[^/]+/[^/]+)'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
+  { id: 'project-tracking-events-read', methods: ['GET'], pattern: proj('tracking-events'), review: false, projectFrom: 'param', auth: 'workbench' },
+  { id: 'project-tracking-events-write', methods: ['POST', 'PATCH', 'DELETE'], pattern: proj('tracking-events(?:/[^/]+)?'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
+  { id: 'project-insights-read', methods: ['GET'], pattern: proj('insights'), review: false, projectFrom: 'param', auth: 'workbench' },
+  { id: 'project-insights-write', methods: ['POST', 'PATCH', 'DELETE'], pattern: proj('insights(?:/[^/]+)?'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: PRODUCT_EDITORS },
+  { id: 'version-launch-readiness-read', methods: ['GET'], pattern: proj('versions/[^/]+/launch-readiness'), review: false, projectFrom: 'param', auth: 'workbench' },
+  { id: 'version-launch-readiness-write', methods: ['PUT'], pattern: proj('versions/[^/]+/launch-readiness'), review: false, projectFrom: 'param', auth: 'workbench', workbenchRoles: CONFIG_ADMINS },
   { id: 'workbench-write', methods: ['POST', 'PUT', 'PATCH', 'DELETE'], pattern: /^\/api\//, review: false, auth: 'workbench', workbenchRoles: CONFIG_ADMINS }
 ];
 

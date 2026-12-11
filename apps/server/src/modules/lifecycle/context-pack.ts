@@ -39,11 +39,25 @@ export interface ProjectCompetitorPackItem {
   updatedAt: string;
 }
 
+export interface ProjectCustomerInsightPackItem {
+  id: string;
+  sourceChannel: string;
+  actorRole: string;
+  verbatimQuote: string;
+  painSummary: string;
+  linkedBacklogId: string | null;
+  linkedRequirementId: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ProjectContextPack {
   projectId: string;
   charter: ProjectCharterPack;
   kpis: ProjectKpiPackItem[];
   competitors: ProjectCompetitorPackItem[];
+  recentInsights: ProjectCustomerInsightPackItem[];
 }
 
 function truncateCodepoints(text: string, max: number): string {
@@ -105,6 +119,26 @@ export function readProjectContextPack(db: DatabaseSync, projectId: string): Pro
     updated_at: string;
   }>;
 
+  const recentInsights = db
+    .prepare(
+      `SELECT * FROM project_customer_insights
+       WHERE project_id = ?
+       ORDER BY created_at DESC, id DESC
+       LIMIT 5`
+    )
+    .all(projectId) as Array<{
+    id: string;
+    source_channel: string;
+    actor_role: string;
+    verbatim_quote: string;
+    pain_summary: string;
+    linked_backlog_id: string | null;
+    linked_requirement_id: string | null;
+    created_by: string;
+    created_at: string;
+    updated_at: string;
+  }>;
+
   return {
     projectId,
     charter: charterRow
@@ -157,6 +191,18 @@ export function readProjectContextPack(db: DatabaseSync, projectId: string): Pro
       weaknesses: c.weaknesses,
       differentiation: c.differentiation,
       updatedAt: c.updated_at,
+    })),
+    recentInsights: recentInsights.map((ins) => ({
+      id: ins.id,
+      sourceChannel: ins.source_channel,
+      actorRole: ins.actor_role,
+      verbatimQuote: ins.verbatim_quote,
+      painSummary: ins.pain_summary,
+      linkedBacklogId: ins.linked_backlog_id,
+      linkedRequirementId: ins.linked_requirement_id,
+      createdBy: ins.created_by,
+      createdAt: ins.created_at,
+      updatedAt: ins.updated_at,
     })),
   };
 }

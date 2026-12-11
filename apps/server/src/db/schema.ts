@@ -15,6 +15,7 @@ import { ensureRevisionTriggers } from './revisions.js';
 import { ensurePageSpecRevisionsAndFts } from './page-storage-index.js';
 import { OPERATIONS_DDL } from './schema/operations.js';
 import { ARCHITECTURE_DDL } from './schema/architecture.js';
+import { LIFECYCLE_PHASE_D_DDL } from './schema/lifecycle-phase-d.js';
 import { PERSIM_SCHEMA_VERSION, verifyDatabaseIdentity } from './database-identity.js';
 import { nowIso } from '../utils/ids.js';
 
@@ -70,6 +71,7 @@ export function initSchema(db: DatabaseSync): void {
   db.exec(OPERATIONS_DDL);
   runSchemaMigrations(db);
   db.exec(ARCHITECTURE_DDL);
+  db.exec(LIFECYCLE_PHASE_D_DDL);
   ensureProposalReviewTables(db);
   ensureMaterialsTables(db);
   db.exec(`

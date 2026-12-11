@@ -29,7 +29,9 @@ const REF_TABLES: Array<{ key: string; table: string }> = [
   { key: 'pageId', table: 'pages' },
   { key: 'sourcePageId', table: 'pages' },
   { key: 'annotationId', table: 'annotations' },
-  { key: 'endpointId', table: 'endpoints' }
+  { key: 'endpointId', table: 'endpoints' },
+  { key: 'issueId', table: 'dev_issues' },
+  { key: 'kpiId', table: 'project_kpis' }
 ];
 
 const DRAFT_TABLES: Record<string, string> = {
@@ -125,6 +127,11 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
   get_project_architecture: 'read',
   check_architecture_impact: 'read',
   propose_architecture_adr: 'product',
+  list_dev_issues: 'read',
+  reply_dev_issue: 'product',
+  upsert_acceptance_criteria: 'product',
+  list_tracking_events: 'read',
+  upsert_tracking_event: 'product',
   search_project_knowledge: 'read',
   get_workbench_skill: 'read',
   get_project_evidence: 'read',
@@ -214,6 +221,9 @@ export function productToolDenial(actor: ProductMcpActor, name: string): string 
   if (INTERNAL_ARCHITECTURE_TOOLS.has(name) && !canAccessInternalArchitecture(actor)) {
     return '当前身份无权读取项目架构与影响分析';
   }
+  if ((name === 'list_dev_issues' || name === 'reply_dev_issue') && !canAccessInternalArchitecture(actor)) {
+    return '当前身份无权访问研发协作问题';
+  }
   if (permission === 'read') return null;
   if (permission === 'ui' && !canMutateUiConfig(actor)) return '仅管理员、产品经理、设计师，或由这些角色签发的项目令牌有权限修改端主题和界面库';
   if (actor.memberRole) return '评审站成员令牌没有产品写入权限';
@@ -237,7 +247,8 @@ export const DEV_TOOL_PERMISSIONS: Readonly<Record<string, DevPermission>> = {
   report_dev_issue: 'issues',
   update_dev_issue: 'issues',
   update_dev_status: 'status',
-  update_dev_progress: 'status'
+  update_dev_progress: 'status',
+  update_tracking_event_status: 'status'
 };
 
 type DevCapabilities = {
@@ -301,10 +312,10 @@ export function registerDevMcpToolPolicy(app: FastifyInstance) {
  * references are additionally checked inside their handlers after canonical resolution. */
 export function productContentViolation(db: DatabaseSync, name: string, args: Record<string, unknown>, actor: ProductMcpActor) {
   const denied = 'Forbidden: target outside the issuing account permissions';
-  if (actor.canViewPrd === false && (name === 'save_prd_draft' || name === 'create_or_update_requirement' || name === 'get_project_context_pack' || INTERNAL_ARCHITECTURE_TOOLS.has(name))) return denied;
-  if ((name === 'get_project_context_pack' || INTERNAL_ARCHITECTURE_TOOLS.has(name)) && actor.allowedRequirementIds != null) return denied;
+  if (actor.canViewPrd === false && (name === 'save_prd_draft' || name === 'create_or_update_requirement' || name === 'upsert_acceptance_criteria' || name === 'get_project_context_pack' || name === 'list_dev_issues' || name === 'reply_dev_issue' || INTERNAL_ARCHITECTURE_TOOLS.has(name))) return denied;
+  if ((name === 'get_project_context_pack' || name === 'list_dev_issues' || name === 'reply_dev_issue' || INTERNAL_ARCHITECTURE_TOOLS.has(name)) && actor.allowedRequirementIds != null) return denied;
   const allowed = actor.allowedRequirementIds;
-  for (const key of ['entityId','entityType','requirementId','sourceRequirementId','pageId','sourcePageId','workOrderId','annotationId','projectId','endpoint','endpointId']) {
+  for (const key of ['entityId','entityType','requirementId','sourceRequirementId','pageId','sourcePageId','workOrderId','annotationId','projectId','endpoint','endpointId','issueId','kpiId']) {
     if (args[key] != null && typeof args[key] !== 'string') return key + ' must be a string';
   }
   if (!allowed) return null;

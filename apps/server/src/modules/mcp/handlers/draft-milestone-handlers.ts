@@ -224,24 +224,31 @@ export function handleCreateOrUpdateRequirement(
 
   // Status is human-only; the requirement commands ignore status for source 'mcp'.
 
-  if (requirementId) {
-    const existingReq = db
-      .prepare('SELECT * FROM requirements WHERE id = ? AND deleted_at IS NULL')
-      .get(requirementId) as unknown as RequirementPatchTarget | undefined;
-    if (!existingReq) {
-      return toolResult({ error: `需求不存在：${requirementId}` }, true);
+  try {
+    if (requirementId) {
+      const existingReq = db
+        .prepare('SELECT * FROM requirements WHERE id = ? AND deleted_at IS NULL')
+        .get(requirementId) as unknown as RequirementPatchTarget | undefined;
+      if (!existingReq) {
+        return toolResult({ error: `需求不存在：${requirementId}` }, true);
+      }
+      updateRequirement(db, existingReq, args, options);
+    } else {
+      if (!projectId) {
+        return toolResult({ error: 'projectId or workOrderId is required to create a requirement' }, true);
+      }
+      requirementId = createRequirement(db, projectId, args, options);
+      createdNew = true;
     }
-    updateRequirement(db, existingReq, args, options);
-  } else {
-    if (!projectId) {
-      return toolResult({ error: 'projectId or workOrderId is required to create a requirement' }, true);
-    }
-    requirementId = createRequirement(db, projectId, args, options);
-    createdNew = true;
-  }
 
-  const output = saveRequirementToolOutput(db, requirementId, args, options);
-  return toolResult({ ok: true, createdNew, ...output });
+    const output = saveRequirementToolOutput(db, requirementId, args, options);
+    return toolResult({ ok: true, createdNew, ...output });
+  } catch (err) {
+    if (err instanceof CommandError) {
+      return toolResult({ error: err.message, status: err.statusCode }, true);
+    }
+    throw err;
+  }
 
 }
 

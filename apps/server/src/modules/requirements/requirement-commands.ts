@@ -286,7 +286,7 @@ export function saveRequirementToolOutput(
   const { actor, workOrder: wo, timestamp: ts } = options;
   const reqRow = db
     .prepare(
-      'SELECT id, project_id, code, title, status, priority, doc_mode, summary FROM requirements WHERE id = ? AND deleted_at IS NULL'
+      'SELECT id, project_id, code, title, status, priority, doc_mode, summary, appetite_days, primary_kpi_id FROM requirements WHERE id = ? AND deleted_at IS NULL'
     )
     .get(requirementId) as {
     id: string;
@@ -297,6 +297,8 @@ export function saveRequirementToolOutput(
     priority: string;
     doc_mode: string;
     summary: string;
+    appetite_days: number | null;
+    primary_kpi_id: string | null;
   };
 
   if (wo) {
@@ -354,7 +356,9 @@ export function saveRequirementToolOutput(
     docMode: resolvedDocMode,
     requirement: {
       ...reqRow,
-      docMode: resolvedDocMode
+      docMode: resolvedDocMode,
+      appetiteDays: reqRow.appetite_days ?? null,
+      primaryKpiId: reqRow.primary_kpi_id ?? null
     },
     revision,
     prdSaved: Boolean(typeof args.prdMarkdown === 'string' && args.prdMarkdown.trim()),

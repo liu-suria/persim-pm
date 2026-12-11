@@ -5,6 +5,7 @@ import { lifecycleApi, type VersionRetrospective } from '../../lib/api/lifecycle
 import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
 import { useConfigAccess, useProjectReadonly } from '../../components/workbench-access';
 import { Button } from '../../components/ui/Button';
+import { LaunchReadinessCard } from './LaunchReadinessCard';
 import type { NotifyFn } from './types';
 import { errorText } from '@persim/shared';
 
@@ -239,6 +240,15 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
           </button>
         ))}
       </div>
+
+      {selectedVerId && (
+        <LaunchReadinessCard
+          projectId={projectId}
+          versionId={selectedVerId}
+          canEdit={canEdit}
+          onNotify={onNotify}
+        />
+      )}
 
       {loading || !retro ? (
         <div className="h-44 rounded-2xl border border-line bg-white animate-pulse" />

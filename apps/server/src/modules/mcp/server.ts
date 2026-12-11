@@ -84,6 +84,13 @@ import {
   handleGetWorkbenchSkill,
   handleSearchWorkbenchSkills
 } from './handlers/master-skill-handlers.js';
+import {
+  handleListDevIssues,
+  handleReplyDevIssue,
+  handleUpsertAcceptanceCriteria,
+  handleListTrackingEvents,
+  handleUpsertTrackingEvent
+} from './handlers/phase-d-handlers.js';
 import { seedMasterSkills } from '../knowledge/master-skills.js';
 import { registerDevMcpToolPolicy, PRODUCT_TOOL_PERMISSIONS, projectIdsReferencedByToolArgs, productToolDenial, productContentViolation, toolScopeViolation, UI_CONFIG_WRITE_TOOLS } from './tool-scope.js';
 
@@ -410,6 +417,16 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
     }
     case 'update_endpoint_theme':
       return handleUpdateEndpointTheme(ctx, args);
+    case 'list_dev_issues':
+      return handleListDevIssues(ctx, args);
+    case 'reply_dev_issue':
+      return handleReplyDevIssue(ctx, args);
+    case 'upsert_acceptance_criteria':
+      return handleUpsertAcceptanceCriteria(ctx, args);
+    case 'list_tracking_events':
+      return handleListTrackingEvents(ctx, args);
+    case 'upsert_tracking_event':
+      return handleUpsertTrackingEvent(ctx, args);
     case 'get_ui_library':
       return handleGetUiLibrary(ctx, args);
     case 'report_missing_ui_component':
@@ -556,7 +573,7 @@ export async function registerProductMcpServer(
             current.canViewPrd = reader.memberPermissions?.canViewPrd;
           }
         }
-        if (current.source === 'session' && ['search_project_knowledge','get_project_evidence','get_project_context_pack','get_project_architecture','check_architecture_impact','propose_architecture_adr'].includes(toolName) && typeof toolArgs.projectId === 'string') {
+        if (current.source === 'session' && ['search_project_knowledge','get_project_evidence','get_project_context_pack','get_project_architecture','check_architecture_impact','propose_architecture_adr','list_dev_issues','reply_dev_issue','list_tracking_events','upsert_tracking_event'].includes(toolName) && typeof toolArgs.projectId === 'string') {
           const resolvedProj = resolveActiveProject(app.db, toolArgs.projectId)?.id ?? toolArgs.projectId;
           const reader = resolveReviewActor(app.db, request, resolvedProj);
           current.allowedRequirementIds = reader.allowedRequirementIds;
@@ -608,7 +625,10 @@ export async function registerProductMcpServer(
           toolName === 'report_missing_ui_component' ||
           toolName === 'import_or_update_ui_library' ||
           toolName === 'publish_ui_library' ||
-          toolName === 'propose_architecture_adr'
+          toolName === 'propose_architecture_adr' ||
+          toolName === 'reply_dev_issue' ||
+          toolName === 'upsert_acceptance_criteria' ||
+          toolName === 'upsert_tracking_event'
         ) {
           result = runTransaction(app.db, () => call());
         } else {

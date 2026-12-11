@@ -249,6 +249,23 @@ export const DEV_MCP_TOOLS = [
       },
       required: ['issueId']
     }
+  },
+  {
+    name: 'update_tracking_event_status',
+    description: 'Update the implementation/verification status of an analytics tracking plan event in this project.',
+    annotations: { readOnlyHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        eventId: { type: 'string', description: 'Tracking event ID (e.g. trk_...)' },
+        status: {
+          type: 'string',
+          enum: ['planned', 'implemented', 'verified'],
+          description: 'Updated tracking event status'
+        }
+      },
+      required: ['eventId', 'status']
+    }
   }
 ] as const;
 

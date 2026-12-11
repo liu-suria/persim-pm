@@ -9,6 +9,8 @@ import { listEnabledProjectStatuses } from '../project-config/status-config.js';
 import { buildGovernanceVocabulary } from '../ai-governance/risk-flags.js';
 import { loadProjectEndpointStyleKits } from '../templates/endpoint-style-kits.js';
 import { searchDesignReferences } from '../design-references/service.js';
+import { readAcceptanceItems } from '../requirements/acceptance-items.js';
+import { listTrackingEvents } from '../lifecycle/tracking-service.js';
 import {mapContractRow,mapDevIssueRow,type ContractRow,type DevIssueRow} from './contract-service.js';
 
 /**
@@ -167,7 +169,11 @@ export function buildConfirmedDevHandoff(db: DatabaseSync, projectId: string, to
     fieldRegistry,
     specialSpecs,
     ...snapshotFields,
-    confirmedRequirements,
+    confirmedRequirements: confirmedRequirements.map(req => ({
+      ...req,
+      acceptanceCriteria: readAcceptanceItems(db, projectId, req.id),
+      trackingEvents: listTrackingEvents(db, projectId, { requirementId: req.id })
+    })),
     requirementFlows,
     publishedContracts: contractRows
       .filter(c => !allowed || !c.requirement_id || allowed.has(c.requirement_id)).map(mapContractRow),

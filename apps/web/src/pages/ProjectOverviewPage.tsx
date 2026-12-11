@@ -41,7 +41,9 @@ import { PageContainer } from '../components/ui/PageLayout';
 import { TodosInboxCard } from './TodosInboxCard';
 
 import { ProjectCharterCard } from '../components/lifecycle/ProjectCharterCard';
+import { CustomerInsightsSection } from '../components/lifecycle/CustomerInsightsSection';
 import { StrategyDeliveryCard } from './project-overview/StrategyDeliveryCard';
+import { OutcomeRoadmapCard } from './project-overview/OutcomeRoadmapCard';
 
 import { Button } from '../components/ui/Button';
 import { formatDate } from '../lib/format';
@@ -109,6 +111,8 @@ export function ProjectOverviewPage({
   const [epName, setEpName] = useState('');
   const [epKind, setEpKind] = useState<EndpointKind>('mobile');
   const [endpointFilter, setEndpointFilter] = useState<string>('all');
+  const [strategyView, setStrategyView] = useState<'kpi' | 'roadmap'>('kpi');
+  const [intakeTab, setIntakeTab] = useState<'intake' | 'voc'>('intake');
 
   useEffect(() => {
     let cancelled = false;
@@ -518,14 +522,94 @@ export function ProjectOverviewPage({
 
           <ProjectCharterCard projectId={project.id} onNotify={onNotify} />
 
-          <StrategyDeliveryCard projectId={project.id} onOpenRequirement={onOpenRequirements} />
+          {strategyView === 'kpi' ? (
+            <StrategyDeliveryCard
+              projectId={project.id}
+              onOpenRequirement={onOpenRequirements}
+              headerSwitch={
+                <div className="inline-flex rounded-lg border border-line bg-canvas/80 p-0.5 text-[11px] font-medium">
+                  <button
+                    type="button"
+                    onClick={() => setStrategyView('kpi')}
+                    className="rounded-md px-2 py-0.5 bg-white text-stone-900 shadow-2xs cursor-pointer"
+                  >
+                    KPI 穿透视图
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStrategyView('roadmap')}
+                    className="rounded-md px-2 py-0.5 text-stone-500 hover:text-stone-900 cursor-pointer"
+                  >
+                    Now · Next · Later 路线图
+                  </button>
+                </div>
+              }
+            />
+          ) : (
+            <OutcomeRoadmapCard
+              projectId={project.id}
+              onOpenRequirement={onOpenRequirements}
+              headerSwitch={
+                <div className="inline-flex rounded-lg border border-line bg-canvas/80 p-0.5 text-[11px] font-medium">
+                  <button
+                    type="button"
+                    onClick={() => setStrategyView('kpi')}
+                    className="rounded-md px-2 py-0.5 text-stone-500 hover:text-stone-900 cursor-pointer"
+                  >
+                    KPI 穿透视图
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStrategyView('roadmap')}
+                    className="rounded-md px-2 py-0.5 bg-white text-stone-900 shadow-2xs cursor-pointer"
+                  >
+                    Now · Next · Later 路线图
+                  </button>
+                </div>
+              }
+            />
+          )}
 
           <details className="rounded-2xl border border-line bg-white px-5 py-3">
             <summary className="cursor-pointer text-xs font-semibold text-stone-700 select-none">
-              原话速记与需求收集
+              需求池收集 · 原话速记 / 用户原声 VOC
             </summary>
-            <div className="mt-3">
-              <ProjectIntake key={project.id} projectId={project.id}/>
+            <div className="mt-3 space-y-3">
+              <div className="inline-flex rounded-lg border border-line bg-canvas/80 p-0.5 text-[11px] font-medium">
+                <button
+                  type="button"
+                  onClick={() => setIntakeTab('intake')}
+                  className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
+                    intakeTab === 'intake'
+                      ? 'bg-white text-stone-900 shadow-2xs'
+                      : 'text-stone-500 hover:text-stone-900'
+                  }`}
+                >
+                  需求池 / 原话速记
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIntakeTab('voc')}
+                  className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
+                    intakeTab === 'voc'
+                      ? 'bg-white text-stone-900 shadow-2xs'
+                      : 'text-stone-500 hover:text-stone-900'
+                  }`}
+                >
+                  用户原声 VOC
+                </button>
+              </div>
+              {intakeTab === 'intake' ? (
+                <ProjectIntake key={project.id} projectId={project.id} />
+              ) : (
+                <CustomerInsightsSection
+                  key={`voc-${project.id}`}
+                  projectId={project.id}
+                  requirements={requirements}
+                  onOpenRequirement={onOpenRequirements}
+                  onNotify={onNotify}
+                />
+              )}
             </div>
           </details>
         </div>

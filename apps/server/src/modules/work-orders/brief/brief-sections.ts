@@ -13,6 +13,7 @@ import type { PromptTemplateRow } from '../../prompts/prompt-model.js';
 import type { WorkOrderPipeline, WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';
 import type {
   BriefDelegationRow,
+  BriefDevIssueRow,
   BriefEndpointRow,
   BriefPageRow,
   BriefPrdDraftRow,
@@ -446,6 +447,19 @@ export function formatAnnotationsSection(
     }
   });
   return untrustedMaterial(annLines.join('\n'));
+}
+
+export function formatOpenDevIssuesSection(issues: BriefDevIssueRow[]): string | null {
+  if (issues.length === 0) return null;
+  const lines = issues.map((item, idx) => {
+    const desc = item.description.trim() ? `：${summarizeText(item.description, 100)}` : '';
+    return `${idx + 1}. \`${item.id}\` [${item.from_track}/${item.category}] ${summarizeText(item.title, 80)}${desc}`;
+  });
+  return [
+    `## 研发待澄清问题 (${issues.length})`,
+    '以下为研发侧针对本需求提出的待澄清问题，可使用 `reply_dev_issue` 回复并更新状态：',
+    untrustedMaterial(lines.join('\n'))
+  ].join('\n');
 }
 
 export function formatRelayPrompt(params: {
