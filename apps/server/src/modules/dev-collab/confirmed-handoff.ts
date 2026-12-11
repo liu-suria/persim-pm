@@ -8,6 +8,7 @@ import { getOpenDevIssueStatuses, listEnabledDictionaryKeys } from '../project-c
 import { listEnabledProjectStatuses } from '../project-config/status-config.js';
 import { buildGovernanceVocabulary } from '../ai-governance/risk-flags.js';
 import { loadProjectEndpointStyleKits } from '../templates/endpoint-style-kits.js';
+import { searchDesignReferences } from '../design-references/service.js';
 import {mapContractRow,mapDevIssueRow,type ContractRow,type DevIssueRow} from './contract-service.js';
 
 /**
@@ -116,6 +117,13 @@ export function buildConfirmedDevHandoff(db: DatabaseSync, projectId: string, to
     ...buildGovernanceVocabulary(db, projectId)
   };
 
+  const pinnedDesignRefs = searchDesignReferences(db, { projectId, pinnedOnly: true, limit: 10 }).items.map(item => ({
+    id: item.id,
+    title: item.title,
+    categoryZh: item.categoryZh || item.category || '',
+    summary: item.summary || ''
+  }));
+
   return {
     vocabulary,
     project: {
@@ -143,8 +151,10 @@ export function buildConfirmedDevHandoff(db: DatabaseSync, projectId: string, to
       presetKey: k.styleKit.presetKey,
       tokens: k.styleKit.tokens,
       componentNotes: k.styleKit.componentNotes,
-      mcpGuide: k.mcpGuide
+      mcpGuide: k.mcpGuide,
+      designMdUrl: `/api/projects/${projectId}/endpoints/${k.endpoint.id}/design.md`
     })),
+    ...(pinnedDesignRefs.length > 0 ? { pinnedDesignRefs } : {}),
     workbenchStandards: workbenchStandardsForAgents(db, { externalDev: true }),
     specs: specRows.map(s => ({
       id: s.id,

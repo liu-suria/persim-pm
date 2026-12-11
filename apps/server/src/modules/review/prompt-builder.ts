@@ -98,7 +98,7 @@ export function buildReviewDevPrompt(input: BuildReviewDevPromptInput): string {
     ].join('\n')),
     '',
     isQaPrompt ? '请按以下步骤接力执行测试与质量保障：' : '请按以下步骤接力执行开发：',
-    `1. 读取权威规格：直接连接已配置授权的 Dev MCP 地址（\`${mcpUrl}\`）调用 \`get_requirement_spec\`（参数 \`{"requirementId": "${reqRow.code}"}\`），或直接请求 \`GET ${restUrl}\`，拉取本需求已定稿的 PRD 全文、各端原型 HTML 源码、端样式库、Field Registry 与 OpenAPI 接口契约。`,
+    `1. 读取权威规格：直接连接已配置授权的 Dev MCP 地址（\`${mcpUrl}\`）调用 \`get_requirement_spec\`（参数 \`{"requirementId": "${reqRow.code}"}\`），或直接请求 \`GET ${restUrl}\`，拉取本需求已定稿的 PRD 全文、各端原型 HTML 源码、端样式库、Field Registry 与 OpenAPI 接口契约。如需读取某端完整 \`DESIGN.md\` 视觉与交互规范，可调用 Dev MCP \`get_endpoint_design_md(endpointId)\`。`,
     ...trackGuidance.map((line, idx) => `${idx + 2}. ${line}`),
     `${trackGuidance.length + 2}. ${
       isQaPrompt

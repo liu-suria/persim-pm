@@ -4,6 +4,7 @@ import { ackProjectContract, createProjectDevIssue, listProjectDevIssues, publis
 import { authenticateDevToken } from '../review-access/dev-auth.js';
 import { DEV_MCP_TOOLS, type JsonRpcRequest, mcpToolResult } from './dev-mcp-protocol.js';
 import { buildConfirmedDevHandoff } from './confirmed-handoff.js';
+import { compileProjectEndpointDesignMd } from '../templates/endpoint-style-kits.js';
 import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 
 export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<void> {
@@ -282,6 +283,35 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
                   openIssues: filtered.openIssues
                 });
               }
+            }
+          }
+          break;
+        }
+        case 'get_endpoint_design_md': {
+          const endpointId =
+            typeof toolArgs.endpointId === 'string' ? toolArgs.endpointId.trim() : '';
+          if (!endpointId) {
+            result = mcpToolResult({ error: '请提供 endpointId' }, true);
+          } else {
+            const compiled = compileProjectEndpointDesignMd(app.db, auth.token.projectId, endpointId);
+            if (!compiled) {
+              result = mcpToolResult(
+                { error: '无法生成端 DESIGN.md（产品端不存在或不属于当前项目）' },
+                true
+              );
+            } else {
+              result = mcpToolResult({
+                projectId: compiled.projectId,
+                projectName: compiled.projectName,
+                endpointId: compiled.endpoint.id,
+                endpointCode: compiled.endpoint.code,
+                endpointName: compiled.endpoint.name,
+                endpointKind: compiled.endpoint.kind,
+                presetKey: compiled.presetKey,
+                presetName: compiled.presetName ?? null,
+                pinnedReferenceCount: compiled.pinnedCount,
+                designMd: compiled.markdown
+              });
             }
           }
           break;

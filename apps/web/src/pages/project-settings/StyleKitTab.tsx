@@ -447,7 +447,7 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                原子控件库 (10 类)
+                原子控件库 (18 类)
               </button>
               <button
                 type="button"

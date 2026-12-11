@@ -34,6 +34,7 @@ import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../../templates/
 import { ATOMIC_CONTROLS } from '@persim/shared';
 import { pageLibraryUsage, projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/agent-guide.js';
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
+import { searchDesignReferences } from '../../design-references/service.js';
 
 function relayRequirement({ db, auth }: ProductToolContext, requirementId: string | null) {
   if (!requirementId) return null;
@@ -537,6 +538,19 @@ export function handleGetWorkOrderRelay(
       // Only the endpoints this work order touches; others keep the generic kit guide.
       const libs = projectUiLibraries(db, wo.project_id, deliveryEndpointIds(db, wo));
       return libs.length ? { uiLibraryRules: UI_LIBRARY_AGENT_RULES, uiLibraries: libs } : {};
+    })(),
+    ...(() => {
+      const pinnedDesignRefs = searchDesignReferences(db, {
+        projectId: wo.project_id,
+        pinnedOnly: true,
+        limit: 6
+      }).items.map(item => ({
+        id: item.id,
+        title: item.title,
+        categoryZh: item.categoryZh || item.category || '',
+        summary: item.summary || ''
+      }));
+      return pinnedDesignRefs.length > 0 ? { pinnedDesignRefs } : {};
     })(),
     projectSpecs: {
       // Workbench-wide baseline every project inherits; `specs` below are this project's refinements.

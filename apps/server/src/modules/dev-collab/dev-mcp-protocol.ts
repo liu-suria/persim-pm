@@ -38,6 +38,21 @@ export const DEV_MCP_TOOLS = [
     }
   },
   {
+    name: 'get_endpoint_design_md',
+    description:
+      'Compile and return the deterministic DESIGN.md visual & interaction contract for an endpoint in this project, including resolved --ui-* tokens and pinned project design references.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        endpointId: {
+          type: 'string',
+          description: 'Target endpoint ID'
+        }
+      },
+      required: ['endpointId']
+    }
+  },
+  {
     name: 'update_dev_status',
     description:
       'Update the development/QA review status of a requirement or prototype page (e.g. in_progress, testing, done). A change needs the responsible person\'s explicit approval, passed verbatim as ownerConfirmation.',

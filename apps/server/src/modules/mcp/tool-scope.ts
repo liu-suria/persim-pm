@@ -182,6 +182,7 @@ type DevPermission = 'read' | 'contracts' | 'status' | 'issues';
 export const DEV_TOOL_PERMISSIONS: Readonly<Record<string, DevPermission>> = {
   get_dev_handoff: 'read',
   get_requirement_spec: 'read',
+  get_endpoint_design_md: 'read',
   publish_contract: 'contracts',
   ack_contract: 'contracts',
   list_dev_issues: 'issues',

@@ -188,7 +188,7 @@ export function executeProductTool(
     }
     if (name === 'save_page_draft' && args.entries !== undefined) {
       return toolResult({
-        error: 'ATOMIC_ENTRY_REQUIRED: v2 原子页面禁止提交 entries 多文件映射，请在单一 index.html 中使用 <template data-view> 多状态结构。'
+        error: 'ATOMIC_ENTRY_REQUIRED: v2 原子页面禁止提交 entries 多文件映射；请通过 content 提交单一 index.html（PC 后台可在单一 index.html 中使用 <template data-view> 多视图，移动端遵循一页一屏原则）。'
       }, true);
     }
     if (unknown !== undefined) return toolResult({ error: `未知参数：${unknown} (${name})` }, true);

@@ -1,11 +1,13 @@
 import { isPlainObject } from '../../../utils/primitives.js';
 import {
+  STYLE_PRESETS as SHARED_STYLE_PRESETS,
   UI_DERIVED_KEYS,
   UI_FONT_SCALE_KEYS,
   UI_SPACE_SCALE_KEYS,
   UI_TOKEN_KEY_BY_VAR,
   UI_TOKEN_SPEC_BY_KEY,
   brandDangerClash,
+  getStylePresetById,
   normalizeHex,
   normalizeTokenValue
 } from '@persim/shared';
@@ -81,17 +83,25 @@ export function handleUpdateEndpointTheme(
   }
 
   let presetKey: string | undefined;
+  let presetBaseTokens: Record<string, string> | undefined;
   if (args.presetKey !== undefined) {
     if (typeof args.presetKey !== 'string' || !args.presetKey.trim()) {
       return toolResult({ error: 'presetKey must be a non-empty string' }, true);
     }
     const key = args.presetKey.trim();
-    if (!Object.hasOwn(STYLE_PRESETS, key)) {
+    const sharedPreset = getStylePresetById(key);
+    if (sharedPreset) {
+      presetKey = sharedPreset.id;
+      presetBaseTokens = sharedPreset.baseTokens;
+    } else if (Object.hasOwn(STYLE_PRESETS, key)) {
+      presetKey = key;
+      presetBaseTokens = STYLE_PRESETS[key]!.tokens;
+    } else {
+      const validKeys = [...SHARED_STYLE_PRESETS.map(p => p.id), ...Object.keys(STYLE_PRESETS)];
       return toolResult({
-        error: `未知的 presetKey "${key}"，可选：${Object.keys(STYLE_PRESETS).join('、')}`
+        error: `未知的 presetKey "${key}"，可选：${validKeys.join('、')}`
       }, true);
     }
-    presetKey = key;
   }
 
   if (args.applyPreset !== undefined && typeof args.applyPreset !== 'boolean') {
@@ -234,8 +244,8 @@ export function handleUpdateEndpointTheme(
   }
 
   const stored = loadSingleEndpointStyleKit(ctx.db, projectId, ep.id)?.styleKit;
-  const effectiveTokens: Record<string, unknown> = applyPreset && presetKey
-    ? { ...STYLE_PRESETS[presetKey]!.tokens, ...tokenPatch }
+  const effectiveTokens: Record<string, unknown> = applyPreset && presetBaseTokens
+    ? { ...presetBaseTokens, ...tokenPatch }
     : { ...tokenPatch };
   for (const scale of ['fontSizes', 'spacing'] as const) {
     if (effectiveTokens[scale]) {
@@ -301,7 +311,11 @@ export const ENDPOINT_THEME_TOOL = {
       brandColor: { type: 'string', description: 'Primary hex color (#RRGGBB)' },
       tokens: { type: 'object', description: 'Token overrides (e.g. --ui-nav-bg, --ui-bg, radius, fontSizes)' },
       restoreAuto: { type: 'array', items: { type: 'string' }, description: 'Derived keys to revert to auto' },
-      presetKey: { type: 'string', description: 'enterprise_admin|modern_saas|mobile_consumer|mobile_worker' },
+      presetKey: {
+        type: 'string',
+        description:
+          'WCAG-AA style preset ID (e.g. warm-stone-saas, linear-precision, mercury-fintech, retail-brand-red, etc.) or legacy key (enterprise_admin|modern_saas|mobile_consumer|mobile_worker)'
+      },
       applyPreset: { type: 'boolean', description: 'Apply preset tokens underneath overrides' },
       customCss: { type: 'string' },
       componentNotes: { type: 'string' },

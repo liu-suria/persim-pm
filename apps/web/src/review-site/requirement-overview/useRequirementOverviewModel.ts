@@ -134,11 +134,12 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
         ? involvedEndpoints.map(g => ({ id: g.endpointId, name: g.endpointName }))
         : endpoints.map(ep => ({ id: ep.id, name: ep.name }));
       const hasDesignMdRef = /\/design\.md\b|get_endpoint_design_md/.test(basePrompt);
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
       const designMdRefBlock = !hasDesignMdRef && designMdTargets.length > 0
         ? designMdTargets
             .map(
               ep =>
-                `- 端视觉规范 DESIGN.md（${ep.name}）：\`/api/projects/${encodeURIComponent(requirement.projectId)}/endpoints/${encodeURIComponent(ep.id)}/design.md\`（或调用 MCP \`get_endpoint_design_md\`）`
+                `- 端视觉规范 DESIGN.md（${ep.name}）：\`${origin}/api/projects/${encodeURIComponent(requirement.projectId)}/endpoints/${encodeURIComponent(ep.id)}/design.md\`（或调用 MCP \`get_endpoint_design_md\`）`
             )
             .join('\n')
         : '';

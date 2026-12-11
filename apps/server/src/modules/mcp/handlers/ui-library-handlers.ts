@@ -51,7 +51,7 @@ export function handleGetUiLibrary(ctx: ProductToolContext, args: Record<string,
     return toolResult({
       endpoint: { id: ep.id, code: ep.code, name: ep.name, kind: ep.kind },
       hasLibrary: false,
-      message: '本端还没有已发布的自定义界面库，请直接使用平台注入的端配色 Token（--ui-*/--p-*）与 10 类标准原子控件（atomicControls / data-ctrl）。',
+      message: '本端还没有已发布的自定义界面库，请直接使用平台注入的端配色 Token（--ui-*/--p-*）与 18 类标准原子控件（10 通用/移动端 + 8 PC 后台，atomicControls / data-ctrl）。',
       uiKitGuide: SHARED_UI_KIT_GUIDE,
       atomicControls: ATOMIC_CONTROLS.map(c => ({
         id: c.id,
