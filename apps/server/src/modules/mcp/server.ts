@@ -71,6 +71,7 @@ import {
 } from './handlers/ui-library-handlers.js';
 import {
   handleGetDesignReference,
+  handleGetEndpointDesignMd,
   handleSearchDesignReferences
 } from './handlers/design-reference-handlers.js';
 import { registerDevMcpToolPolicy, PRODUCT_TOOL_PERMISSIONS, projectIdsReferencedByToolArgs, productToolDenial, productContentViolation, toolScopeViolation, UI_CONFIG_WRITE_TOOLS } from './tool-scope.js';
@@ -312,6 +313,8 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
       return handlePublishUiLibrary(ctx, args);
     case 'search_design_references':
       return handleSearchDesignReferences(ctx.db, args);
+    case 'get_endpoint_design_md':
+      return handleGetEndpointDesignMd(ctx.db, args);
     case 'get_design_reference':
       return toolResult({ error: '读取设计参考详情需要通过异步 MCP 请求执行' }, true);
     default:

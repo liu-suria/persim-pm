@@ -336,4 +336,118 @@ describe('design references library & curated skills catalog', () => {
     assert.match(rpcPayload.detailMarkdown, /微交互节奏说明/);
     assert.match(rpcPayload.guardrail, /Atomic v2 门禁/);
   });
+
+  it('serves GET /api/projects/:id/endpoints/:epId/design.md and get_endpoint_design_md MCP tool with pinned references', async () => {
+    // Create an endpoint on projectId
+    const epRes = await app.inject({
+      method: 'POST',
+      url: `/api/projects/${projectId}/endpoints`,
+      payload: { name: '运营后台', code: 'admin', kind: 'desktop', brandColor: '#2f45c5' }
+    });
+    assert.equal(epRes.statusCode, 201, epRes.body);
+    const epId = epRes.json().id as string;
+
+    // Apply a preset style kit
+    const kitRes = await app.inject({
+      method: 'PUT',
+      url: `/api/projects/${projectId}/endpoints/${epId}/style-kit`,
+      payload: { presetKey: 'mercury-fintech', componentNotes: '优先复用 ProTable 契约。' }
+    });
+    assert.equal(kitRes.statusCode, 200, kitRes.body);
+
+    // Create and pin a design reference to the project
+    const refRes = await app.inject({
+      method: 'POST',
+      url: '/api/design-references',
+      payload: {
+        title: '财务对账表微交互',
+        category: 'Table',
+        categoryZh: '表格交互',
+        summary: '金额列右对齐等宽数字与行内快捷筛选'
+      }
+    });
+    assert.equal(refRes.statusCode, 201, refRes.body);
+    const pinnedRefId = refRes.json().reference.id as string;
+
+    const pinRes = await app.inject({
+      method: 'POST',
+      url: `/api/projects/${projectId}/design-references/${pinnedRefId}`,
+      payload: { pinned: true }
+    });
+    assert.equal(pinRes.statusCode, 200, pinRes.body);
+
+    // 1. Verify REST GET /api/projects/:id/endpoints/:epId/design.md
+    const mdRes = await app.inject({
+      method: 'GET',
+      url: `/api/projects/${projectId}/endpoints/${epId}/design.md`
+    });
+    assert.equal(mdRes.statusCode, 200, mdRes.body);
+    assert.match(String(mdRes.headers['content-type']), /^text\/markdown; charset=utf-8/i);
+    assert.equal(mdRes.headers['cache-control'], 'private, no-cache');
+    assert.equal(mdRes.headers['vary'], 'Cookie, Authorization');
+    assert.equal(mdRes.headers['x-content-type-options'], 'nosniff');
+    assert.match(mdRes.body, /# DESIGN\.md — Design Ref Test \/ 运营后台/);
+    assert.match(mdRes.body, /## 2\. Color Roles & CSS Variables/);
+    assert.match(mdRes.body, /--ui-primary/);
+    assert.match(mdRes.body, /## 7\. Pinned Design References/);
+    assert.match(mdRes.body, /财务对账表微交互/);
+    assert.match(mdRes.body, /优先复用 ProTable 契约/);
+
+    // 2. Verify get_endpoint_design_md via /mcp JSON-RPC (product token)
+    const tokenRes = await app.inject({
+      method: 'POST',
+      url: `/api/projects/${projectId}/dev-tokens`,
+      payload: { label: 'mcp-design-md-test', track: 'product' }
+    });
+    assert.equal(tokenRes.statusCode, 201, tokenRes.body);
+    const bearer = tokenRes.json().token as string;
+
+    const listToolsRes = await app.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers: { authorization: `Bearer ${bearer}` },
+      payload: { jsonrpc: '2.0', id: 10, method: 'tools/list', params: {} }
+    });
+    assert.equal(listToolsRes.statusCode, 200, listToolsRes.body);
+    const toolNames = (listToolsRes.json().result.tools as Array<{ name: string }>).map((t) => t.name);
+    assert.ok(toolNames.includes('get_endpoint_design_md'));
+
+    const callRes = await app.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers: { authorization: `Bearer ${bearer}` },
+      payload: {
+        jsonrpc: '2.0',
+        id: 11,
+        method: 'tools/call',
+        params: { name: 'get_endpoint_design_md', arguments: { projectId, endpointId: epId } }
+      }
+    });
+    assert.equal(callRes.statusCode, 200, callRes.body);
+    const rpcRes = callRes.json().result;
+    assert.equal(rpcRes.isError, undefined);
+    const payload = JSON.parse(rpcRes.content[0].text);
+    assert.equal(payload.projectId, projectId);
+    assert.equal(payload.endpointId, epId);
+    assert.equal(payload.presetKey, 'mercury-fintech');
+    assert.equal(payload.pinnedReferenceCount, 1);
+    assert.equal(payload.designMd, mdRes.body);
+
+    // 3. Verify work-order brief includes pinned references and DESIGN.md pointer
+    const woRes = await app.inject({
+      method: 'POST',
+      url: `/api/projects/${projectId}/work-orders`,
+      payload: { title: '对账页改版', workflowType: 'prototype' }
+    });
+    assert.equal(woRes.statusCode, 201, woRes.body);
+    const briefRes = await app.inject({
+      method: 'GET',
+      url: `/api/work-orders/${woRes.json().workOrder.id}/brief`
+    });
+    assert.equal(briefRes.statusCode, 200, briefRes.body);
+    const fullBrief = briefRes.json().fullBrief as string;
+    assert.match(fullBrief, /### 本项目推荐设计参考/);
+    assert.match(fullBrief, /财务对账表微交互/);
+    assert.match(fullBrief, /get_endpoint_design_md\(endpointId\)/);
+  });
 });

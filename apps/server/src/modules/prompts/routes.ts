@@ -56,7 +56,8 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
         '1. **优先使用本端已发布的界面库与端契约**：PC 管理后台列表页严格遵循 `persim:shared/desktop/admin-*` 与 `.persim-protable-filter` ProTable 契约（不混用 `.ui-filter-bar` / `.ui-tabs`）；移动端与通用页面无已发布界面库时复用平台注入的 `.ui-page` / `.ui-card` / `.ui-btn-*` / `.ui-table` / `.ui-num` / `.ui-badge-*` 与 `--ui-*` CSS 变量，禁止重复发明冲突样式。',
         '2. **界面洁净与 Auto-Lint 体检**：桌面端按 >=1280px 全宽布局；移动端/小程序直接输出页面主体，严禁自建 `.phone` 手机外壳；**严禁在默认界面 HTML 中写死遮挡表单的静态 Toast/报错浮层**（所有校验提示统一写入右侧 `specMd`）；**严禁出现「测试专用」「Lorem」「TODO」等测试脏文案**；每次保存确认 `lint.passed === true`。',
         '3. **4 节标准页面规格（`specMd`）**：随页按以下四节编写（无内容可省略），支撑右侧一屏双栏 Bento 看板直接交付研发测试：`## 字段约束与输入规则`（`- **字段名** | 必填/选填/规则 | 长度/格式/边界`）、`## 业务与交互规则`（真实计算口径与联动流转）、`## 校验提示与文案`（`- **触发场景**：精确提示文案`）、`## 状态与异常边界`（空态/超区/防连点/降级态）。改版要点统一写于 `changeNote`，不要与 `specMd` 重复。',
-        '4. **移动端固定主流程编排**：单条主流程控制在 1~12 屏黄金阅读宽度（重履约按业务阶段拆分并与双端镜像对齐）；迭代改版时完整继承存量节点（`reused / modified / new`），确保所有移动端页面 0 孤页。'
+        '4. **移动端固定主流程编排**：单条主流程控制在 1~12 屏黄金阅读宽度（重履约按业务阶段拆分并与双端镜像对齐）；迭代改版时完整继承存量节点（`reused / modified / new`），确保所有移动端页面 0 孤页。',
+        '5. **设计参考与端视觉宪法（按需调用）**：设计 C 端/H5 新微交互或排版层次时可按需调用 `search_design_references` / `get_design_reference` 参考节奏与避坑；制作前可调用 `get_endpoint_design_md(endpointId)` 读取本端完整 `DESIGN.md` 视觉规范。'
       ].join('\n')
     },
     {

@@ -7,10 +7,17 @@ import {
   Loader2,
   Palette,
   Save,
-  Sparkles,
 } from 'lucide-react';
-import { UI_DERIVED_KEYS, resolveUiTokens, type ProjectSummary } from '@persim/shared';
+import {
+  UI_DERIVED_KEYS,
+  getStylePresetById,
+  resolveUiTokens,
+  type ProjectSummary,
+  type StylePreset,
+} from '@persim/shared';
 import { TokenPalette } from './TokenPalette';
+import { StylePresetPicker } from './StylePresetPicker';
+import { DesignMdBar } from './DesignMdBar';
 import { AtomicControlGallery } from '../../components/AtomicControlGallery';
 import {
   api,
@@ -114,12 +121,17 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
     onEndpointChange?.(epId);
   };
 
-  const handleApplyPreset = (key: string) => {
-    if (!data?.presets[key]) return;
-    setPresetKey(key);
-    setTokens(prev => ({ ...(prev ?? {}), ...data.presets[key].tokens }));
-    setManualKeys(Object.keys(data.presets[key].tokens).filter(k => UI_DERIVED_KEYS.includes(k)));
-    onNotify(`已套用预设「${data.presets[key].label}」，点击保存即可生效`, 'info');
+  const handleApplyStylePreset = (preset: StylePreset) => {
+    setPresetKey(preset.id);
+    setTokens(prev => {
+      const next: Record<string, unknown> = { ...(prev ?? {}) };
+      for (const k of UI_DERIVED_KEYS) {
+        delete next[k];
+      }
+      return { ...next, ...preset.baseTokens };
+    });
+    setManualKeys([]);
+    onNotify(`已套用预设「${preset.name}」，点击保存即可生效`, 'info');
   };
 
   const handleSave = async () => {
@@ -286,43 +298,11 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Left: Controls (5 cols) */}
         <div className="xl:col-span-5 space-y-4">
-          {/* Quick Presets */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-stone-900">
-              <Sparkles className="h-3.5 w-3.5 text-brand" />
-              一键套用基础风格预设
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {Object.entries(data.presets).map(([key, preset]) => {
-                const isSelected = presetKey === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => handleApplyPreset(key)}
-                    className={`rounded-xl border p-2.5 text-left transition ${
-                      isSelected
-                        ? 'border-brand bg-brand-soft/60'
-                        : 'border-stone-200 bg-stone-50/50 hover:bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className="h-3 w-3 rounded-full shrink-0"
-                        style={{ backgroundColor: preset.tokens.primary }}
-                      />
-                      <span className="text-xs font-semibold text-stone-800 truncate">
-                        {preset.label}
-                      </span>
-                    </div>
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-stone-500">
-                      {preset.description}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {/* 12 Whole-Site Style Presets */}
+          <StylePresetPicker
+            activePresetId={presetKey}
+            onApplyPreset={handleApplyStylePreset}
+          />
 
           {/* Color Palette Tokens */}
           <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3">
@@ -330,6 +310,16 @@ export function StyleKitTab({ project, initialEndpointId, onEndpointChange, onNo
               <div className="text-xs font-bold text-stone-900">端配色</div>
               <span className="text-[11px] leading-relaxed text-stone-400">★ 为基础色，其余自动派生（可单独改）</span>
             </div>
+            <DesignMdBar
+              projectName={project.name}
+              endpointName={activeItem.endpoint.name}
+              endpointCode={activeItem.endpoint.code}
+              endpointKind={activeItem.endpoint.kind}
+              resolved={resolvedSet}
+              presetName={getStylePresetById(presetKey)?.name ?? data.presets[presetKey]?.label}
+              extraNotes={componentNotes}
+              onNotify={onNotify}
+            />
             <TokenPalette
               resolved={resolvedSet}
               rawValues={tokens}

@@ -61,6 +61,7 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { id: 'review-content', methods: ['GET'], pattern: proj('review-(?:pages|requirements)/[^/]+/.+'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'shared-assets-read', methods: ['GET'], pattern: proj('shared/[^/]+/.+'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'endpoint-theme', methods: ['GET'], pattern: proj('endpoints/[^/]+/theme\\.css'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
+  { id: 'endpoint-design-md', methods: ['GET'], pattern: proj('endpoints/[^/]+/design\\.md'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'annotations', methods: ['GET', 'POST'], pattern: proj('annotations'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'annotation-comments-read', methods: ['GET'], pattern: proj('annotations/[^/]+/comments'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },
   { id: 'annotation-comments-write', methods: ['POST'], pattern: proj('annotations/[^/]+/comments'), review: 'project', projectFrom: 'param', auth: 'guestOrMember' },

@@ -22,6 +22,7 @@ export * from './schemas.js';
 export * from './ui-library.js';
 export * from './endpoint-kinds.js';
 export * from './ui-tokens.js';
+export * from './design-presets.js';
 export * from './text-diff.js';
 
 /** Shared byte budgets for release-manual screenshots & serialized save payload (single source of truth). */

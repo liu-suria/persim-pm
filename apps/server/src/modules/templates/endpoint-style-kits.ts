@@ -1,9 +1,24 @@
-import { tokenFamilyForKind } from '@persim/shared';
+import {
+  compileEndpointDesignMd,
+  getStylePresetById,
+  tokenFamilyForKind,
+  type PinnedDesignReference,
+  type ResolvedTokenSet
+} from '@persim/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { parseJsonObject } from '../../utils/primitives.js';
 import { logAudit } from '../../utils/crypto.js';
 import { nowIso } from '../../utils/ids.js';
-import { buildDesignSystemMcpGuide, compileDesignSystemCss, resolveEndpointTokens, resolveStyleKitTokenPatch, type EndpointDesignTokens, type EndpointStyleKit } from './design-system.js';
+import { searchDesignReferences } from '../design-references/service.js';
+import {
+  buildDesignSystemMcpGuide,
+  compileDesignSystemCss,
+  resolveEndpointTokens,
+  resolveStyleKitTokenPatch,
+  STYLE_PRESETS as LEGACY_STYLE_PRESETS,
+  type EndpointDesignTokens,
+  type EndpointStyleKit
+} from './design-system.js';
 import { UiLibraryError, validateEndpointCustomCss } from './template-validation.js';
 import { runTransaction } from '../../db/connection.js';
 
@@ -159,4 +174,72 @@ export function loadProjectEndpointStyleKits(db: DatabaseSync, projectId: string
   return endpoints
     .map(e => loadSingleEndpointStyleKit(db, projectId, e.id))
     .filter((item): item is NonNullable<typeof item> => item !== null);
+}
+
+export interface CompiledEndpointDesignMd {
+  projectId: string;
+  projectName: string;
+  endpoint: { id: string; code: string; name: string; kind: string; brandColor: string };
+  presetKey: string;
+  presetName?: string;
+  pinnedCount: number;
+  markdown: string;
+}
+
+export function compileProjectEndpointDesignMd(
+  db: DatabaseSync,
+  projectId: string,
+  endpointId: string
+): CompiledEndpointDesignMd | null {
+  const project = db
+    .prepare('SELECT id, name FROM projects WHERE id = ? AND deleted_at IS NULL')
+    .get(projectId) as { id: string; name: string } | undefined;
+  if (!project) return null;
+
+  const kit = loadSingleEndpointStyleKit(db, project.id, endpointId);
+  if (!kit) return null;
+
+  const flatTokens: Record<string, string> = {};
+  for (const [k, v] of Object.entries(kit.styleKit.tokens)) {
+    if (typeof v === 'string') flatTokens[k] = v;
+  }
+  const resolved: ResolvedTokenSet = {
+    tokens: flatTokens,
+    fontSizes: kit.styleKit.tokens.fontSizes,
+    spacing: kit.styleKit.tokens.spacing,
+    manualKeys: kit.styleKit.manualKeys,
+    adjustments: kit.styleKit.adjustments
+  };
+
+  const presetName =
+    getStylePresetById(kit.styleKit.presetKey)?.name ??
+    LEGACY_STYLE_PRESETS[kit.styleKit.presetKey]?.label;
+
+  const pinnedRes = searchDesignReferences(db, { projectId: project.id, pinnedOnly: true, limit: 12 });
+  const pinnedReferences: PinnedDesignReference[] = pinnedRes.items.map(item => ({
+    id: item.id,
+    title: item.title,
+    categoryZh: item.categoryZh || item.category || undefined,
+    summary: item.summary || undefined
+  }));
+
+  const markdown = compileEndpointDesignMd({
+    projectName: project.name,
+    endpointName: kit.endpoint.name,
+    endpointKind: kit.endpoint.kind,
+    resolved,
+    presetName,
+    pinnedReferences: pinnedReferences.length > 0 ? pinnedReferences : undefined,
+    extraNotes: kit.styleKit.componentNotes?.trim() ? kit.styleKit.componentNotes : undefined
+  });
+
+  return {
+    projectId: project.id,
+    projectName: project.name,
+    endpoint: kit.endpoint,
+    presetKey: kit.styleKit.presetKey,
+    presetName,
+    pinnedCount: pinnedReferences.length,
+    markdown
+  };
 }

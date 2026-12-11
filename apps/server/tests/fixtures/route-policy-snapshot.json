@@ -151,6 +151,7 @@
   "PATCH /api/projects/:id/endpoints/:epId -> workbench-write [admin,pm]",
   "GET /api/projects/:id/endpoints/:epId/consistency -> (default: workbench)",
   "POST /api/projects/:id/endpoints/:epId/consistency/lint -> workbench-write [admin,pm]",
+  "GET /api/projects/:id/endpoints/:epId/design.md -> endpoint-design-md",
   "POST /api/projects/:id/endpoints/:epId/golden-pages -> workbench-write [admin,pm]",
   "DELETE /api/projects/:id/endpoints/:epId/golden-pages/:pageId -> workbench-write [admin,pm]",
   "PUT /api/projects/:id/endpoints/:epId/shell-contract -> workbench-write [admin,pm]",

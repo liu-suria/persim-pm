@@ -11,7 +11,7 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 const CURRENT_DEFAULT_HASHES: Record<string, string> = {
   language_fields: 'b1f04c82583cd3e50db58548bd66cdbc634cf704a63d3dd4f91d425f61bb6fde',
   interaction_rules: 'dafb3579be82f4054b739298c0d69bd704f7c511128224bd55f6b1b31cfbd2aa',
-  visual_components: 'd87d5b88650a90ba85246ce685a01b935ae3ec578da5236a0518af6c2d3981cc',
+  visual_components: '7dd39be085d45225decb1fb6e461deb14632104935f5860eef77315c1b0f86b3',
   workflow_ai: 'fd4b5bf98acfe0b71f5e62f1d4bed9fd838fdd51cc070ec32d111e45a1e88e2a',
 };
 

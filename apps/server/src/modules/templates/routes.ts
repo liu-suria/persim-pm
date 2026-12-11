@@ -9,7 +9,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { UiLibraryError } from './template-validation.js';
 import { runTransaction } from '../../db/connection.js';
 import { BUILTIN_TEMPLATES } from './builtin-templates.js';
-import { loadProjectEndpointStyleKits, loadSingleEndpointStyleKit, persistEndpointStyleKit } from './endpoint-style-kits.js';
+import { compileProjectEndpointDesignMd, loadProjectEndpointStyleKits, loadSingleEndpointStyleKit, persistEndpointStyleKit } from './endpoint-style-kits.js';
 import { resolveActiveProject, PROJECT_NOT_FOUND } from '../../utils/primitives.js';
 export type { TemplateEndpointKind };
 
@@ -330,6 +330,25 @@ export async function registerPrototypeTemplateRoutes(app: FastifyInstance): Pro
       reply.header('Cache-Control', 'private, no-cache');
       reply.header('Vary', 'Cookie, Authorization');
       return kit.compiledCss;
+    }
+  );
+
+  app.get<{ Params: { id: string; epId: string } }>(
+    '/api/projects/:id/endpoints/:epId/design.md',
+    async (request, reply) => {
+      const project = resolveActiveProject(app.db, request.params.id);
+      if (!project) {
+        return reply.code(404).send(`# ${PROJECT_NOT_FOUND}\n`);
+      }
+      const compiled = compileProjectEndpointDesignMd(app.db, project.id, request.params.epId);
+      if (!compiled) {
+        return reply.code(404).send('# Endpoint not found\n');
+      }
+      reply.type('text/markdown; charset=utf-8');
+      reply.header('Cache-Control', 'private, no-cache');
+      reply.header('Vary', 'Cookie, Authorization');
+      reply.header('X-Content-Type-Options', 'nosniff');
+      return compiled.markdown;
     }
   );
 }

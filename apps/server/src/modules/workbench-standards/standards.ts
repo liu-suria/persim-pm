@@ -95,7 +95,8 @@ export const DEFAULT_WORKBENCH_STANDARDS: Array<{
 - **PC 管理后台布局、筛选控件库、弹窗结构、按钮分层与模块化红线**：列表页筛选区采用 ProTable 4 列等宽网格或原子控件库 \`filter-bar\` **9 类标准定宽筛选控件**（统一高度 \`36px\`，严禁整行竖排撑满：短枚举下拉 \`select-sm: 140px\`、单日期 \`date: 160px\`、常规下拉 \`select: 180px\`、单号/编码 \`input-code: 200px\`、金额/数值区间 \`number-range: 220px\`、关键词/级联/多选 \`input-keyword / cascader / select-multi: 240px\`、日期区间 \`date-range: 280px\`；超 4 项自动折叠至无边框「更多条件 ▾ / 收起条件 ▴」，操作组紧跟最后一个可见条件之后）；表格「操作」列内容统一左对齐（确保各行首操作纵向齐平）/宽表吸顶右固定，**强制紧凑定宽（\`width: 168px; min-width: 168px; white-space: nowrap\`），禁止吸收表格剩余空白造成各页宽窄不一**，所有 \`<a>\` 与 \`<button>\` 严格同字号同基线且按语义着色，**严禁在操作列内塞入长段解释文案，不可操作态统一采用置灰禁用按钮 + \`ⓘ\` 悬浮 Tooltip 提示原因**；金额与日期单元格 \`white-space: nowrap; font-variant-numeric: tabular-nums\` 严禁断字换行；「查询」（暖炭石 \`#44403C\`）与「+ 新增 / 保存 / 提交」（端主色如 \`#B45309\`）明确区分色彩权重；**所有 PC 管理后台弹窗必须采用三段式固定结构（顶部标题栏固定 + 中间表单区 \`overflow-y: auto\` 独立滚动 + 底部操作栏 \`取消 / 保存\` 始终吸底固定可见，常规宽 \`min(640px, 92vw)\`、确认宽 \`min(460px, 92vw)\`，严禁按钮随长表单滚出视口）**；涉及数百项规模的维修类目/维修项多选统一采用显式挂载双栏检索选择器（\`PersimAdmin.mountRepairPicker\`）；弹窗汇总（\`dialogs\`）采用全宽自适应 2 列展示（左 1:1 弹窗实体 + 右「交互与字段规范」卡）；共享样式与脚本按职责模块化拆分为 ${desktopAdminAssetList()}，严禁残留任何 \`data-persim-*\` 单页临时补丁标签。
 - **安全区适配**：底部悬浮操作栏必须适配 iOS 底部安全区（\`safe-area-inset-bottom\`）。
 - **弹窗与抽屉**：信息选择类（地区、时间、优惠券、SKU）优先使用底部半屏抽屉；强确认类使用居中模态弹窗。
-- **字数与折行**：列表标题最多 2 行超出省略（\`line-clamp-2\`）。`,
+- **字数与折行**：列表标题最多 2 行超出省略（\`line-clamp-2\`）。
+- **设计参考与端视觉宪法（按需调用）**：制作 C 端/H5 新交互可按需调用 \`search_design_references\` / \`get_design_reference\` 参考布局与动效节奏（严禁照搬外部裸色）；读取本端完整视觉规范可调用 \`get_endpoint_design_md(endpointId)\`。`,
   },
   {
     dimension: 'workflow_ai',
@@ -173,7 +174,8 @@ export const SHIPPED_STANDARD_HASHES: Record<string, readonly string[]> = {
     'cc4250b0be9e2b4ca427beb6533466f4e256da12ce89116f17e8bd0b8d9c2f14',
     '66ce8013347dd06b6018f124385d4f98af27b2b655114d370457ce5774daba84',
     // Written to production on 2026-12-07 by an interim atomic-v2 release (still names entries.json).
-    '1b743295dd83ec39109012e60d9728b19d3df138ea2cf5b8eb5ac039dd503e72'
+    '1b743295dd83ec39109012e60d9728b19d3df138ea2cf5b8eb5ac039dd503e72',
+    'd87d5b88650a90ba85246ce685a01b935ae3ec578da5236a0518af6c2d3981cc'
   ],
   workflow_ai: [
     '583f072b0ae75b3ee415ff4e2a2392f0c9aedc19a0f157dea9c2e47f3a90361e',

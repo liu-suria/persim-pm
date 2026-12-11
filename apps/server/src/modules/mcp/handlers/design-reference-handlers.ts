@@ -1,7 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { CommandError } from '../../../utils/command.js';
-import { clampInt } from '../../../utils/primitives.js';
+import { clampInt, resolveActiveProject } from '../../../utils/primitives.js';
 import { getDesignReferenceDetail, searchDesignReferences } from '../../design-references/service.js';
+import { compileProjectEndpointDesignMd } from '../../templates/endpoint-style-kits.js';
 import { toolResult, type ProductToolResult } from './shared.js';
 
 const DESIGN_REFERENCE_GUARDRAIL =
@@ -79,6 +80,45 @@ export async function handleGetDesignReference(
   }
 }
 
+export function handleGetEndpointDesignMd(
+  db: DatabaseSync,
+  args: Record<string, unknown>
+): ProductToolResult {
+  const endpointId = typeof args.endpointId === 'string' ? args.endpointId.trim() : '';
+  if (!endpointId) {
+    return toolResult({ error: 'endpointId is required' }, true);
+  }
+  const ep = db
+    .prepare('SELECT id, project_id FROM endpoints WHERE id = ?')
+    .get(endpointId) as { id: string; project_id: string } | undefined;
+  if (!ep) {
+    return toolResult({ error: '产品端不存在' }, true);
+  }
+  const projectRef = typeof args.projectId === 'string' ? args.projectId.trim() : '';
+  if (projectRef) {
+    const proj = resolveActiveProject(db, projectRef);
+    if (!proj || proj.id !== ep.project_id) {
+      return toolResult({ error: '产品端不属于指定项目' }, true);
+    }
+  }
+  const compiled = compileProjectEndpointDesignMd(db, ep.project_id, ep.id);
+  if (!compiled) {
+    return toolResult({ error: '无法生成端 DESIGN.md（项目或产品端不存在）' }, true);
+  }
+  return toolResult({
+    projectId: compiled.projectId,
+    projectName: compiled.projectName,
+    endpointId: compiled.endpoint.id,
+    endpointCode: compiled.endpoint.code,
+    endpointName: compiled.endpoint.name,
+    endpointKind: compiled.endpoint.kind,
+    presetKey: compiled.presetKey,
+    presetName: compiled.presetName ?? null,
+    pinnedReferenceCount: compiled.pinnedCount,
+    designMd: compiled.markdown
+  });
+}
+
 export const DESIGN_REFERENCE_TOOLS = [
   {
     name: 'search_design_references',
@@ -105,6 +145,18 @@ export const DESIGN_REFERENCE_TOOLS = [
         id: { type: 'string', description: 'Design reference ID' }
       },
       required: ['id']
+    }
+  },
+  {
+    name: 'get_endpoint_design_md',
+    description: 'Compile and return the deterministic DESIGN.md visual & interaction contract for an endpoint, including resolved --ui-* tokens and pinned project design references.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Optional project ID or slug (verified against endpoint owner when provided)' },
+        endpointId: { type: 'string', description: 'Target endpoint ID' }
+      },
+      required: ['endpointId']
     }
   }
 ] as const;

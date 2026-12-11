@@ -128,7 +128,21 @@ export function useRequirementOverviewModel(props: RequirementOverviewViewProps)
       if (!body?.prompt) throw new Error('生成开发提示词失败，请稍后重试');
 
       if (body.rawToken) setIssuedToken({ requirementId: requirement.id, value: body.rawToken });
-      const finalPrompt = String(body.prompt);
+      const basePrompt = String(body.prompt);
+      const involvedEndpoints = pagesByEndpoint.filter(g => g.endpointId !== '__none__');
+      const designMdTargets = involvedEndpoints.length > 0
+        ? involvedEndpoints.map(g => ({ id: g.endpointId, name: g.endpointName }))
+        : endpoints.map(ep => ({ id: ep.id, name: ep.name }));
+      const hasDesignMdRef = /\/design\.md\b|get_endpoint_design_md/.test(basePrompt);
+      const designMdRefBlock = !hasDesignMdRef && designMdTargets.length > 0
+        ? designMdTargets
+            .map(
+              ep =>
+                `- 端视觉规范 DESIGN.md（${ep.name}）：\`/api/projects/${encodeURIComponent(requirement.projectId)}/endpoints/${encodeURIComponent(ep.id)}/design.md\`（或调用 MCP \`get_endpoint_design_md\`）`
+            )
+            .join('\n')
+        : '';
+      const finalPrompt = designMdRefBlock ? `${basePrompt.trimEnd()}\n\n${designMdRefBlock}\n` : basePrompt;
       const trackLabel = devTrackLabel(body.track || devStatus?.track);
       const doneMsg = `已复制${trackLabel}提示词，可粘贴给研发 Agent。请单独在客户端配置本次需求令牌。`;
 

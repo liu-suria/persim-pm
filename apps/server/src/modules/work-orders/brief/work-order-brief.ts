@@ -22,6 +22,7 @@ import { listProjectFlowBlueprints, listProjectFlows } from '../../flows/service
 import { loadProjectDictionaries } from '../../project-config/dictionaries.js';
 import { buildEndpointStyleSummary, SHARED_UI_KIT_GUIDE } from '../../templates/design-system.js';
 import { buildUiLibraryPromptBlock, formatPageLibraryUsage, pageLibraryUsage, projectUiLibraries, workOrderEndpointIds } from '../../ui-library/agent-guide.js';
+import { searchDesignReferences } from '../../design-references/service.js';
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import { standaloneGuidance, describePipelineProgress, ensureWorkOrderPipeline, loadWorkOrder, type WorkOrderPhase, type WorkOrderPipeline, type WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';
 import { VALID_PROMPT_ROLES, type PromptRole, type PromptTemplateRow } from '../../prompts/prompt-model.js';
@@ -497,6 +498,7 @@ export function assembleWorkOrderBrief(
       `- **Project**: ${project ? `${project.name} (\`${project.slug}\`)` : wo.project_id}`,
       `- **Workflow**: \`${wo.workflow_type}\` (lane: \`${pipeline.lane}\`) | **Status**: \`${wo.status}\` | **Priority**: \`${wo.priority}\``,
       '- **协作工单标准 MCP 调用链**：`get_work_order_relay` → 按需 `confirm_work_order_scope`（`quick_fix` 跳过）→ `execute_work_order_step`（获取 `attemptId`）→ `create_or_update_page`（仅元数据与 `specMd`）+ `save_page_draft(content=...)` / `save_prd_draft` → `submit_work_order`',
+      '- **设计参考与视觉宪法**：做 C 端/H5 新交互可按需调用 `search_design_references(query)` -> `get_design_reference(id)`；读取当前端完整视觉规范可调用 `get_endpoint_design_md(endpointId)`。',
       showDeliveryIronRules
         ? [
             '',
@@ -599,6 +601,17 @@ export function assembleWorkOrderBrief(
         const usageLines = formatPageLibraryUsage(pageLibraryUsage(db, briefPageIds));
         if (usageLines.length) specLines.push('', '#### 各页用到的控件与库版本', ...usageLines);
       }
+    }
+    const pinnedDesignRefs = searchDesignReferences(db, { projectId: wo.project_id, pinnedOnly: true, limit: 6 }).items;
+    if (pinnedDesignRefs.length > 0) {
+      specLines.push(
+        '',
+        '### 本项目推荐设计参考',
+        '制作对应页面或微交互时，按需调用 `get_design_reference(id)` 获取完整拆解（仅参考布局节奏与动效，严禁破坏本项目色板与控件库）。',
+        ...pinnedDesignRefs.map(ref =>
+          `- \`${ref.id}\` **${ref.title}**${ref.categoryZh ? ` [${ref.categoryZh}]` : ''}${ref.summary ? `：${summarizeText(ref.summary, 120)}` : ''}`
+        )
+      );
     }
     if (specs.length > 0) {
       const fieldSpecs = specs.filter(
