@@ -156,8 +156,9 @@ export function PageGraphPage({
   };
 
   const handleCopyAnchor = async (code: string) => {
-    // The review site follows data-page-code on any element; a bare #page= link is left to the prototype itself.
-    const anchor = `data-page-code="${code}"`;
+    // Pure-v2 declarative page navigation uses family key without -vN suffix.
+    const familyKey = code.replace(/-v\d+$/i, '').toLowerCase();
+    const anchor = `data-nav="page:${familyKey}"`;
     if (await copyText(anchor)) onNotify(`已复制 ${anchor}`, 'success');
     else onNotify(`复制失败，跳转标识是 ${anchor}，可手动输入`, 'error');
   };

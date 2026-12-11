@@ -11,11 +11,11 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
     id: 'task_prototype_page_granularity',
     category: 'rule',
     scene: 'prototype',
-    title: '路由级页面粒度、移动端页内多态与纯文案禁建页规范',
+    title: '纯 v2 双端页面粒度与纯文案禁建页规范',
     content: [
-      '1. **1 路由 = 1 唯一页面编号**：每个独立业务路由对应唯一页面编号（`<端前缀>-<三位号>-vN`），严禁将同一路由页的不同状态拆分成多个页面编号。',
-      '2. **移动端页内多态（`entries`）**：正常态、空态、加载/审核中、底部弹层、确认弹窗等同路由视觉状态统一收敛在当前页面的 `entries` 多屏状态清单中切换。',
-      '3. **纯 Toast / 校验提示禁建页**：轻提示（Toast）、表单校验报错、按钮禁用原因等纯文案交互严禁单独新建原型页面，统一沉淀在当前页面 `specMd` 的 `## 校验与文案` 章节（每条格式：`触发场景：「精确提示文案」`）。'
+      '1. **移动端一屏一独立单视图页**：每个需评审的业务屏、表单页、独立状态页对应唯一页面编号（`<端前缀>-<三位号>-vN`），严禁把独立业务屏藏在页内多 `<template data-view>` 或已废弃的 `entries` 中。',
+      '2. **管理后台子视图收敛**：后台列表页采用单一 `index.html` 内的 `list / detail / dialogs` 子视图收敛同页弹窗与详情，严禁把弹窗拆成独立页面编号。',
+      '3. **纯 Toast / 校验提示禁建页**：轻提示（Toast）、表单校验报错、按钮禁用原因等纯文案交互严禁单独新建原型页面，统一沉淀在当前页面 `specMd` 的 `## 校验提示与文案` 章节（每条格式：`- **触发场景**：精确提示文案`）。'
     ].join('\n')
   },
   {
@@ -24,8 +24,8 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
     scene: 'prototype',
     title: '双端差异化交付规范：管理后台字段弹窗优先 vs 移动端流转闭环',
     content: [
-      '1. **管理后台（Desktop Admin）**：按 `menuPath`（`一级菜单/二级菜单`）树状归档列表页、详情页、新增/编辑页与弹窗汇总，**免维护跨页来去跳转流转连线**，聚焦把筛选分层、字段字典规则、操作权限与弹窗/校验文案写透在 `specMd` 中。',
-      '2. **移动端（App / 小程序 / H5）**：按端配置的内容视口制作路由页 + 页内多态 `entries` + 需求作用域内的 `data-page-code` 跨页流转连线交付；涉及登录、收银台、个人中心等存量公共页时通过 `link_requirement_context_pages` 挂载「存量复用 · 无需开发」，严禁重复造页。'
+      '1. **管理后台（Desktop Admin）**：按 `menuPath`（`一级菜单/二级菜单`）树状归档列表页、详情页与弹窗汇总（`persim:shared/desktop/admin-*`），0 页内业务 Tab，**免维护跨页流转连线**，聚焦筛选分层、字段字典、操作权限与 4 节标准 `specMd`。',
+      '2. **移动端（App / 小程序 / H5）**：按端配置内容视口交付单视图页，通过 `data-nav="page:<page_key>"` / `back` 与 `list_requirement_flows` / `save_requirement_flow` 串联主流程闭环（不往 `requirement_page_refs` 塞虚线引用），存量公共页直接原样复用，严禁重复造页。'
     ].join('\n')
   },
   {
@@ -34,8 +34,8 @@ export const BUILTIN_KNOWLEDGE_RULES: Array<{
     scene: 'prd',
     title: '双轨需求文档模式（prd 完整规格 vs quick_spec 轻量变更单）规范',
     content: [
-      '1. **`prd` 模式（完整需求规格）**：适用于 0→1 新模块或复杂跨端流程改造，交付结构化需求级唯一 PRD Markdown + 路由原型 + 页面旁注 `specMd`。',
-      '2. **`quick_spec` 模式（轻量变更单）**：适用于加筛选项、改文案、加弹窗或局部字段调整，免写重型长篇 PRD，直接将全部变更点、校验文案、计算精度与未变更声明精确落入目标页面的 `specMd` 五件套中。'
+      '1. **`prd` 模式（完整需求规格）**：适用于 0→1 新模块或复杂跨端流程改造，交付结构化需求级唯一 PRD Markdown（显式含本期范围与不做项、边界排雷与验收标准）+ 原型 + 页面旁注 `specMd`。',
+      '2. **`quick_spec` 模式（轻量变更单）**：适用于加筛选项、改文案、加弹窗或局部字段调整，免写重型长篇 PRD，直接将全部变更点、校验文案、计算精度与未变更声明精确落入目标页面的 4 节标准 `specMd` 中。'
     ].join('\n')
   },
   {

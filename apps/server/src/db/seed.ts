@@ -140,7 +140,7 @@ const DEMO_PAGE_HTML_1 = `<!doctype html>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; background: #f8fafc; color: #0f172a; }
-    .phone { max-width: 390px; margin: 16px auto; background: #fff; border-radius: 24px; box-shadow: 0 12px 32px rgba(15,23,42,.08); overflow: hidden; border: 1px solid #e2e8f0; }
+    .phone { max-width: 390px; margin: 16px auto; background: #fff; border-radius: 24px; box-shadow: 0 12px 32px rgba(28,25,23,.08); overflow: hidden; border: 1px solid #e7e5e0; }
     .header { background: linear-gradient(135deg, #e11d48, #fb7185); color: #fff; padding: 20px 18px; }
     .header h1 { margin: 0; font-size: 18px; }
     .header p { margin: 6px 0 0; font-size: 12px; opacity: .9; }
