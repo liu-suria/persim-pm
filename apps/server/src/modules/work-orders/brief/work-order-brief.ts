@@ -2,7 +2,7 @@ import { getRawSystemSetting } from '../../../utils/system-settings.js';
 import { decisionsForOrder, decisionText } from '../owner-decisions.js';
 import { agentSources } from '../../intake/service.js';
 import { workOrderReferenceText } from './work-order-references.js';
-import { deliveryRuleScene, offlineDecisionExample, DESKTOP_ADMIN_SHARED_ASSETS, desktopAdminAssetList, PROTABLE_CONTRACT_VERSION } from '@persim/shared';
+import { deliveryRuleScene, offlineDecisionExample, PROTABLE_CONTRACT_VERSION } from '@persim/shared';
 import { TASK_RULE_SCENES, resolveTaskRuleScene, type TaskRuleScene } from '@persim/shared';
 import { renderBriefLayout, type BriefLayout, type BriefSection } from './brief-rule-sections.js';
 import { readProjectRules, coveredByGuard } from '../../knowledge/task-rules.js';
@@ -60,6 +60,11 @@ function summarizeText(raw: string, maxLen = 220): string {
   const compact = raw.replace(/\s+/g, ' ').trim();
   if (compact.length <= maxLen) return compact;
   return `${compact.slice(0, maxLen - 1)}…`;
+}
+
+function extractSkillDescription(content: string): string {
+  const desc = content.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1].match(/^description\s*:\s*(.+)$/m)?.[1];
+  return desc ? summarizeText(desc.trim().replace(/^['"]|['"]$/g, ''), 120) : '';
 }
 
 const DISPLAY_STYLE_ZH: Record<string, string> = {
@@ -499,15 +504,6 @@ export function assembleWorkOrderBrief(
       `- **Workflow**: \`${wo.workflow_type}\` (lane: \`${pipeline.lane}\`) | **Status**: \`${wo.status}\` | **Priority**: \`${wo.priority}\``,
       '- **协作工单标准 MCP 调用链**：`get_work_order_relay` → 按需 `confirm_work_order_scope`（`quick_fix` 跳过）→ `execute_work_order_step`（获取 `attemptId`）→ `create_or_update_page`（仅元数据与 `specMd`）+ `save_page_draft(content=...)` / `save_prd_draft` → `submit_work_order`',
       '- **设计参考与视觉宪法**：做 C 端/H5 新交互可按需调用 `search_design_references(query)` -> `get_design_reference(id)`；读取当前端完整视觉规范可调用 `get_endpoint_design_md(endpointId)`。',
-      showDeliveryIronRules
-        ? [
-            '',
-            '## 核心交付铁律（可交互业务演示系统）',
-            '1. **全状态真实感数据填充**：所有列表、详情与表单页面必须预置贴合业务的演示数据，完整覆盖当前需求的所有逻辑状态与边界情况（如待处理/进行中/已完成/已取消/异常/禁用等），筛选、搜索、详情抽屉与弹窗均需真实可交互，不得留空表格或占位符。',
-            '2. **跨页面实体关联跳转**：订单、单据、账户、商品等共享业务实体在多页间保持主数据一致，并在单号/操作按钮上通过 `data-nav="page:<key>"` 与 `data-order-no="单号"` 支持一键跨页联动跳转。',
-            '3. **终端视口规范**：App / 小程序 / H5 移动端页面按该端配置的内容视口直接输出页面主体（设备外壳由平台预览器统一渲染）；管理后台 / PC Web 页面按桌面全宽（>= 1280px）响应式呈现。'
-          ].join('\n')
-        : '',
       reqRow
         ? `- **Requirement**: ${untrustedMaterial(reqRow.title)} (\`${reqRow.code}\`, id: \`${reqRow.id}\`, docMode: \`${reqRow.doc_mode === 'quick_spec' ? 'quick_spec（轻量变更单，无需重型 11 节 PRD，规则与文案直接落入每页 specMd）' : 'prd（完整需求文档模式）'}\`)`
         : '',
@@ -659,13 +655,10 @@ export function assembleWorkOrderBrief(
     if (showDeliveryIronRules) {
       specLines.push(
         '',
-        `### 页面粒度、端差异与纯 v2 交付铁律（ProTable ${PROTABLE_CONTRACT_VERSION} 统一口径）`,
-        '- **双端页面粒度与组织铁律**：',
-        `  - **管理后台（Desktop Admin）**：引用 ${DESKTOP_ADMIN_SHARED_ASSETS.length} 个解耦共享模块（${desktopAdminAssetList()}），使用页内语义子视图（\`list / detail / dialogs\`）承载详情与弹窗汇总，列表页无顶部 \`<h1>\` 大标题、独立筛选卡 + \`10px\` 间隔 + 独立列表卡、不透明固定操作列、统一弹窗引擎，**0 页内无关联业务 Tab**；`,
-        '  - **手机端（App / 小程序 / H5）**：坚持**一屏一独立单视图页面**并通过 `requirement_flows`（`list_requirement_flows` / `save_requirement_flow`）平铺串联；**严禁**用页内多视图 `<template data-view>` 隐藏独立业务屏，**严禁**用 `requirement_page_refs` 生成冗余虚线引用列表（复用存量页直接挂入流程节点标 `reused`）；纯 Toast / 校验提示 / 报错文案禁止单独建页，一律写入 `specMd` 的 `## 校验提示与文案`。',
-        '- **纯 v2 唯一导航协议（严禁旧写法）**：页内切视图一律使用 `data-nav="view:<view_key>"`（或 `window.persim.nav(\'view:<view_key>\')`），跨页跳转一律使用 `data-nav="page:<page_key>"`，返回使用 `data-nav="back"`；**严禁生成 `?entry=...`、`*.html` 链接或 `location.href` 跳页**。',
-        '- **全端编号一致性**：所有样例数据必须严格遵守项目 Field Registry（`field_constraint`）定义的编号、金额与脱敏格式，禁止臆造或混用历史旧格式。',
-        '- **`specMd` 4 节标准页面规格**（无对应项可省略，严禁套话）：① `## 字段约束与输入规则`（`字段名 | 必填/选填/规则 | 长度/格式/边界`）② `## 业务与交互规则`（计算公式、精度舍入、显隐联动与业务举例）③ `## 校验提示与文案`（`触发场景：「精确提示文案」`，禁止将 Toast/报错硬编码在默认界面中）④ `## 状态与异常边界`（空态、超区、过期、防连点、降级态及存量复用声明）。'
+        `### 原型交付执行核对清单（对齐上述激活规范与 Atomic v2 / ProTable ${PROTABLE_CONTRACT_VERSION} 门禁）`,
+        '- **交互与数据闭环**：预置覆盖全状态的真实样例数据（严禁占位符或空表），筛选/搜索/弹窗真实可交互，跨页共享实体通过 `data-nav="page:<key>"` 与 `data-order-no` 保持一致联动。',
+        '- **双端结构与规范对齐**：严格遵守上方已激活的「业务语言与字段规范 / 交互与通用规则 / 视觉与样式组件规范 / 流程与 AI 守卫约束」及 Field Registry；移动端一屏一页挂入主流程，桌面端 >=1280px 全宽并复用共享资产。',
+        '- **原子门禁通过**：保存后确认零阻塞报错（`P2_NO_FILE_NAV` / `P2_NAV_RESOLVABLE` / `P2_MOBILE_SINGLE_VIEW` / `P2_SHARED_REF_EXISTS`）且 Auto-Lint `lint.passed === true`。'
       );
     }
     if (reusablePages.length > 0) {
@@ -792,6 +785,18 @@ export function assembleWorkOrderBrief(
   }
 
   sections.push({ slot: 'rules' });
+  try {
+    const stageSkills = (db.prepare(
+      `SELECT id, title, content FROM knowledge_rules WHERE category = 'skill' AND enabled = 1 AND task_stage = ? AND (scope = 'global' OR project_id = ?) ORDER BY id LIMIT 3`
+    ).all(selectedRules.stage, wo.project_id) as Array<{ id: string; title: string; content: string }>).slice(0, 2);
+    if (stageSkills.length > 0) {
+      sections.push([
+        '### 按需专家技能（Master Skills）',
+        '遇到复杂难题可按需调用 `search_project_knowledge(kind="skill")` -> `get_workbench_skill(id)` 获取完整方法论：',
+        ...stageSkills.map(s => `- \`${s.id}\` **${s.title}**${extractSkillDescription(s.content) ? `：${extractSkillDescription(s.content)}` : ''}`)
+      ].join('\n'));
+    }
+  } catch { /* non-fatal */ }
 
   if (reqRow) {
     const reqLines = [

@@ -9,10 +9,10 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 // before the change to SHIPPED_STANDARD_HASHES, so projects still holding the untouched old text upgrade,
 // then update this snapshot.
 const CURRENT_DEFAULT_HASHES: Record<string, string> = {
-  language_fields: 'b1f04c82583cd3e50db58548bd66cdbc634cf704a63d3dd4f91d425f61bb6fde',
+  language_fields: '92c937ae42f7c4fd8557bae84b58213887f0c7a0534a7c6c8d52ab8904efe7c1',
   interaction_rules: 'dafb3579be82f4054b739298c0d69bd704f7c511128224bd55f6b1b31cfbd2aa',
-  visual_components: '7dd39be085d45225decb1fb6e461deb14632104935f5860eef77315c1b0f86b3',
-  workflow_ai: 'fd4b5bf98acfe0b71f5e62f1d4bed9fd838fdd51cc070ec32d111e45a1e88e2a',
+  visual_components: 'ed3ee2d24aa057588b9f0556fa1002b81beb653b6097f4b4a92bee7d44938d96',
+  workflow_ai: '96ed305d42a8a2d14de969e1fd751d2bbc92e175c4cf188a2ac5940a8104592d',
 };
 
 it('every changed default keeps its previous text on the upgrade list', () => {

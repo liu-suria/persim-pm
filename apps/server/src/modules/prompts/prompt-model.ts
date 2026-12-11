@@ -58,6 +58,7 @@ const priorContentHashes: Record<string, string | string[]> = {
     '75f63dedb3726df2b5b0e541a6d85657b6f14b1db7f22ea6bdf01bb3a64fe469',
     'f127fd50af5828ccf4d03d20de0199bfc40114d933ec0eaea6ebd6a97c5052c2',
     'f106ba03f023b7fab0b57dda7d136adeb4897e9845d60a92e41485646b50d30b',
+    '3c6e7bc75f49f5d8e5162b9e5f5bf7c8a0cd8c1009008a5f3e30f7b052a9e319',
   ],
   prm_rework_default: '765874795994b67206261f1067652f47ec3c1f11e13c5c00847c9f7e7ef72993',
   prm_qa_boundary_verification: [

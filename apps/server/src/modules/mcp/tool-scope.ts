@@ -122,6 +122,7 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
   extract_page_copy_bundle: 'read',
   get_project_specs: 'read',
   search_project_knowledge: 'read',
+  get_workbench_skill: 'read',
   get_project_evidence: 'read',
   search_design_references: 'read',
   get_design_reference: 'read',

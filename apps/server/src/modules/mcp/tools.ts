@@ -7,8 +7,20 @@ import { PROPOSAL_TOOLS } from './proposal-tools.js';
 
 export const PRODUCT_TOOLS = [
   ...PROPOSAL_TOOLS,
-  { name:'search_project_knowledge', description:'Search authorized, confirmed project evidence.',
-    inputSchema:{type:'object',properties:{projectId:{type:'string'},query:{type:'string'},offset:{type:'integer',minimum:0}},required:['projectId']}},
+  { name:'search_project_knowledge', description:'Search authorized, confirmed project evidence (kind="evidence", default) or on-demand workbench master skills (kind="skill", returns up to 3 compact cards).',
+    inputSchema:{type:'object',properties:{
+      projectId:{type:'string',description:'Required for kind="evidence"; optional for kind="skill" to include project-scoped skills.'},
+      kind:{type:'string',enum:['evidence','skill'],description:'Search mode: evidence (default) or skill (on-demand workbench master skills).'},
+      taskStage:{type:'string',description:'Optional stage filter when kind="skill" (discovery|prd|prototype|engineering|review|release).'},
+      query:{type:'string'},
+      limit:{type:'integer',minimum:1,maximum:3,description:'Max skill cards when kind="skill" (default 3, max 3).'},
+      offset:{type:'integer',minimum:0}
+    }}},
+  { name:'get_workbench_skill', description:'Read the full 6-section playbook of an enabled workbench master skill by id or slug.',
+    inputSchema:{type:'object',properties:{
+      idOrSlug:{type:'string',description:'Skill ID (e.g. skill_policy-decision-table) or slug (e.g. policy-decision-table).'},
+      projectId:{type:'string',description:'Optional project ID or slug to include project-scoped skills.'}
+    },required:['idOrSlug']}},
   { name:'get_project_evidence', description:'Read a cited source version and quote.',
     inputSchema:{type:'object',properties:{projectId:{type:'string'},findingId:{type:'string'}},required:['projectId','findingId']}},
   {

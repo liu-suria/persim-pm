@@ -1,6 +1,6 @@
 import { isPlainObject } from '../../../utils/primitives.js';
 import {
-  STYLE_PRESETS as SHARED_STYLE_PRESETS,
+  STYLE_PRESETS,
   UI_DERIVED_KEYS,
   UI_FONT_SCALE_KEYS,
   UI_SPACE_SCALE_KEYS,
@@ -11,7 +11,7 @@ import {
   normalizeHex,
   normalizeTokenValue
 } from '@persim/shared';
-import { STYLE_PRESETS } from '../../templates/design-system.js';
+import { STYLE_PRESETS as LEGACY_STYLE_PRESETS } from '../../templates/design-system.js';
 import { loadSingleEndpointStyleKit, persistEndpointStyleKit } from '../../templates/endpoint-style-kits.js';
 import { toolResult, type ProductToolContext, type ProductToolResult } from './shared.js';
 import { resolveProjectEndpointForMcp } from './ui-library-handlers.js';
@@ -93,11 +93,11 @@ export function handleUpdateEndpointTheme(
     if (sharedPreset) {
       presetKey = sharedPreset.id;
       presetBaseTokens = sharedPreset.baseTokens;
-    } else if (Object.hasOwn(STYLE_PRESETS, key)) {
+    } else if (Object.hasOwn(LEGACY_STYLE_PRESETS, key)) {
       presetKey = key;
-      presetBaseTokens = STYLE_PRESETS[key]!.tokens;
+      presetBaseTokens = LEGACY_STYLE_PRESETS[key]!.tokens;
     } else {
-      const validKeys = [...SHARED_STYLE_PRESETS.map(p => p.id), ...Object.keys(STYLE_PRESETS)];
+      const validKeys = [...STYLE_PRESETS.map(p => p.id), ...Object.keys(LEGACY_STYLE_PRESETS)];
       return toolResult({
         error: `未知的 presetKey "${key}"，可选：${validKeys.join('、')}`
       }, true);

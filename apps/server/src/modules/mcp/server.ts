@@ -74,6 +74,11 @@ import {
   handleGetEndpointDesignMd,
   handleSearchDesignReferences
 } from './handlers/design-reference-handlers.js';
+import {
+  handleGetWorkbenchSkill,
+  handleSearchWorkbenchSkills
+} from './handlers/master-skill-handlers.js';
+import { seedMasterSkills } from '../knowledge/master-skills.js';
 import { registerDevMcpToolPolicy, PRODUCT_TOOL_PERMISSIONS, projectIdsReferencedByToolArgs, productToolDenial, productContentViolation, toolScopeViolation, UI_CONFIG_WRITE_TOOLS } from './tool-scope.js';
 
 export type { ProductMcpActor, ProductToolContext, ProductToolResult };
@@ -236,6 +241,12 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
   switch (name) {
     case 'search_project_knowledge':
     case 'get_project_evidence': {
+      if (name === 'search_project_knowledge' && args.kind !== undefined && args.kind !== 'evidence' && args.kind !== 'skill') {
+        return toolResult({ error: '无效的 kind 参数，仅支持 evidence 或 skill' }, true);
+      }
+      if (name === 'search_project_knowledge' && args.kind === 'skill') {
+        return handleSearchWorkbenchSkills(ctx.db, args);
+      }
       const project = typeof args.projectId === 'string' && ctx.db.prepare('SELECT id FROM projects WHERE id=? AND deleted_at IS NULL').get(args.projectId);
       if (!project || (ctx.auth.projectScope && !ctx.auth.projectScope.has(String(project.id))))
         return toolResult({error:'找不到有权访问的项目'},true);
@@ -250,6 +261,8 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
         (args.query!==undefined && (typeof args.query!=='string' || args.query.length>200))) return toolResult({error:'搜索条件无效'},true);
       return toolResult({items:findings(ctx.db,reader,{query:String(args.query ?? ''),offset})});
     }
+    case 'get_workbench_skill':
+      return handleGetWorkbenchSkill(ctx.db, args);
     case 'get_working_draft':
       return handleGetWorkingDraft(ctx, args);
     case 'get_work_order_relay':
@@ -327,6 +340,7 @@ export async function registerProductMcpServer(
   options: { dbPath?: string } = {}
 ): Promise<void> {
   registerDevMcpToolPolicy(app);
+  runTransaction(app.db, () => seedMasterSkills(app.db));
 
   // Streamable HTTP GET probe: 401 when unauthenticated, 405 when authenticated
   app.get('/mcp', async (request, reply) => {
