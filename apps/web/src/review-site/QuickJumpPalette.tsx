@@ -1,36 +1,14 @@
 import type { RequirementFlowView } from '@persim/shared';
 import { indexById } from '../lib/collections';
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { resolvePageEntryCodes } from '@persim/shared';
 import { CornerDownLeft, FileText, GitBranch, Layers, Search, Tag, X, Zap } from 'lucide-react';
 import { useVerticalHighlight } from '../components/ui/motion';
 import { normalizePageEntries } from './page-entry-alignment';
+import { useQuickJumpActions, type QuickJumpAction } from './QuickJumpActionsContext';
 import type { ReviewEndpoint, ReviewPage, ReviewRequirement, ReviewVersion } from './types';
 
-export interface QuickJumpAction {
-  id: string;
-  label: string;
-  hint?: string;
-  keywords?: string;
-  shortcut?: string;
-  onRun: () => void;
-}
-
-const QuickJumpActionsContext = createContext<QuickJumpAction[]>([]);
-
-export function QuickJumpActionsProvider({
-  actions,
-  children,
-}: {
-  actions: QuickJumpAction[];
-  children: ReactNode;
-}) {
-  return (
-    <QuickJumpActionsContext.Provider value={actions}>
-      {children}
-    </QuickJumpActionsContext.Provider>
-  );
-}
+export type { QuickJumpAction };
 
 interface QuickJumpItem {
   kind: 'flow' | 'page' | 'requirement' | 'version';
@@ -74,7 +52,7 @@ export const QuickJumpPalette: React.FC<{
   onSelectRequirement,
   onSelectVersion,
 }) => {
-  const contextActions = useContext(QuickJumpActionsContext);
+  const contextActions = useQuickJumpActions();
   const effectiveActions = actions ?? contextActions;
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);

@@ -73,15 +73,14 @@ export function commitNewPageContent(db: DatabaseSync, input: NewPageContentInpu
  * Replaces a v2 page's index.html as a new revision, keeping every other file of its current package and its
  * views' title / review-only / default / old entry name (prepareFromPackage). The gate
  * decides; a refusal is 422 with the caller's prefix. expectedRevision guards against overwriting a revision the
- * caller did not read. A page without a head has no package to keep: its HTML alone would drop the files and
- * screens of its legacy source, so the caller converts it through readLegacyPageSource + commitNewPageContent.
+ * caller did not read. A page without a v2 head has no package to keep and must be initialized via commitNewPageContent.
  */
 export function commitPageHtmlEdit(
   db: DatabaseSync,
   input: Omit<NewPageContentInput, 'assets'> & { expectedRevision?: number }
 ): CommitAtomicPageResult {
   const head = readHead(db, input.pageId);
-  if (!head) throw new Error(`Page "${input.pageId}" has no v2 head; convert its legacy source with readLegacyPageSource first`);
+  if (!head) throw new Error(`Page "${input.pageId}" has no v2 head; initialize it via commitNewPageContent first`);
   const kind = db
     .prepare('SELECT e.kind FROM pages p LEFT JOIN endpoints e ON e.id = p.endpoint_id WHERE p.id = ?')
     .get(input.pageId) as { kind?: string | null } | undefined;

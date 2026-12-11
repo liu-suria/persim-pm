@@ -5,7 +5,7 @@ import { useEscapeKey } from '../hooks/useEscapeKey';
 import { reviewScrollbarCss } from '@persim/shared';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Lock, LogIn, MessageSquareText, RefreshCw } from 'lucide-react';
-import { QuickJumpActionsProvider, type QuickJumpAction } from './QuickJumpPalette';
+import { QuickJumpActionsProvider, type QuickJumpAction } from './QuickJumpActionsContext';
 import type { ViewMode } from './types';
 import { WatermarkOverlay } from './WatermarkOverlay';
 import { ReviewStatusConfigProvider } from './statusConfig';

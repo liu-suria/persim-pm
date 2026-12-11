@@ -9,15 +9,17 @@ type StageEntry = { code: string; title: string; file: string };
  * The one v2 navigation listener for the active prototype frame: `back` returns to the first sub-screen,
  * `view` opens the matching sub-screen, `page` selects the sibling (or any) page with that code.
  */
-export function usePrototypeNavigateMessages({ pageId, pageEntries, siblingPages, allPages, onSelectPage, openEntry }: {
+export function usePrototypeNavigateMessages({ pageId, pageEntries, siblingPages, allPages, onSelectPage, openEntry, enabled = true }: {
   pageId: string;
   pageEntries: StageEntry[];
   siblingPages: ReviewPage[];
   allPages: ReviewPage[];
   onSelectPage: (pageId: string) => void;
   openEntry: (file: string) => void;
+  enabled?: boolean;
 }) {
   useEffect(() => {
+    if (!enabled) return;
     const onMessage = (ev: MessageEvent) => {
       const msg = ev.data as { type?: string; v?: number; ref?: NavRef } | null;
       if (!msg || msg.type !== 'suria:navigate-page' || msg.v !== 2 || !msg.ref) return;
@@ -51,7 +53,7 @@ export function usePrototypeNavigateMessages({ pageId, pageEntries, siblingPages
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [pageId, pageEntries, siblingPages, allPages, onSelectPage, openEntry]);
+  }, [enabled, pageId, pageEntries, siblingPages, allPages, onSelectPage, openEntry]);
 }
 
 /** Zoom that fits the phone frame into the scroll area, recomputed as the area resizes. */

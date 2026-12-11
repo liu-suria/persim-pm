@@ -247,7 +247,16 @@ export function usePrototypeStageModel(props: PrototypeStageProps) {
     setActiveEntryFile(file);
     setMobileDisplay('single');
   }, [syncEntryParamInUrl, setMobileDisplay]);
-  usePrototypeNavigateMessages({ pageId: page.id, pageEntries, siblingPages, allPages, onSelectPage, openEntry });
+  usePrototypeNavigateMessages({
+    pageId: page.id,
+    pageEntries,
+    siblingPages,
+    allPages,
+    onSelectPage,
+    openEntry,
+    // MobileSingleStage mounts its own canonical useNavigateBridge with resolveNav; avoid double-handling.
+    enabled: !(isMobile && mobileDisplay === 'single'),
+  });
 
   useEscapeKey(() => onTogglePinMode(false), pinMode);
 

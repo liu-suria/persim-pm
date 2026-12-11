@@ -56,22 +56,31 @@ const priorContentHashes: Record<string, string | string[]> = {
   prm_prototype_default: [
     '5f51f0cc93810d794f714e2b47a963fe2e7cb3e5706eb9aec745101cd27c4469',
     '75f63dedb3726df2b5b0e541a6d85657b6f14b1db7f22ea6bdf01bb3a64fe469',
+    'f127fd50af5828ccf4d03d20de0199bfc40114d933ec0eaea6ebd6a97c5052c2',
   ],
   prm_rework_default: '765874795994b67206261f1067652f47ec3c1f11e13c5c00847c9f7e7ef72993',
   prm_qa_boundary_verification: [
     'ae1a36e0c424f1604c7fbb9d57a08d4523342bdc0b8652d579a39ce6110afc46',
     '17fb24c0734bece4e0ca34fa587fbe0ae9630a9967d1f063a4150b2afabdd430',
   ],
-  prm_ui_copy_humanizer: '1c7c7715429e7fe83248a78f0eddab4a51ac62ab34021765784a9d1b78760354',
+  prm_ui_copy_humanizer: [
+    '1c7c7715429e7fe83248a78f0eddab4a51ac62ab34021765784a9d1b78760354',
+    'c71c0a914d50d0ff63b334e5b25659e69ce09aa36ea1d19a9b1ed3f817ab3f21',
+  ],
 };
 
-export function upgradeBuiltinPrompt(db: DatabaseSync, id: string, content: string, now: string) {
+export function upgradeBuiltinPrompt(db: DatabaseSync, id: string, content: string, now: string, description?: string) {
   const previous = db.prepare('SELECT content FROM prompt_templates WHERE id=?').get(id);
   const expected = priorContentHashes[id];
   const allowed = Array.isArray(expected) ? expected : expected ? [expected] : [];
   if (previous && previous.content !== content && allowed.includes(sha256(String(previous.content)))) {
     // Conditional on the text just verified, so an edit saved meanwhile is never overwritten.
-    db.prepare('UPDATE prompt_templates SET content=?, version=version+1, updated_at=? WHERE id=? AND content=?')
-      .run(content, now, id, String(previous.content));
+    if (description !== undefined) {
+      db.prepare('UPDATE prompt_templates SET content=?, description=?, version=version+1, updated_at=? WHERE id=? AND content=?')
+        .run(content, description, now, id, String(previous.content));
+    } else {
+      db.prepare('UPDATE prompt_templates SET content=?, version=version+1, updated_at=? WHERE id=? AND content=?')
+        .run(content, now, id, String(previous.content));
+    }
   }
 }

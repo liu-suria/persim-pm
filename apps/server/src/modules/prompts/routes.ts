@@ -105,7 +105,7 @@ export async function registerPromptRoutes(app: FastifyInstance): Promise<void> 
     ...mapPromptTemplateRow(row), isBuiltin: builtinIds.includes(row.id)
   });
   for (const bp of builtinPrompts) {
-    upgradeBuiltinPrompt(app.db, bp.id, bp.content, ts);
+    upgradeBuiltinPrompt(app.db, bp.id, bp.content, ts, bp.description);
     seedPromptStmt.run(bp.id, bp.slug, bp.role, bp.title, bp.description, bp.content, ts);
   }
   app.db.prepare(`UPDATE prompt_templates SET description=?, version=version+1, updated_at=?
