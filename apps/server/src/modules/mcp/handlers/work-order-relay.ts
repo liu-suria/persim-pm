@@ -35,6 +35,7 @@ import { ATOMIC_CONTROLS } from '@persim/shared';
 import { pageLibraryUsage, projectUiLibraries, UI_LIBRARY_AGENT_RULES } from '../../ui-library/agent-guide.js';
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import { searchDesignReferences } from '../../design-references/service.js';
+import { compileProjectContextPack } from '../../lifecycle/context-pack.js';
 
 function relayRequirement({ db, auth }: ProductToolContext, requirementId: string | null) {
   if (!requirementId) return null;
@@ -448,8 +449,13 @@ export function handleGetWorkOrderRelay(
     createdAt: att.created_at
   }));
 
+  const strategicContext = ctx.auth.canViewPrd === false || ctx.auth.allowedRequirementIds
+    ? null
+    : compileProjectContextPack(db, wo.project_id, wo.requirement_id ?? undefined);
+
   return toolResult({
     project,
+    ...(strategicContext ? { strategicContext } : {}),
     workOrder: {
       ...mappedWo,
       journey: {

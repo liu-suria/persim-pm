@@ -5,7 +5,8 @@ import { authenticateDevToken } from '../review-access/dev-auth.js';
 import { DEV_MCP_TOOLS, type JsonRpcRequest, mcpToolResult } from './dev-mcp-protocol.js';
 import { buildConfirmedDevHandoff } from './confirmed-handoff.js';
 import { compileProjectEndpointDesignMd } from '../templates/endpoint-style-kits.js';
-import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { handleGetProjectContextPack } from '../lifecycle/context-pack.js';
+import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
 
 export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { requirementId?: string; requirement?: string } }>(
@@ -313,6 +314,17 @@ export async function registerDevGatewayRoutes(app: FastifyInstance): Promise<vo
                 designMd: compiled.markdown
               });
             }
+          }
+          break;
+        }
+        case 'get_project_context_pack': {
+          if (auth.token.canViewPrd === false || auth.token.allowedRequirementIds) {
+            result = mcpToolResult({ error: '当前研发令牌无权读取项目战略上下文包' }, true);
+          } else {
+            const project = resolveActiveProject(app.db, auth.token.projectId);
+            result = project
+              ? mcpToolResult(handleGetProjectContextPack(app.db, project.id))
+              : mcpToolResult({ error: PROJECT_NOT_FOUND }, true);
           }
           break;
         }

@@ -121,6 +121,7 @@ export const PRODUCT_TOOL_PERMISSIONS: Readonly<Record<string, ProductPermission
   save_requirement_flow: 'product',
   extract_page_copy_bundle: 'read',
   get_project_specs: 'read',
+  get_project_context_pack: 'read',
   search_project_knowledge: 'read',
   get_workbench_skill: 'read',
   get_project_evidence: 'read',
@@ -170,6 +171,14 @@ export function productToolDenial(actor: ProductMcpActor, name: string): string 
   if (name === 'get_working_draft' && actor.memberRole && !actor.workbenchRole && !INTERNAL_MEMBER_ROLES.has(actor.memberRole)) {
     return '当前评审角色仅可查看已定稿内容，无权读取未定稿草稿';
   }
+  if (
+    name === 'get_project_context_pack' &&
+    (actor.canViewPrd === false ||
+      Boolean(actor.allowedRequirementIds) ||
+      (actor.memberRole && !actor.workbenchRole && !INTERNAL_MEMBER_ROLES.has(actor.memberRole)))
+  ) {
+    return '当前身份无权读取项目战略上下文包';
+  }
   if (permission === 'read') return null;
   if (permission === 'ui' && !canMutateUiConfig(actor)) return '仅管理员、产品经理、设计师，或由这些角色签发的项目令牌有权限修改端主题和界面库';
   if (actor.memberRole) return '评审站成员令牌没有产品写入权限';
@@ -184,6 +193,7 @@ export const DEV_TOOL_PERMISSIONS: Readonly<Record<string, DevPermission>> = {
   get_dev_handoff: 'read',
   get_requirement_spec: 'read',
   get_endpoint_design_md: 'read',
+  get_project_context_pack: 'read',
   publish_contract: 'contracts',
   ack_contract: 'contracts',
   list_dev_issues: 'issues',
@@ -196,10 +206,19 @@ export const DEV_TOOL_PERMISSIONS: Readonly<Record<string, DevPermission>> = {
 type DevCapabilities = {
   canViewContracts?: boolean;
   canViewDevIssues?: boolean;
-  memberPermissions?: { canChangeStatus: boolean };
+  canViewPrd?: boolean;
+  allowedRequirementIds?: ReadonlySet<string> | null;
+  memberPermissions?: { canChangeStatus: boolean; normalizedRole?: string };
 };
 
 export function devToolAllowed(name: string, token: DevCapabilities) {
+  if (name === 'get_project_context_pack') {
+    if (token.canViewPrd === false || token.allowedRequirementIds) return false;
+    if (token.memberPermissions?.normalizedRole && !INTERNAL_MEMBER_ROLES.has(token.memberPermissions.normalizedRole)) {
+      return false;
+    }
+    return true;
+  }
   switch (DEV_TOOL_PERMISSIONS[name]) {
     case 'read': return true;
     case 'contracts': return token.canViewContracts !== false;
@@ -241,7 +260,8 @@ export function registerDevMcpToolPolicy(app: FastifyInstance) {
  * references are additionally checked inside their handlers after canonical resolution. */
 export function productContentViolation(db: DatabaseSync, name: string, args: Record<string, unknown>, actor: ProductMcpActor) {
   const denied = 'Forbidden: target outside the issuing account permissions';
-  if (actor.canViewPrd === false && (name === 'save_prd_draft' || name === 'create_or_update_requirement')) return denied;
+  if (actor.canViewPrd === false && (name === 'save_prd_draft' || name === 'create_or_update_requirement' || name === 'get_project_context_pack')) return denied;
+  if (name === 'get_project_context_pack' && actor.allowedRequirementIds) return denied;
   const allowed = actor.allowedRequirementIds;
   for (const key of ['entityId','entityType','requirementId','sourceRequirementId','pageId','sourcePageId','workOrderId','annotationId','projectId','endpoint','endpointId']) {
     if (args[key] != null && typeof args[key] !== 'string') return key + ' must be a string';

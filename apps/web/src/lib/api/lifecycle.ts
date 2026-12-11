@@ -7,6 +7,11 @@ export interface ProjectCharter {
   targetUsers: string;
   nonGoals: string;
   successSummary: string;
+  businessObjectives?: string;
+  businessValue?: string;
+  marketOpportunity?: string;
+  valueProposition?: string;
+  risksAssumptions?: string;
   updatedBy: string;
   updatedAt: string | null;
 }
@@ -23,7 +28,7 @@ export interface ProjectKpiItem {
   updatedAt: string;
 }
 
-interface ProjectCompetitorItem {
+export interface ProjectCompetitorItem {
   id: string;
   name: string;
   url: string;
@@ -58,7 +63,12 @@ export interface VersionRetrospective {
   whatWentWell: string;
   whatToImprove: string;
   kpiResults: Array<{ kpiId: string; name: string; actualValue: string; met: boolean }>;
-  followUpItems: Array<{ key: string; title: string; promotedRequirementId?: string }>;
+  followUpItems: Array<{
+    key: string;
+    title: string;
+    promotedRequirementId?: string;
+    promotedRuleId?: string;
+  }>;
   updatedBy: string;
   updatedAt: string | null;
 }
@@ -69,7 +79,21 @@ export const lifecycleApi = {
   },
   updateCharter(
     projectId: string,
-    patch: Partial<Pick<ProjectCharter, 'vision' | 'problemStatement' | 'targetUsers' | 'nonGoals' | 'successSummary'>>
+    patch: Partial<
+      Pick<
+        ProjectCharter,
+        | 'vision'
+        | 'problemStatement'
+        | 'targetUsers'
+        | 'nonGoals'
+        | 'successSummary'
+        | 'businessObjectives'
+        | 'businessValue'
+        | 'marketOpportunity'
+        | 'valueProposition'
+        | 'risksAssumptions'
+      >
+    >
   ) {
     return requestJson<{ ok: boolean; updatedAt: string }>(
       `/api/projects/${encodeURIComponent(projectId)}/charter`,
@@ -138,12 +162,13 @@ export const lifecycleApi = {
   promoteRetroFollowUp(
     projectId: string,
     versionId: string,
-    input: { key: string; title: string; expectedUpdatedAt?: string }
+    input: { key: string; title: string; target?: 'backlog' | 'project_rule'; expectedUpdatedAt?: string }
   ) {
     return requestJson<{
       deduplicated: boolean;
       updatedAt?: string;
-      requirement: { id: string; code: string; title: string; status: string; rice_score: number };
+      requirement?: { id: string; code: string; title: string; status: string; rice_score: number };
+      ruleId?: string;
     }>(
       `/api/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/retrospective/promote-followup`,
       { method: 'POST', body: JSON.stringify(input) }

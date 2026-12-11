@@ -60,6 +60,7 @@ import { projectCatalogApi } from './api/project-catalog';
 import { requirementsPagesApi } from './api/requirements-pages';
 import { draftsMilestonesApi } from './api/drafts-milestones';
 import { designReferencesApi } from './api/design-references';
+import { lifecycleApi } from './api/lifecycle';
 
 function accountWriteReceipt(result: WorkbenchUserResponse, expectedId?: string): WorkbenchUserResponse {
   const user = result?.user;
@@ -200,6 +201,7 @@ export const api = {
   ...uiLibraryApi,
   ...workOrdersCollabApi,
   ...designReferencesApi,
+  getProjectCharter: lifecycleApi.getCharter,
 
   // Global Search
   async search(

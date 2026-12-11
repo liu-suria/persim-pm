@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Compass, Loader2, Lock, Plus, Save, Target, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Compass, ExternalLink, Loader2, Lock, Plus, Save, Target, Trash2 } from 'lucide-react';
 import {
   lifecycleApi,
   type ProjectCharter,
+  type ProjectCompetitorItem,
   type ProjectKpiItem,
 } from '../../lib/api/lifecycle';
 import { useUnsavedChangesGuard } from '../UnsavedChangesProvider';
@@ -22,13 +23,31 @@ const KPI_STATUS_BADGE: Record<ProjectKpiItem['status'], { label: string; cls: s
   paused: { label: '已暂停', cls: 'bg-stone-100 text-stone-500 border-stone-200' },
 };
 
+function charterSnapshot(c: ProjectCharter) {
+  return {
+    vision: c.vision ?? '',
+    problemStatement: c.problemStatement ?? '',
+    targetUsers: c.targetUsers ?? '',
+    nonGoals: c.nonGoals ?? '',
+    successSummary: c.successSummary ?? '',
+    businessObjectives: c.businessObjectives ?? '',
+    businessValue: c.businessValue ?? '',
+    marketOpportunity: c.marketOpportunity ?? '',
+    valueProposition: c.valueProposition ?? '',
+    risksAssumptions: c.risksAssumptions ?? '',
+  };
+}
+
 export function ProjectCharterCard({ projectId, onNotify }: ProjectCharterCardProps) {
   const { config: canEdit } = useConfigAccess();
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [brdOpen, setBrdOpen] = useState(false);
+  const [mrdOpen, setMrdOpen] = useState(false);
   const [charter, setCharter] = useState<ProjectCharter | null>(null);
   const [baseline, setBaseline] = useState('');
   const [kpis, setKpis] = useState<ProjectKpiItem[]>([]);
+  const [competitors, setCompetitors] = useState<ProjectCompetitorItem[]>([]);
   const [saving, setSaving] = useState(false);
 
   const [newKpiName, setNewKpiName] = useState('');
@@ -39,17 +58,13 @@ export function ProjectCharterCard({ projectId, onNotify }: ProjectCharterCardPr
     setLoading(true);
     try {
       const res = await lifecycleApi.getCharter(projectId);
-      setCharter(res.charter);
-      setBaseline(
-        JSON.stringify({
-          vision: res.charter.vision,
-          problemStatement: res.charter.problemStatement,
-          targetUsers: res.charter.targetUsers,
-          nonGoals: res.charter.nonGoals,
-          successSummary: res.charter.successSummary,
-        })
-      );
+      const snap = charterSnapshot(res.charter);
+      setCharter({ ...res.charter, ...snap });
+      setBaseline(JSON.stringify(snap));
       setKpis(res.kpis);
+      setCompetitors(res.competitors ?? []);
+      setBrdOpen(Boolean(snap.businessObjectives.trim() || snap.businessValue.trim()));
+      setMrdOpen(Boolean(snap.marketOpportunity.trim() || snap.valueProposition.trim() || snap.risksAssumptions.trim()));
     } catch {
       // non-fatal on overview
     } finally {
@@ -61,38 +76,16 @@ export function ProjectCharterCard({ projectId, onNotify }: ProjectCharterCardPr
     void load();
   }, [load]);
 
-  const isDirty = Boolean(
-    charter &&
-      JSON.stringify({
-        vision: charter.vision,
-        problemStatement: charter.problemStatement,
-        targetUsers: charter.targetUsers,
-        nonGoals: charter.nonGoals,
-        successSummary: charter.successSummary,
-      }) !== baseline
-  );
+  const isDirty = Boolean(charter && JSON.stringify(charterSnapshot(charter)) !== baseline);
   useUnsavedChangesGuard(`charter:${projectId}`, isDirty, '项目立项书');
 
   const handleSaveCharter = async () => {
     if (!charter || saving) return;
     setSaving(true);
     try {
-      await lifecycleApi.updateCharter(projectId, {
-        vision: charter.vision,
-        problemStatement: charter.problemStatement,
-        targetUsers: charter.targetUsers,
-        nonGoals: charter.nonGoals,
-        successSummary: charter.successSummary,
-      });
-      setBaseline(
-        JSON.stringify({
-          vision: charter.vision,
-          problemStatement: charter.problemStatement,
-          targetUsers: charter.targetUsers,
-          nonGoals: charter.nonGoals,
-          successSummary: charter.successSummary,
-        })
-      );
+      const snap = charterSnapshot(charter);
+      await lifecycleApi.updateCharter(projectId, snap);
+      setBaseline(JSON.stringify(snap));
       onNotify?.('项目立项书已保存', 'success');
     } catch (err) {
       onNotify?.(errorText(err, '保存失败'), 'error');
@@ -259,12 +252,166 @@ export function ProjectCharterCard({ projectId, onNotify }: ProjectCharterCardPr
             </div>
           </div>
 
+          <div className="space-y-2.5">
+            {/* Collapsible BRD Section */}
+            <div className="rounded-xl border border-line/80 bg-canvas/50">
+              <button
+                type="button"
+                onClick={() => setBrdOpen((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-xs font-semibold text-stone-700 hover:text-stone-900 transition"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  {brdOpen ? <ChevronDown className="w-3.5 h-3.5 text-stone-400" /> : <ChevronRight className="w-3.5 h-3.5 text-stone-400" />}
+                  <span>商业依据（BRD）</span>
+                </span>
+                <span className="text-[11px] font-normal text-stone-400">
+                  已填 {[charter.businessObjectives, charter.businessValue].filter((v) => v?.trim()).length}/2
+                </span>
+              </button>
+              {brdOpen && (
+                <div className="px-3 pb-3 pt-1 grid grid-cols-1 md:grid-cols-2 gap-3 border-t border-line/60">
+                  <div>
+                    <label htmlFor="charter-brd-objectives-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                      业务目标
+                    </label>
+                    <textarea
+                      id="charter-brd-objectives-textarea"
+                      rows={2}
+                      value={charter.businessObjectives ?? ''}
+                      onChange={(e) => setCharter((c) => (c ? { ...c, businessObjectives: e.target.value } : c))}
+                      placeholder="说明本项目的商业目标、增长指标或战略定位..."
+                      className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="charter-brd-value-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                      预期收益
+                    </label>
+                    <textarea
+                      id="charter-brd-value-textarea"
+                      rows={2}
+                      value={charter.businessValue ?? ''}
+                      onChange={(e) => setCharter((c) => (c ? { ...c, businessValue: e.target.value } : c))}
+                      placeholder="量化预期收入、成本节约或效率提升..."
+                      className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Collapsible MRD Section */}
+            <div className="rounded-xl border border-line/80 bg-canvas/50">
+              <button
+                type="button"
+                onClick={() => setMrdOpen((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-xs font-semibold text-stone-700 hover:text-stone-900 transition"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  {mrdOpen ? <ChevronDown className="w-3.5 h-3.5 text-stone-400" /> : <ChevronRight className="w-3.5 h-3.5 text-stone-400" />}
+                  <span>市场依据（MRD）</span>
+                </span>
+                <span className="text-[11px] font-normal text-stone-400">
+                  已填 {[charter.marketOpportunity, charter.valueProposition, charter.risksAssumptions].filter((v) => v?.trim()).length}/3
+                </span>
+              </button>
+              {mrdOpen && (
+                <div className="px-3 pb-3 pt-1 space-y-3 border-t border-line/60">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="charter-mrd-opportunity-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                        市场机会
+                      </label>
+                      <textarea
+                        id="charter-mrd-opportunity-textarea"
+                        rows={2}
+                        value={charter.marketOpportunity ?? ''}
+                        onChange={(e) => setCharter((c) => (c ? { ...c, marketOpportunity: e.target.value } : c))}
+                        placeholder="描述市场规模、行业趋势或空白切入点..."
+                        className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="charter-mrd-proposition-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                        价值主张
+                      </label>
+                      <textarea
+                        id="charter-mrd-proposition-textarea"
+                        rows={2}
+                        value={charter.valueProposition ?? ''}
+                        onChange={(e) => setCharter((c) => (c ? { ...c, valueProposition: e.target.value } : c))}
+                        placeholder="相比替代方案，我们给用户的核心差异化价值..."
+                        className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="charter-mrd-risks-textarea" className="block text-[11px] font-semibold text-stone-600 mb-1">
+                      核心风险与假设
+                    </label>
+                    <textarea
+                      id="charter-mrd-risks-textarea"
+                      rows={2}
+                      value={charter.risksAssumptions ?? ''}
+                      onChange={(e) => setCharter((c) => (c ? { ...c, risksAssumptions: e.target.value } : c))}
+                      placeholder="列出关键市场假设、合规/依赖风险及验证方式..."
+                      className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
           <div className="flex justify-end">
             <Button variant="primary" size="sm" disabled={saving || !isDirty} onClick={() => void handleSaveCharter()}>
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
               <span>保存立项书</span>
             </Button>
           </div>
+
+          {competitors.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-line/70">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-stone-700">竞品差异化摘要（{competitors.length}）</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {competitors.map((comp) => (
+                  <div
+                    key={comp.id}
+                    className="rounded-xl border border-line bg-canvas/60 px-3 py-2.5 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-stone-900 truncate">{comp.name}</span>
+                      {comp.url && (
+                        <a
+                          href={comp.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 text-[11px] text-brand-ink hover:underline shrink-0"
+                        >
+                          <span>访问</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                    {comp.differentiation && (
+                      <div className="text-stone-700 leading-relaxed">
+                        <span className="font-semibold text-brand-ink">差异化：</span>
+                        {comp.differentiation}
+                      </div>
+                    )}
+                    {(comp.strengths || comp.weaknesses) && (
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-stone-500">
+                        {comp.strengths && <span>优势：{comp.strengths}</span>}
+                        {comp.weaknesses && <span>短板：{comp.weaknesses}</span>}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* KPI Quick Manage */}
           <div className="space-y-2 pt-2 border-t border-line/70">

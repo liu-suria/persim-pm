@@ -53,6 +53,15 @@ export const DEV_MCP_TOOLS = [
     }
   },
   {
+    name: 'get_project_context_pack',
+    description:
+      'Read project strategic context pack (charter with BRD/MRD fields, KPIs, and competitors) for this project.',
+    inputSchema: {
+      type: 'object',
+      properties: {}
+    }
+  },
+  {
     name: 'update_dev_status',
     description:
       'Update the development/QA review status of a requirement or prototype page (e.g. in_progress, testing, done). A change needs the responsible person\'s explicit approval, passed verbatim as ownerConfirmation.',

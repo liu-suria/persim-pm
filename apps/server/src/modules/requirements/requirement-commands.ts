@@ -22,6 +22,8 @@ interface RequirementInput {
   summary?: string;
   jtbdJson?: string | null;
   pinned?: boolean;
+  appetiteDays?: number | null;
+  primaryKpiId?: string | null;
   initialPrdMarkdown?: string;
   /** REST only: the `updatedAt` the editor loaded. A mismatch means someone saved in between → 409. */
   expectedUpdatedAt?: string;
@@ -81,6 +83,26 @@ function checkPriority(db: DatabaseSync, projectId: string, priority: string) {
     throw new CommandError(`无效的优先级：${priority}`, 400);
   }
   return priority;
+}
+
+function resolveAppetiteDays(raw: unknown): number | null {
+  if (raw === null || raw === '') return null;
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw > 0) return raw;
+  throw new CommandError('需求时间预算（appetiteDays）必须为正整数或 null', 400);
+}
+
+function resolvePrimaryKpiId(db: DatabaseSync, projectId: string, raw: unknown): string | null {
+  if (raw === null || raw === '') return null;
+  if (typeof raw !== 'string') {
+    throw new CommandError('关联的主 KPI 标识必须为字符串或 null', 400);
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const exists = db.prepare('SELECT 1 FROM project_kpis WHERE id = ? AND project_id = ?').get(trimmed, projectId);
+  if (!exists) {
+    throw new CommandError(`关联的主 KPI 不存在或不属于本项目：${trimmed}`, 400);
+  }
+  return trimmed;
 }
 
 // Each entry point resolves its fields in its original validation order.
@@ -173,13 +195,15 @@ export function createRequirement(db: DatabaseSync, projectId: string, body: Req
     throw new CommandError(`项目 ${projectId} 内的需求编号 ${code} 已存在`, 409);
   }
   const pinnedVal = !mcp && body.pinned ? 1 : 0;
+  const appetiteDays = body.appetiteDays !== undefined ? resolveAppetiteDays(body.appetiteDays) : null;
+  const primaryKpiId = body.primaryKpiId !== undefined ? resolvePrimaryKpiId(db, projectId, body.primaryKpiId) : null;
   db.prepare(
     `INSERT INTO requirements (
        id, project_id, endpoint_id, endpoint_ids_json, code, title, status, review_status, priority, doc_mode,
-       jtbd_json, summary, pinned, confirmed_version, confirmed_at, prd_score, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, ?)`
+       jtbd_json, summary, pinned, appetite_days, primary_kpi_id, confirmed_version, confirmed_at, prd_score, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, ?)`
   ).run(id, projectId, endpointId, JSON.stringify(endpointIds), code, title, status, reviewStatus, priority,
-    docMode, mcp ? null : body.jtbdJson ?? null, summary, pinnedVal, ts, ts);
+    docMode, mcp ? null : body.jtbdJson ?? null, summary, pinnedVal, appetiteDays, primaryKpiId, ts, ts);
 
   if (!mcp && typeof body.initialPrdMarkdown === 'string' && body.initialPrdMarkdown.trim()) {
     saveWorkingDraft(db, {
@@ -219,6 +243,8 @@ export function updateRequirement(db: DatabaseSync, existing: RequirementPatchTa
   if (typeof body.summary === 'string') fields.summary = body.summary.trim();
   if (!mcp && body.jtbdJson !== undefined) fields.jtbd_json = body.jtbdJson;
   if (!mcp && typeof body.pinned === 'boolean') fields.pinned = body.pinned ? 1 : 0;
+  if (body.appetiteDays !== undefined) fields.appetite_days = resolveAppetiteDays(body.appetiteDays);
+  if (body.primaryKpiId !== undefined) fields.primary_kpi_id = resolvePrimaryKpiId(db, projectId, body.primaryKpiId);
 
   if (!Object.keys(fields).length) return;
   function write(ts: string) {

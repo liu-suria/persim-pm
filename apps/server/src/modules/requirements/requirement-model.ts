@@ -35,6 +35,8 @@ export interface RequirementRow {
   confirmed_at: string | null;
   prd_score: number | null;
   pinned?: number;
+  appetite_days?: number | null;
+  primary_kpi_id?: string | null;
   updated_at: string;
   has_current_draft: number;
   has_previous_draft: number;
@@ -97,7 +99,10 @@ function parseEndpointIdsJson(raw: unknown, fallbackId: string | null): string[]
   return list;
 }
 
-export function mapRequirementRow(row: RequirementRow): RequirementItem {
+export function mapRequirementRow(row: RequirementRow): RequirementItem & {
+  appetiteDays: number | null;
+  primaryKpiId: string | null;
+} {
   const endpointIds = parseEndpointIdsJson(row.endpoint_ids_json, row.endpoint_id);
   return {
     id: row.id,
@@ -119,6 +124,8 @@ export function mapRequirementRow(row: RequirementRow): RequirementItem {
     pageCount: Number(row.page_count ?? 0),
     prdScore: row.prd_score === null || row.prd_score === undefined ? null : Number(row.prd_score),
     pinned: Boolean(row.pinned),
+    appetiteDays: row.appetite_days === null || row.appetite_days === undefined ? null : Number(row.appetite_days),
+    primaryKpiId: row.primary_kpi_id ?? null,
     updatedAt: row.updated_at
   };
 }
@@ -184,7 +191,7 @@ export function mapPageRow(
 export const REQUIREMENT_SELECT = `
   SELECT
     r.id, r.project_id, r.endpoint_id, r.endpoint_ids_json, r.code, r.title, r.status, r.review_status, r.priority, r.doc_mode,
-    r.jtbd_json, r.summary, r.confirmed_version, r.confirmed_at, r.prd_score, r.pinned, r.updated_at,
+    r.jtbd_json, r.summary, r.confirmed_version, r.confirmed_at, r.prd_score, r.pinned, r.appetite_days, r.primary_kpi_id, r.updated_at,
     (SELECT COUNT(*) FROM working_drafts d WHERE d.entity_type = 'requirement_prd' AND d.entity_id = r.id AND d.slot = 'current') AS has_current_draft,
     (SELECT COUNT(*) FROM working_drafts d WHERE d.entity_type = 'requirement_prd' AND d.entity_id = r.id AND d.slot = 'previous') AS has_previous_draft,
     (SELECT COUNT(*) FROM pages pg WHERE pg.requirement_id = r.id AND pg.deleted_at IS NULL) AS page_count

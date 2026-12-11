@@ -424,6 +424,16 @@ export const PRODUCT_TOOLS = [
       required: ['projectId']
     }
   },
+  {
+    name: 'get_project_context_pack',
+    description: 'Read project strategic context pack (charter with BRD/MRD fields, KPIs, and competitors).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Project ID or slug (defaults to token-scoped project when omitted).' }
+      }
+    }
+  },
   ENDPOINT_THEME_TOOL,
   ...UI_LIBRARY_TOOLS,
   ...DESIGN_REFERENCE_TOOLS

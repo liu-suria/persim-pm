@@ -107,6 +107,11 @@ export const OPERATIONS_DDL = `
     target_users TEXT NOT NULL DEFAULT '',
     non_goals TEXT NOT NULL DEFAULT '',
     success_summary TEXT NOT NULL DEFAULT '',
+    business_objectives TEXT NOT NULL DEFAULT '',
+    business_value TEXT NOT NULL DEFAULT '',
+    market_opportunity TEXT NOT NULL DEFAULT '',
+    value_proposition TEXT NOT NULL DEFAULT '',
+    risks_assumptions TEXT NOT NULL DEFAULT '',
     updated_by TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL
   );

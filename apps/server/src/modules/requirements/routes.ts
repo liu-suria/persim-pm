@@ -72,6 +72,8 @@ export async function registerRequirementRoutes(
       docMode?: 'prd' | 'quick_spec';
       summary?: string;
       jtbdJson?: string | null;
+      appetiteDays?: number | null;
+      primaryKpiId?: string | null;
       initialPrdMarkdown?: string;
       updatedBy?: string;
     };
@@ -131,6 +133,8 @@ export async function registerRequirementRoutes(
       docMode?: 'prd' | 'quick_spec';
       summary?: string;
       jtbdJson?: string | null;
+      appetiteDays?: number | null;
+      primaryKpiId?: string | null;
     };
   }>('/api/projects/:id/requirements/:reqId', async (request, reply) => {
     const existing = app.db
@@ -161,6 +165,8 @@ export async function registerRequirementRoutes(
       docMode?: 'prd' | 'quick_spec';
       summary?: string;
       jtbdJson?: string | null;
+      appetiteDays?: number | null;
+      primaryKpiId?: string | null;
     };
   }>('/api/requirements/:reqId', async (request, reply) => {
     const existing = app.db

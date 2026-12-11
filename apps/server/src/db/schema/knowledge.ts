@@ -53,9 +53,13 @@ export const KNOWLEDGE_DDL = `
       enabled INTEGER NOT NULL DEFAULT 1,
       task_stage TEXT,
       first_public_version INTEGER DEFAULT 1,
+      retro_source_ref TEXT,
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_knowledge_rules_scope ON knowledge_rules(scope, enabled);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_knowledge_rules_retro_source
+      ON knowledge_rules(project_id, retro_source_ref)
+      WHERE retro_source_ref IS NOT NULL;
 
     CREATE TABLE IF NOT EXISTS workbench_standards (
       dimension TEXT PRIMARY KEY,

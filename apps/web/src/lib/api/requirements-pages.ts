@@ -17,13 +17,18 @@ import type {
   RequirementsListResponse,
 } from '@persim/shared';
 
+export type RequirementWithStrategy = RequirementItem & {
+  appetiteDays?: number | null;
+  primaryKpiId?: string | null;
+};
+
 export const requirementsPagesApi = {
   // Requirements
-  async listRequirements(projectId: string): Promise<RequirementItem[]> {
+  async listRequirements(projectId: string): Promise<RequirementWithStrategy[]> {
     const data = await requestJson<RequirementsListResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/requirements`
     );
-    return data.requirements;
+    return data.requirements as RequirementWithStrategy[];
   },
 
   async createRequirement(
@@ -40,33 +45,46 @@ export const requirementsPagesApi = {
       jtbdJson?: string | null;
       pinned?: boolean;
       initialPrdMarkdown?: string;
+      appetiteDays?: number | null;
+      primaryKpiId?: string | null;
     }
-  ): Promise<RequirementItem> {
+  ): Promise<RequirementWithStrategy> {
     return requestJson<RequirementResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/requirements`,
       {
         method: 'POST',
         body: JSON.stringify(input),
       }
-    );
+    ) as Promise<RequirementWithStrategy>;
   },
 
   async updateRequirement(
     requirementId: string,
     patch: Partial<
       Pick<
-        RequirementItem,
-        'title' | 'summary' | 'jtbdJson' | 'status' | 'reviewStatus' | 'priority' | 'docMode' | 'endpointId' | 'endpointIds' | 'pinned'
+        RequirementWithStrategy,
+        | 'title'
+        | 'summary'
+        | 'jtbdJson'
+        | 'status'
+        | 'reviewStatus'
+        | 'priority'
+        | 'docMode'
+        | 'endpointId'
+        | 'endpointIds'
+        | 'pinned'
+        | 'appetiteDays'
+        | 'primaryKpiId'
       >
     > & { expectedUpdatedAt?: string }
-  ): Promise<RequirementItem> {
+  ): Promise<RequirementWithStrategy> {
     return requestJson<RequirementResponse>(
       `/api/requirements/${encodeURIComponent(requirementId)}`,
       {
         method: 'PATCH',
         body: JSON.stringify(patch),
       }
-    );
+    ) as Promise<RequirementWithStrategy>;
   },
 
   async deleteRequirement(requirementId: string): Promise<{ ok: boolean; id?: string }> {

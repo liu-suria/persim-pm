@@ -1,6 +1,7 @@
 import { CommandError } from '../../utils/command.js';
 import { ARCHIVED_MESSAGE, projectArchived, projectInTrash } from '../../utils/project-archive.js';
-import { PROJECT_NOT_FOUND } from '../../utils/primitives.js';
+import { PROJECT_NOT_FOUND, resolveActiveProject } from '../../utils/primitives.js';
+import { handleGetProjectContextPack } from '../lifecycle/context-pack.js';
 import { findings } from '../materials/library.js';
 import { handleProposalTool } from './handlers/proposal-handlers.js';
 import { executionActor, executionViewer } from './handlers/shared.js';
@@ -314,6 +315,18 @@ function dispatchProductTool(ctx:ProductToolContext, name:string, args:Record<st
       return handleExtractPageCopyBundle(ctx, args);
     case 'get_project_specs':
       return handleGetProjectSpecs(ctx, args);
+    case 'get_project_context_pack': {
+      const ref = typeof args.projectId === 'string' && args.projectId.trim()
+        ? args.projectId.trim()
+        : (ctx.auth.tokenProjectId ?? '');
+      if (!ref) return toolResult({ error: '请提供 projectId' }, true);
+      const project = resolveActiveProject(ctx.db, ref);
+      if (!project) return toolResult({ error: PROJECT_NOT_FOUND }, true);
+      if (ctx.auth.projectScope && !ctx.auth.projectScope.has(project.id)) {
+        return toolResult({ error: '请求的资源超出当前令牌的项目授权范围' }, true);
+      }
+      return toolResult(handleGetProjectContextPack(ctx.db, project.id));
+    }
     case 'update_endpoint_theme':
       return handleUpdateEndpointTheme(ctx, args);
     case 'get_ui_library':
@@ -462,7 +475,7 @@ export async function registerProductMcpServer(
             current.canViewPrd = reader.memberPermissions?.canViewPrd;
           }
         }
-        if (current.source === 'session' && ['search_project_knowledge','get_project_evidence'].includes(toolName) && typeof toolArgs.projectId === 'string') {
+        if (current.source === 'session' && ['search_project_knowledge','get_project_evidence','get_project_context_pack'].includes(toolName) && typeof toolArgs.projectId === 'string') {
           const reader = resolveReviewActor(app.db,request,toolArgs.projectId);
           current.allowedRequirementIds=reader.allowedRequirementIds;
           current.canViewPrd=reader.memberPermissions?.canViewPrd;

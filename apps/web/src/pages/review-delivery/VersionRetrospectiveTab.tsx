@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, CheckCircle2, History, Loader2, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowUpRight, BookMarked, CheckCircle2, History, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import type { ProjectVersionItem } from '../../lib/api';
 import { lifecycleApi, type VersionRetrospective } from '../../lib/api/lifecycle';
 import { useUnsavedChanges, useUnsavedChangesGuard } from '../../components/UnsavedChangesProvider';
@@ -25,7 +25,7 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
   const [retro, setRetro] = useState<VersionRetrospective | null>(null);
   const [baseline, setBaseline] = useState('');
   const [newFollowUp, setNewFollowUp] = useState('');
-  const [promotingKey, setPromotingKey] = useState<string | null>(null);
+  const [promoting, setPromoting] = useState<{ key: string; target: 'backlog' | 'project_rule' } | null>(null);
   const loadSeqRef = useRef(0);
   const activeVerRef = useRef(selectedVerId);
   activeVerRef.current = selectedVerId;
@@ -112,60 +112,104 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
     if (!retro) return;
     setRetro({
       ...retro,
-      followUpItems: retro.followUpItems.filter((it) => it.key !== key || Boolean(it.promotedRequirementId)),
+      followUpItems: retro.followUpItems.filter(
+        (it) => it.key !== key || Boolean(it.promotedRequirementId) || Boolean(it.promotedRuleId)
+      ),
     });
   };
 
-  const handlePromoteFollowUp = async (item: { key: string; title: string; promotedRequirementId?: string }) => {
-    if (!retro || !selectedVerId || promotingKey) return;
+  const handlePromoteFollowUp = async (
+    item: { key: string; title: string; promotedRequirementId?: string; promotedRuleId?: string },
+    target: 'backlog' | 'project_rule' = 'backlog'
+  ) => {
+    if (!retro || !selectedVerId || promoting) return;
     const verAtPromote = selectedVerId;
-    setPromotingKey(item.key);
+    setPromoting({ key: item.key, target });
     try {
-      // Single atomic server transaction: creates/deduplicates requirement + persists promotedRequirementId
+      // Single atomic server transaction: promotes follow-up to backlog requirement or project rule
       const res = await lifecycleApi.promoteRetroFollowUp(projectId, verAtPromote, {
         key: item.key,
         title: item.title,
+        target,
         expectedUpdatedAt: retro.updatedAt ?? '',
       });
-      if (activeVerRef.current === verAtPromote) {
-        setRetro((prev) =>
-          prev
-            ? {
-                ...prev,
-                ...(res.updatedAt ? { updatedAt: res.updatedAt } : {}),
-                followUpItems: prev.followUpItems.map((it) =>
-                  it.key === item.key ? { ...it, promotedRequirementId: res.requirement.id } : it
-                ),
+      if (target === 'project_rule') {
+        const ruleId = res.ruleId;
+        if (activeVerRef.current === verAtPromote && ruleId) {
+          setRetro((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  ...(res.updatedAt ? { updatedAt: res.updatedAt } : {}),
+                  followUpItems: prev.followUpItems.map((it) =>
+                    it.key === item.key ? { ...it, promotedRuleId: ruleId } : it
+                  ),
+                }
+              : prev
+          );
+          if (res.updatedAt) {
+            setBaseline((prevBase) => {
+              try {
+                const parsed = JSON.parse(prevBase) as VersionRetrospective;
+                return JSON.stringify({
+                  ...parsed,
+                  updatedAt: res.updatedAt,
+                  followUpItems: (parsed.followUpItems ?? []).map((it) =>
+                    it.key === item.key ? { ...it, promotedRuleId: ruleId } : it
+                  ),
+                });
+              } catch {
+                return prevBase;
               }
-            : prev
-        );
-        if (res.updatedAt) {
-          setBaseline((prevBase) => {
-            try {
-              const parsed = JSON.parse(prevBase) as VersionRetrospective;
-              return JSON.stringify({
-                ...parsed,
-                updatedAt: res.updatedAt,
-                followUpItems: (parsed.followUpItems ?? []).map((it) =>
-                  it.key === item.key ? { ...it, promotedRequirementId: res.requirement.id } : it
-                ),
-              });
-            } catch {
-              return prevBase;
-            }
-          });
+            });
+          }
         }
+        onNotify(
+          res.deduplicated ? '该复盘行动项已沉淀为项目规则' : '已沉淀为项目规则',
+          'success'
+        );
+      } else {
+        const req = res.requirement;
+        if (activeVerRef.current === verAtPromote && req) {
+          setRetro((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  ...(res.updatedAt ? { updatedAt: res.updatedAt } : {}),
+                  followUpItems: prev.followUpItems.map((it) =>
+                    it.key === item.key ? { ...it, promotedRequirementId: req.id } : it
+                  ),
+                }
+              : prev
+          );
+          if (res.updatedAt) {
+            setBaseline((prevBase) => {
+              try {
+                const parsed = JSON.parse(prevBase) as VersionRetrospective;
+                return JSON.stringify({
+                  ...parsed,
+                  updatedAt: res.updatedAt,
+                  followUpItems: (parsed.followUpItems ?? []).map((it) =>
+                    it.key === item.key ? { ...it, promotedRequirementId: req.id } : it
+                  ),
+                });
+              } catch {
+                return prevBase;
+              }
+            });
+          }
+        }
+        onNotify(
+          res.deduplicated
+            ? `该复盘行动项已关联需求 ${req?.code ?? ''}`
+            : `已幂等转入需求池：${req?.code ?? ''} · ${req?.title ?? item.title}`,
+          'success'
+        );
       }
-      onNotify(
-        res.deduplicated
-          ? `该复盘行动项已关联需求 ${res.requirement.code}`
-          : `已幂等转入需求池：${res.requirement.code} · ${res.requirement.title}`,
-        'success'
-      );
     } catch (err) {
-      onNotify(errorText(err, '转入需求池失败'), 'error');
+      onNotify(errorText(err, target === 'project_rule' ? '转为项目规则失败' : '转入需求池失败'), 'error');
     } finally {
-      setPromotingKey(null);
+      setPromoting(null);
     }
   };
 
@@ -296,33 +340,58 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
 
             {retro.followUpItems.length > 0 && (
               <div className="space-y-1.5">
-                {retro.followUpItems.map((it) => (
-                  <div
-                    key={it.key}
-                    className="rounded-xl border border-line bg-canvas/50 px-3 py-2 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <span className="text-stone-800">{it.title}</span>
-                    {it.promotedRequirementId ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        已转入需求池
-                      </span>
-                    ) : (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={promotingKey === it.key}
-                          onClick={() => void handlePromoteFollowUp(it)}
-                        >
-                          {promotingKey === it.key ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <ArrowUpRight className="w-3.5 h-3.5" />
-                          )}
-                          <span>转入需求池</span>
-                        </Button>
-                        {canEdit && (
+                {retro.followUpItems.map((it) => {
+                  const isPromotingBacklog = promoting?.key === it.key && promoting.target === 'backlog';
+                  const isPromotingRule = promoting?.key === it.key && promoting.target === 'project_rule';
+                  const busyItem = promoting?.key === it.key;
+                  return (
+                    <div
+                      key={it.key}
+                      className="rounded-xl border border-line bg-canvas/50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="text-stone-800">{it.title}</span>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {it.promotedRequirementId ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            已转入需求池
+                          </span>
+                        ) : (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={busyItem}
+                            onClick={() => void handlePromoteFollowUp(it, 'backlog')}
+                          >
+                            {isPromotingBacklog ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ArrowUpRight className="w-3.5 h-3.5" />
+                            )}
+                            <span>转入需求池</span>
+                          </Button>
+                        )}
+                        {it.promotedRuleId ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            已沉淀为项目规则
+                          </span>
+                        ) : (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={busyItem}
+                            onClick={() => void handlePromoteFollowUp(it, 'project_rule')}
+                          >
+                            {isPromotingRule ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <BookMarked className="w-3.5 h-3.5" />
+                            )}
+                            <span>转为项目规则</span>
+                          </Button>
+                        )}
+                        {canEdit && !it.promotedRequirementId && !it.promotedRuleId && (
                           <button
                             type="button"
                             onClick={() => handleRemoveFollowUp(it.key)}
@@ -334,9 +403,9 @@ export function VersionRetrospectiveTab({ projectId, versions, onNotify }: Versi
                           </button>
                         )}
                       </div>
-                    )}
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

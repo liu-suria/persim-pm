@@ -13,6 +13,8 @@ import type {
   StatusItemConfig,
 } from '@persim/shared';
 import { api } from '../../lib/api';
+import type { ProjectKpiItem } from '../../lib/api/lifecycle';
+import type { RequirementWithStrategy } from '../../lib/api/requirements-pages';
 import { Button } from '../../components/ui/Button';
 import {
   EMPTY_REQUIREMENT_DEFINITION,
@@ -50,7 +52,7 @@ interface RequirementFormModalProps {
   open: boolean;
   mode?: 'create' | 'edit';
   projectId?: string;
-  requirement?: RequirementItem | null;
+  requirement?: RequirementWithStrategy | null;
   defaultEndpointId?: string | null;
   endpoints: EndpointItem[];
   hasPrdContent?: boolean;
@@ -93,18 +95,21 @@ export function RequirementFormModal({
   const [docMode, setDocMode] = useState<'prd' | 'quick_spec'>('prd');
   const [pinned, setPinned] = useState(false);
   const [endpointIds, setEndpointIds] = useState<string[]>([]);
+  const [appetiteDaysInput, setAppetiteDaysInput] = useState('');
+  const [primaryKpiId, setPrimaryKpiId] = useState('');
   const [openWorkOrderAfterCreate, setOpenWorkOrderAfterCreate] = useState(false);
 
   // Project config
   const [customStatuses, setCustomStatuses] = useState<StatusItemConfig[] | null>(null);
   const [customPriorities, setCustomPriorities] = useState<PriorityDictItem[] | null>(null);
+  const [projectKpis, setProjectKpis] = useState<ProjectKpiItem[]>([]);
 
   // Save state
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // After a 409 the person can load the colleague's newer copy (dropping their own unsaved edits).
   const [conflict, setConflict] = useState(false);
-  const [freshCopy, setFreshCopy] = useState<RequirementItem | null>(null);
+  const [freshCopy, setFreshCopy] = useState<RequirementWithStrategy | null>(null);
 
   // Built-in AI copilot state
 
@@ -122,6 +127,8 @@ export function RequirementFormModal({
     docMode: 'prd' | 'quick_spec';
     pinned: boolean;
     endpointIds: string[];
+    appetiteDays: number | null;
+    primaryKpiId: string | null;
     /** updatedAt of the copy the form was filled from — the save's concurrency check uses this. */
     updatedAt: string;
     /** Raw jtbd_json of that same copy: the base the edited definition is merged into. */
@@ -131,8 +138,8 @@ export function RequirementFormModal({
   const liveFields = fields;
   const liveRef = useRef<FieldSnapshot>(liveFields);
   liveRef.current = liveFields;
-  const metaRef = useRef({ status: status as string, priority, docMode, pinned, endpointIds });
-  metaRef.current = { status, priority, docMode, pinned, endpointIds };
+  const metaRef = useRef({ status: status as string, priority, docMode, pinned, endpointIds, appetiteDaysInput, primaryKpiId });
+  metaRef.current = { status, priority, docMode, pinned, endpointIds, appetiteDaysInput, primaryKpiId };
   const ai = useRequirementAiCopilot({
     projectId: resolvedProjectId, requirementId: isEdit ? requirement?.id : undefined, fields, liveRef, setField,
     docMode, endpointIds, sessionRef,
@@ -167,6 +174,10 @@ export function RequirementFormModal({
             ? [req.endpointId]
             : [];
       setEndpointIds(loadedEndpointIds);
+      const loadedAppetite = typeof req.appetiteDays === 'number' && Number.isFinite(req.appetiteDays) ? req.appetiteDays : null;
+      const loadedKpiId = req.primaryKpiId ?? null;
+      setAppetiteDaysInput(loadedAppetite !== null ? String(loadedAppetite) : '');
+      setPrimaryKpiId(loadedKpiId ?? '');
       initialRef.current = {
         fields: definitionToFields(def, req.title, req.summary || ''),
         status: (req.reviewStatus || req.status) as string,
@@ -174,6 +185,8 @@ export function RequirementFormModal({
         docMode: req.docMode === 'quick_spec' ? 'quick_spec' : 'prd',
         pinned: Boolean(req.pinned),
         endpointIds: loadedEndpointIds,
+        appetiteDays: loadedAppetite,
+        primaryKpiId: loadedKpiId,
         updatedAt: req.updatedAt,
         jtbdJson: req.jtbdJson ?? null,
       };
@@ -185,6 +198,8 @@ export function RequirementFormModal({
       setDocMode('prd');
       setPinned(false);
       setEndpointIds(defaultEndpointId ? [defaultEndpointId] : []);
+      setAppetiteDaysInput('');
+      setPrimaryKpiId('');
       setOpenWorkOrderAfterCreate(false);
     }
 
@@ -194,6 +209,7 @@ export function RequirementFormModal({
 
     setCustomStatuses(null);
     setCustomPriorities(null);
+    setProjectKpis([]);
     if (resolvedProjectId) {
       api
         .getProjectStatusConfigs(resolvedProjectId)
@@ -211,6 +227,10 @@ export function RequirementFormModal({
       api
         .getProjectDictionaries(resolvedProjectId)
         .then(res => { if (session === sessionRef.current) setCustomPriorities(res.dictionaries.priorities ?? null); })
+        .catch(() => {});
+      api
+        .getProjectCharter(resolvedProjectId)
+        .then(res => { if (session === sessionRef.current) setProjectKpis(res.kpis ?? []); })
         .catch(() => {});
     }
     return () => { sessionRef.current += 1; };
@@ -271,9 +291,12 @@ export function RequirementFormModal({
           meta.priority !== initAll.priority ||
           meta.docMode !== initAll.docMode ||
           meta.pinned !== initAll.pinned ||
-          meta.endpointIds.join('|') !== initAll.endpointIds.join('|')
+          meta.endpointIds.join('|') !== initAll.endpointIds.join('|') ||
+          meta.appetiteDaysInput.trim() !== (initAll.appetiteDays !== null ? String(initAll.appetiteDays) : '') ||
+          (meta.primaryKpiId || null) !== initAll.primaryKpiId
         : statusTouchedRef.current || meta.priority !== 'p1' || meta.docMode !== 'prd' || meta.pinned ||
-          meta.endpointIds.join('|') !== (defaultEndpointId || '') || openWorkOrderAfterCreate);
+          meta.endpointIds.join('|') !== (defaultEndpointId || '') || meta.appetiteDaysInput.trim() !== '' ||
+          meta.primaryKpiId !== '' || openWorkOrderAfterCreate);
     if (dirty && !await confirmMessage('放弃未保存的需求修改？关闭后无法恢复当前输入。', {
       confirmLabel: '放弃修改', danger: true,
     })) return;
@@ -333,6 +356,16 @@ export function RequirementFormModal({
       setError('需求标题不能为空');
       return;
     }
+    let parsedAppetiteDays: number | null = null;
+    if (appetiteDaysInput.trim() !== '') {
+      const n = Number(appetiteDaysInput.trim());
+      if (!Number.isInteger(n) || n < 1) {
+        setError('投入胃口须为正整数（至少 1 个工作日）');
+        return;
+      }
+      parsedAppetiteDays = n;
+    }
+    const normalizedKpiId = primaryKpiId.trim() || null;
     const session = sessionRef.current;
     savingSession.current = session;
     saveAttempt.current += 1;
@@ -363,6 +396,8 @@ export function RequirementFormModal({
           patch.endpointId = endpointIds[0] ?? null;
           patch.endpointIds = endpointIds;
         }
+        if (!init || parsedAppetiteDays !== init.appetiteDays) patch.appetiteDays = parsedAppetiteDays;
+        if (!init || normalizedKpiId !== init.primaryKpiId) patch.primaryKpiId = normalizedKpiId;
         const defKeys: EditableFieldKey[] = ['background', 'goal', 'targetUsersText', 'metricsText', 'inScope', 'outOfScope', 'acceptanceText'];
         if (!init || defKeys.some(k => liveRef.current[k].trim() !== init.fields[k].trim())) patch.jtbdJson = jtbdJson;
         if (Object.keys(patch).length === 0) {
@@ -393,6 +428,8 @@ export function RequirementFormModal({
           pinned,
           endpointId: endpointIds[0] ?? null,
           endpointIds,
+          appetiteDays: parsedAppetiteDays,
+          primaryKpiId: normalizedKpiId,
         });
         if (session !== sessionRef.current) return;
         onSaved(created, { openWorkOrder: openWorkOrderAfterCreate });
@@ -623,6 +660,46 @@ export function RequirementFormModal({
                       'w-full rounded-xl border px-3 py-2 text-xs text-stone-800 leading-relaxed focus:border-brand focus:outline-none'
                     )}
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="req-appetite-days-input" className="block text-xs font-semibold text-stone-700 mb-1">
+                    投入胃口（最多工作日）
+                  </label>
+                  <input
+                    id="req-appetite-days-input"
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    value={appetiteDaysInput}
+                    onChange={e => setAppetiteDaysInput(e.target.value)}
+                    placeholder="如 5（正整数，留空表示不限）"
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="req-primary-kpi-select" className="block text-xs font-semibold text-stone-700 mb-1">
+                    关联主 KPI
+                  </label>
+                  <select
+                    id="req-primary-kpi-select"
+                    value={primaryKpiId}
+                    onChange={e => setPrimaryKpiId(e.target.value)}
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 focus:border-brand focus:outline-none"
+                  >
+                    <option value="">不关联主 KPI</option>
+                    {projectKpis.map(k => (
+                      <option key={k.id} value={k.id}>
+                        {k.name}{k.targetValue ? `（目标：${k.targetValue}）` : ''}
+                      </option>
+                    ))}
+                    {primaryKpiId && !projectKpis.some(k => k.id === primaryKpiId) && (
+                      <option value={primaryKpiId}>已关联 KPI ({primaryKpiId})</option>
+                    )}
+                  </select>
                 </div>
               </div>
 

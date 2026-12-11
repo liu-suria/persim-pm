@@ -5,6 +5,7 @@ import { workbenchActor } from '../../utils/actor.js';
 import { logAudit } from '../../utils/crypto.js';
 import { runTransaction } from '../../db/connection.js';
 import { parseJsonArray, resolveActiveProject, PROJECT_NOT_FOUND, requirementInProject } from '../../utils/primitives.js';
+import { readProjectContextPack } from './context-pack.js';
 
 const VALID_KPI_STATUSES = new Set(['on_track', 'at_risk', 'achieved', 'paused']);
 const VALID_AC_STATUSES = new Set(['pending', 'passed', 'failed', 'waived']);
@@ -28,90 +29,8 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     const project = resolveActiveProject(app.db, request.params.id);
     if (!project) return reply.code(404).send({ error: PROJECT_NOT_FOUND });
 
-    const charterRow = app.db
-      .prepare('SELECT * FROM project_charters WHERE project_id = ?')
-      .get(project.id) as
-      | {
-          project_id: string;
-          vision: string;
-          problem_statement: string;
-          target_users: string;
-          non_goals: string;
-          success_summary: string;
-          updated_by: string;
-          updated_at: string;
-        }
-      | undefined;
-
-    const kpis = app.db
-      .prepare('SELECT * FROM project_kpis WHERE project_id = ? ORDER BY created_at ASC')
-      .all(project.id) as Array<{
-      id: string;
-      name: string;
-      metric_unit: string;
-      baseline_value: string;
-      target_value: string;
-      current_value: string;
-      status: string;
-      owner: string;
-      updated_at: string;
-    }>;
-
-    const competitors = app.db
-      .prepare('SELECT * FROM project_competitors WHERE project_id = ? ORDER BY created_at ASC')
-      .all(project.id) as Array<{
-      id: string;
-      name: string;
-      url: string;
-      strengths: string;
-      weaknesses: string;
-      differentiation: string;
-      updated_at: string;
-    }>;
-
-    return {
-      charter: charterRow
-        ? {
-            projectId: charterRow.project_id,
-            vision: charterRow.vision,
-            problemStatement: charterRow.problem_statement,
-            targetUsers: charterRow.target_users,
-            nonGoals: charterRow.non_goals,
-            successSummary: charterRow.success_summary,
-            updatedBy: charterRow.updated_by,
-            updatedAt: charterRow.updated_at,
-          }
-        : {
-            projectId: project.id,
-            vision: '',
-            problemStatement: '',
-            targetUsers: '',
-            nonGoals: '',
-            successSummary: '',
-            updatedBy: '',
-            updatedAt: null,
-          },
-      kpis: kpis.map((k) => ({
-        id: k.id,
-        name: k.name,
-        metricUnit: k.metric_unit,
-        baselineValue: k.baseline_value,
-        targetValue: k.target_value,
-        currentValue: k.current_value,
-        status: k.status,
-        owner: k.owner,
-        updatedAt: k.updated_at,
-      })),
-      competitors: competitors.map((c) => ({
-        id: c.id,
-        name: c.name,
-        url: c.url,
-        strengths: c.strengths,
-        weaknesses: c.weaknesses,
-        differentiation: c.differentiation,
-        updatedAt: c.updated_at,
-      })),
-    };
+    const { charter, kpis, competitors } = readProjectContextPack(app.db, project.id);
+    return { charter, kpis, competitors };
   });
 
   app.put<{
@@ -122,6 +41,11 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
       targetUsers?: string;
       nonGoals?: string;
       successSummary?: string;
+      businessObjectives?: string;
+      businessValue?: string;
+      marketOpportunity?: string;
+      valueProposition?: string;
+      risksAssumptions?: string;
     };
   }>('/api/projects/:id/charter', async (request, reply) => {
     if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
@@ -133,20 +57,44 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     const actor = workbenchActor(request);
     runTransaction(app.db, () => {
       const existing = app.db
-        .prepare('SELECT vision, problem_statement, target_users, non_goals, success_summary FROM project_charters WHERE project_id = ?')
+        .prepare(
+          `SELECT vision, problem_statement, target_users, non_goals, success_summary,
+                  business_objectives, business_value, market_opportunity, value_proposition, risks_assumptions
+           FROM project_charters WHERE project_id = ?`
+        )
         .get(project.id) as
-        | { vision: string; problem_statement: string; target_users: string; non_goals: string; success_summary: string }
+        | {
+            vision: string;
+            problem_statement: string;
+            target_users: string;
+            non_goals: string;
+            success_summary: string;
+            business_objectives: string;
+            business_value: string;
+            market_opportunity: string;
+            value_proposition: string;
+            risks_assumptions: string;
+          }
         | undefined;
       app.db
         .prepare(
-          `INSERT INTO project_charters (project_id, vision, problem_statement, target_users, non_goals, success_summary, updated_by, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO project_charters (
+             project_id, vision, problem_statement, target_users, non_goals, success_summary,
+             business_objectives, business_value, market_opportunity, value_proposition, risks_assumptions,
+             updated_by, updated_at
+           )
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(project_id) DO UPDATE SET
              vision = excluded.vision,
              problem_statement = excluded.problem_statement,
              target_users = excluded.target_users,
              non_goals = excluded.non_goals,
              success_summary = excluded.success_summary,
+             business_objectives = excluded.business_objectives,
+             business_value = excluded.business_value,
+             market_opportunity = excluded.market_opportunity,
+             value_proposition = excluded.value_proposition,
+             risks_assumptions = excluded.risks_assumptions,
              updated_by = excluded.updated_by,
              updated_at = excluded.updated_at`
         )
@@ -157,6 +105,11 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
           body.targetUsers !== undefined ? String(body.targetUsers).slice(0, 4000) : (existing?.target_users ?? ''),
           body.nonGoals !== undefined ? String(body.nonGoals).slice(0, 4000) : (existing?.non_goals ?? ''),
           body.successSummary !== undefined ? String(body.successSummary).slice(0, 4000) : (existing?.success_summary ?? ''),
+          body.businessObjectives !== undefined ? String(body.businessObjectives).slice(0, 4000) : (existing?.business_objectives ?? ''),
+          body.businessValue !== undefined ? String(body.businessValue).slice(0, 4000) : (existing?.business_value ?? ''),
+          body.marketOpportunity !== undefined ? String(body.marketOpportunity).slice(0, 4000) : (existing?.market_opportunity ?? ''),
+          body.valueProposition !== undefined ? String(body.valueProposition).slice(0, 4000) : (existing?.value_proposition ?? ''),
+          body.risksAssumptions !== undefined ? String(body.risksAssumptions).slice(0, 4000) : (existing?.risks_assumptions ?? ''),
           actor,
           now
         );
@@ -571,7 +524,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
               whatWentWell: row.what_went_well,
               whatToImprove: row.what_to_improve,
               kpiResults: safeParseJsonArray<{ kpiId: string; name: string; actualValue: string; met: boolean }>(row.kpi_results_json),
-              followUpItems: safeParseJsonArray<{ key: string; title: string; promotedRequirementId?: string }>(row.follow_up_items_json),
+              followUpItems: safeParseJsonArray<{ key: string; title: string; promotedRequirementId?: string; promotedRuleId?: string }>(row.follow_up_items_json),
               updatedBy: row.updated_by,
               updatedAt: row.updated_at,
             }
@@ -648,21 +601,27 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
           return existing.updated_at;
         }
       }
-      // P1-9: Server-managed promotedRequirementId cannot be wiped or forged by client PUT.
-      const existingPromotedByKey = new Map<string, string>();
-      for (const prevItem of safeParseJsonArray<{ key: string; promotedRequirementId?: string }>(existing?.follow_up_items_json)) {
+      // P1-9: Server-managed promotedRequirementId and promotedRuleId cannot be wiped or forged by client PUT.
+      const existingPromotedReqByKey = new Map<string, string>();
+      const existingPromotedRuleByKey = new Map<string, string>();
+      for (const prevItem of safeParseJsonArray<{ key: string; promotedRequirementId?: string; promotedRuleId?: string }>(existing?.follow_up_items_json)) {
         if (prevItem.key && prevItem.promotedRequirementId) {
-          existingPromotedByKey.set(prevItem.key, prevItem.promotedRequirementId);
+          existingPromotedReqByKey.set(prevItem.key, prevItem.promotedRequirementId);
+        }
+        if (prevItem.key && prevItem.promotedRuleId) {
+          existingPromotedRuleByKey.set(prevItem.key, prevItem.promotedRuleId);
         }
       }
       const mergedFollowUps =
         body.followUpItems !== undefined
           ? body.followUpItems.map((it) => {
-              const serverPromoted = existingPromotedByKey.get(it.key.trim());
+              const serverPromotedReq = existingPromotedReqByKey.get(it.key.trim());
+              const serverPromotedRule = existingPromotedRuleByKey.get(it.key.trim());
               return {
                 key: it.key.trim(),
                 title: it.title.trim().slice(0, 200),
-                ...(serverPromoted ? { promotedRequirementId: serverPromoted } : {}),
+                ...(serverPromotedReq ? { promotedRequirementId: serverPromotedReq } : {}),
+                ...(serverPromotedRule ? { promotedRuleId: serverPromotedRule } : {}),
               };
             })
           : null;
@@ -703,10 +662,10 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     return { ok: true, updatedAt: now };
   });
 
-  // Atomic retrospective follow-up promotion (creates/deduplicates requirement + updates retro follow_up_items_json in one transaction)
+  // Atomic retrospective follow-up promotion (backlog requirement or project knowledge rule)
   app.post<{
     Params: { id: string; versionId: string };
-    Body: { key?: string; title?: string; expectedUpdatedAt?: string };
+    Body: { key?: string; title?: string; content?: string; target?: 'backlog' | 'project_rule'; expectedUpdatedAt?: string };
   }>('/api/projects/:id/versions/:versionId/retrospective/promote-followup', async (request, reply) => {
     if (request.reviewSiteProjectId) return reply.code(404).send({ error: 'Not Found' });
     const project = resolveActiveProject(app.db, request.params.id);
@@ -720,9 +679,98 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
     const title = String(request.body?.title ?? '').trim().slice(0, 160);
     if (!key || !title) return reply.code(400).send({ error: '行动项 key 与 title 不能为空' });
 
+    const rawTarget = request.body?.target ?? 'backlog';
+    if (rawTarget !== 'backlog' && rawTarget !== 'project_rule') {
+      return reply.code(400).send({ error: '无效的晋升目标，仅支持 backlog 或 project_rule' });
+    }
+
     const sourceRefId = `${request.params.versionId}:${key}`;
     const now = nowIso();
     const actor = workbenchActor(request);
+
+    if (rawTarget === 'project_rule') {
+      const ruleContent = String(request.body?.content ?? '').trim().slice(0, 4000) || title;
+      const ruleOutcome = runTransaction(app.db, () => {
+        const retroRow = app.db
+          .prepare('SELECT id, follow_up_items_json, updated_at FROM version_retrospectives WHERE version_id = ?')
+          .get(request.params.versionId) as { id: string; follow_up_items_json: string; updated_at: string } | undefined;
+        const expectedUpdatedAt = request.body?.expectedUpdatedAt;
+        if (expectedUpdatedAt !== undefined) {
+          if (expectedUpdatedAt === '' && retroRow) {
+            return { conflictUpdatedAt: retroRow.updated_at };
+          }
+          if (expectedUpdatedAt !== '' && retroRow && expectedUpdatedAt !== retroRow.updated_at) {
+            return { conflictUpdatedAt: retroRow.updated_at };
+          }
+        }
+        const items = safeParseJsonArray<{ key: string; title: string; promotedRequirementId?: string; promotedRuleId?: string }>(
+          retroRow?.follow_up_items_json
+        );
+        const found = items.some((it) => it.key === key);
+        if (!found && items.length >= 30) {
+          return { limitExceeded: true as const };
+        }
+
+        const existingRule = app.db
+          .prepare('SELECT id, updated_at FROM knowledge_rules WHERE project_id = ? AND retro_source_ref = ?')
+          .get(project.id, sourceRefId) as { id: string; updated_at: string } | undefined;
+
+        let ruleId: string;
+        let deduplicated = false;
+        let resultUpdatedAt = now;
+        if (existingRule) {
+          deduplicated = true;
+          ruleId = existingRule.id;
+          resultUpdatedAt = retroRow?.updated_at ?? existingRule.updated_at;
+        } else {
+          ruleId = createId('rule');
+          app.db
+            .prepare(
+              `INSERT INTO knowledge_rules (
+                 id, project_id, scope, category, title, content, enabled, retro_source_ref, updated_at
+               ) VALUES (?, ?, 'project', 'rule', ?, ?, 1, ?, ?)`
+            )
+            .run(ruleId, project.id, title, ruleContent, sourceRefId, now);
+        }
+
+        const needsItemUpdate =
+          !found || items.some((it) => it.key === key && it.promotedRuleId !== ruleId);
+        if (needsItemUpdate) {
+          const nextItems = found
+            ? items.map((it) => (it.key === key ? { ...it, promotedRuleId: ruleId } : it))
+            : [...items, { key, title, promotedRuleId: ruleId }];
+          if (retroRow) {
+            app.db
+              .prepare('UPDATE version_retrospectives SET follow_up_items_json = ?, updated_by = ?, updated_at = ? WHERE id = ?')
+              .run(JSON.stringify(nextItems), actor, now, retroRow.id);
+          } else {
+            app.db
+              .prepare(
+                `INSERT INTO version_retrospectives (
+                   id, project_id, version_id, summary, what_went_well, what_to_improve,
+                   kpi_results_json, follow_up_items_json, updated_by, created_at, updated_at
+                 ) VALUES (?, ?, ?, '', '', '', '[]', ?, ?, ?, ?)`
+              )
+              .run(createId('retro'), project.id, request.params.versionId, JSON.stringify(nextItems), actor, now, now);
+          }
+          resultUpdatedAt = now;
+        }
+
+        return { limitExceeded: false as const, deduplicated, ruleId, updatedAt: resultUpdatedAt };
+      });
+
+      if ('conflictUpdatedAt' in ruleOutcome && ruleOutcome.conflictUpdatedAt) {
+        return reply.code(409).send({ error: '版本复盘已被其他人更新，请刷新后再晋升为项目规则', currentUpdatedAt: ruleOutcome.conflictUpdatedAt });
+      }
+      if ('limitExceeded' in ruleOutcome && ruleOutcome.limitExceeded) {
+        return reply.code(400).send({ error: '单次版本复盘最多支持 30 条后续改进项' });
+      }
+      return reply.code(ruleOutcome.deduplicated ? 200 : 201).send({
+        ruleId: ruleOutcome.ruleId,
+        deduplicated: ruleOutcome.deduplicated,
+        updatedAt: ruleOutcome.updatedAt,
+      });
+    }
 
     const outcome = runTransaction(app.db, () => {
       const retroRow = app.db
@@ -737,7 +785,7 @@ export async function registerLifecycleRoutes(app: FastifyInstance): Promise<voi
           return { conflictUpdatedAt: retroRow.updated_at };
         }
       }
-      const items = safeParseJsonArray<{ key: string; title: string; promotedRequirementId?: string }>(
+      const items = safeParseJsonArray<{ key: string; title: string; promotedRequirementId?: string; promotedRuleId?: string }>(
         retroRow?.follow_up_items_json
       );
       const found = items.some((it) => it.key === key);

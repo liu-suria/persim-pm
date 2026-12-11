@@ -19,6 +19,8 @@ export const REQUIREMENTS_DDL = `
       prd_score INTEGER,
       pinned INTEGER NOT NULL DEFAULT 0,
       review_status TEXT NOT NULL DEFAULT 'ready',
+      appetite_days INTEGER CHECK(appetite_days IS NULL OR appetite_days > 0),
+      primary_kpi_id TEXT REFERENCES project_kpis(id) ON DELETE SET NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       UNIQUE(project_id, code)
@@ -27,6 +29,7 @@ export const REQUIREMENTS_DDL = `
     CREATE INDEX IF NOT EXISTS idx_requirements_endpoint_id ON requirements(endpoint_id);
     CREATE INDEX IF NOT EXISTS idx_requirements_status ON requirements(project_id, status);
     CREATE INDEX IF NOT EXISTS idx_requirements_updated_at ON requirements(updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_requirements_primary_kpi_id ON requirements(primary_kpi_id);
 
     -- 7. pages
     CREATE TABLE IF NOT EXISTS pages (

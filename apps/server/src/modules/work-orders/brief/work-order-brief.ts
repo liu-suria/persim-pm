@@ -26,6 +26,7 @@ import { searchDesignReferences } from '../../design-references/service.js';
 import { loadProjectEndpointStyleKits } from '../../templates/endpoint-style-kits.js';
 import { standaloneGuidance, describePipelineProgress, ensureWorkOrderPipeline, loadWorkOrder, type WorkOrderPhase, type WorkOrderPipeline, type WorkOrderRow } from '../../work-order-model/work-order-pipeline.js';
 import { VALID_PROMPT_ROLES, type PromptRole, type PromptTemplateRow } from '../../prompts/prompt-model.js';
+import { compileProjectContextPack } from '../../lifecycle/context-pack.js';
 
 export const editDraftGuidance = '关联清单供核对，范围外变更需另行授权。修改已有草稿前调用 get_working_draft，基于返回正文编辑，并在保存时传入 expectedRevision 和本次 workOrderId。遇到 409 请重读、合并并重新核对。';
 
@@ -513,6 +514,8 @@ export function assembleWorkOrderBrief(
       .filter(Boolean)
       .join('\n')
   );
+  const strategicContext = options?.access?.canViewPrd === false || options?.access?.allowedRequirementIds ? null : compileProjectContextPack(db, wo.project_id, wo.requirement_id ?? undefined);
+  if (strategicContext) sections.push(`## Strategic Context\n${strategicContext}`);
 
   if (prompts.length > 0) {
     const promptLines = ['## 1. Execution Prompts'];
